@@ -1746,7 +1746,8 @@ def pl_sheet_rasters(kind: str, bounds_pl: tuple[float, float, float, float], ou
 def pl_gugik_provider(bounds, out_dir: Path, log=None) -> SourceRasters:
     """NMT 1 m (GeoTIFF) a NMPT 1 m (ASCII) z WCS GUGiK; bez NMPT jen terén (job upozorní).
 
-    Při výpadku WCS (sonda malého výřezu neprojde) celé listy z opendata GUGiK (``pl_sheet_rasters``)."""
+    Při výpadku WCS (sonda malého výřezu neprojde) celé listy z opendata GUGiK (``pl_sheet_rasters``); listy
+    se vezmou i pro terén nebo povrch, které z WCS selžou až při stahování."""
     from concurrent.futures import ThreadPoolExecutor
 
     from app.pipeline.reference_pl import PL_CRS, pl_dsm_url, pl_dtm_url
@@ -1780,8 +1781,12 @@ def pl_gugik_provider(bounds, out_dir: Path, log=None) -> SourceRasters:
             return [_pl_dsm_tile(pl_dsm_url(b), out_dir / f"pl_dsm_{k}.tif", log=log) for k, b in enumerate(dsm_boxes)]
 
         dsm_future = ex.submit(all_dsm)
-        dtm = [_download_retry(pl_dtm_url(b), out_dir / f"pl_dtm_{k}.tif", log=log)
-               for k, b in enumerate(pl_tile_boxes(bounds_pl, PL_DTM_SIDE_M))]
+        try:
+            dtm = [_download_retry(pl_dtm_url(b), out_dir / f"pl_dtm_{k}.tif", log=log)
+                   for k, b in enumerate(pl_tile_boxes(bounds_pl, PL_DTM_SIDE_M))]
+        except Exception as exc:  # noqa: BLE001 – terén z WCS nejde (job b-b859a2c3 „Remote end closed“): listy
+            note(f"Polsko: terén NMT z WCS se nestáhl ({str(exc)[:120]}), zkouším listy opendata GUGiK")
+            dtm = pl_sheet_rasters("nmt", bounds_pl, out_dir, log=log)
         try:
             dsm = dsm_future.result()
         except Exception as exc:  # noqa: BLE001 – povrch z WCS nejde: zkusit listy, jinak jen terén

@@ -169,3 +169,24 @@ def test_provider_sheet_dsm_failure_is_issue(monkeypatch, tmp_path):
     res = er.pl_gugik_provider((0, 0, 1, 1), tmp_path, log=lines.append)
     assert res.dsm is None
     assert any(line.startswith(ISSUE_LOG_PREFIX) and "NMPT" in line for line in lines)
+
+
+def test_provider_sheet_dtm_when_wcs_tiles_fail(monkeypatch, tmp_path):
+    """Sonda WCS projde, dlaždice NMT ale selžou (b-b859a2c3): terén z listů, povrch z WCS zůstane."""
+    calls = []
+
+    def dtm_tile(url, path, log=None, **k):
+        raise RuntimeError("Remote end closed connection without response")
+
+    monkeypatch.setattr(er, "_pl_wcs_alive", lambda log=None: True)
+    monkeypatch.setattr(er, "_download_retry", dtm_tile)
+    monkeypatch.setattr(er, "_pl_dsm_tile", lambda url, path, log=None: path)
+    monkeypatch.setattr(er, "pl_sheet_rasters", lambda kind, b, d, log=None: calls.append(kind) or [d / f"{kind}.tif"])
+    monkeypatch.setattr(er, "_bounds_in", lambda b, s, t: (566000.0, 244000.0, 567000.0, 245000.0))
+    monkeypatch.setattr(er, "run_cmd", lambda cmd, log=None: None)
+    monkeypatch.setattr(er, "_gdal_tool", lambda name: name)
+    lines = []
+    res = er.pl_gugik_provider((0, 0, 1, 1), tmp_path, log=lines.append)
+    assert calls == ["nmt"] and res.dtm is not None and res.dsm is not None
+    assert any("NMT" in line for line in lines)
+    assert not any(line.startswith(ISSUE_LOG_PREFIX) for line in lines)

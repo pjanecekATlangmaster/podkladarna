@@ -7,6 +7,10 @@
 # Nadpis začíná „Verze X.Y – “ (anglicky „Version X.Y – “). PR s viditelnou změnou pro uživatele přidá záznam
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
+  - date: "2026-12-01"
+    scope: intl
+    title: "Verze 4.39 – oprava: v Polsku se při výpadku stahování terénu z výškové služby vezmou záložní listy terénu (dřív to platilo jen pro povrch a mapa skončila bez výšek)"
+    title_en: "Version 4.39 – fix: in Poland, when terrain tiles fail to download from the elevation service, backup terrain sheets are used (previously only the surface had a fallback and the map failed without elevation)"
   - date: "2026-11-26"
     scope: cz
     title: "Verze 4.39 – oprava: v Praze a ve Středočeském kraji se znovu stahuje DTM pro obce, které server dřív nestahoval (po přechodu ČÚZK na novou verzi DTM přestaly platit staré odkazy na balíky a mapa se kreslila bez DTM); stav OpenStreetMap už nehlásí výpadek, když data vydá záložní server"
