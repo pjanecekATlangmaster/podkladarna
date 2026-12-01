@@ -54,7 +54,7 @@ def wait(base: str, job_id: str, timeout_s: int = 3600) -> dict:
     t0 = time.time()
     while time.time() - t0 < timeout_s:
         st = status(base, job_id)
-        if st.get("status") in ("done", "failed", "error", "cancelled"):
+        if st.get("status") in ("done", "done_with_errors", "failed", "error", "cancelled"):
             return st
         time.sleep(15)
     return {"status": "timeout"}

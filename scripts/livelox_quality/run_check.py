@@ -68,7 +68,7 @@ def main() -> int:
         job_id, bbox = started[r["id"]]
         st = jobs.wait(a.base, job_id)
         e = {"ref": r, "job": job_id, "bbox": bbox, "version": version}
-        if st.get("status") != "done":
+        if st.get("status") not in ("done", "done_with_errors"):  # s chybami = mapa hotová (např. záložní zdroj)
             e["error"] = f"job {job_id}: {st.get('status')}"
         else:
             scale = json.loads((a.cache / str(r["class_id"]) / "blob.json").read_text())["map"].get("mapScale") or r["map_scale"]
