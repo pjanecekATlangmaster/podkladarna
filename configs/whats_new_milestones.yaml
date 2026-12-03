@@ -12,6 +12,10 @@ milestones:
     title: "Verze 4.44 – v Praze je mezi referenčními podklady i ortofoto IPR Praha z posledního jarního snímkování bez listí (teď duben 2026, ostřejší než ortofoto ČÚZK): cesty a terén pod korunami stromů; kresbu nemění"
     title_en: "Version 4.44 – in Prague the reference layers include the IPR Praha orthophoto from the latest leaf-off spring survey (April 2026, sharper than the ČÚZK orthophoto): paths and terrain under tree crowns; drawing is unchanged"
   - date: "2026-12-03"
+    scope: cz
+    title: "Verze 4.43 – stav zdrojů dat před spuštěním pozná i pomalý LiDAR ČÚZK: kontrola stáhne kousek souboru a změří rychlost a joby hlásí skutečně pomalá nebo neúplná stahování; zdroj se pak ukáže jako „běží, ale pomalu“ s upozorněním, že stahování může trvat déle nebo selhat (dřív se tvářil, že je vše v pořádku)"
+    title_en: "Version 4.43 – the data source status before starting also detects a slow Czech LiDAR service: the check downloads a small part of a file and measures the speed, and jobs report really slow or incomplete downloads; the source then shows as “running, but slowly” with a warning that downloads may take longer or fail (previously it looked fine)"
+  - date: "2026-12-03"
     scope: intl
     title: "Verze 4.42 – sprint ve městech s podrobnými daty ulic (Nizozemsko, Vídeň, Berlín, Lipsko, Espoo a další): chodníky se kreslí podle ploch z místních dat i tam, kde jsou úzké, travní pás mezi vozovkou a chodníkem zůstává vidět, ulička uvnitř parkoviště se nekreslí přes plochu a velká louka se dělí podél silnic na menší objekty; asfaltový tramvajový pás mezi vozovkou a chodníkem zůstává zpevněnou plochou"
     title_en: "Version 4.42 – sprint in cities with detailed street data (Netherlands, Vienna, Berlin, Leipzig, Espoo and more): pavements follow the local street data even where narrow, a grass strip between road and pavement stays visible, a service lane inside a car park is no longer drawn over it and a large open-land area is split along roads into smaller objects; an asphalt tram strip between road and pavement stays paved"

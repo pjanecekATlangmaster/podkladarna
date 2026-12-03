@@ -20,6 +20,14 @@ os.environ["SAMPLES_REFRESH"] = "0"
 os.environ["SOURCE_FIXES_AUTO"] = "0"
 
 
+@pytest.fixture(autouse=True)
+def _no_source_speed_download(monkeypatch: pytest.MonkeyPatch):
+    """Měření rychlosti zdroje (``source_status._measure_kbps``) by stahovalo skutečný soubor – v testech „rychlý“."""
+    import app.source_status as source_status
+
+    monkeypatch.setattr(source_status, "_measure_kbps", lambda url: 10_000.0)
+
+
 @pytest.fixture()
 def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("PODKLADARNA_DATA", str(tmp_path))

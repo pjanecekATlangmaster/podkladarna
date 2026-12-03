@@ -404,6 +404,21 @@ def down_source_lines(services: list[dict], *, dtm_needed: bool) -> list[tuple[b
     return out
 
 
+def slow_source_lines(services: list[dict]) -> list[str]:
+    """Řádky logu o zdroji, který běží, ale stahuje pomalu nebo nedávno neúplně (jen informace, job pokračuje)."""
+    out: list[str] = []
+    for svc in services:
+        if svc.get("slow"):
+            out.append(f"Zdroj {svc['label']} odpovídá pomalu ({svc.get('speed_kbps')} kB/s); stahování může trvat déle nebo selhat.")
+        inc = svc.get("incomplete")
+        if inc:
+            from app.source_status import TRANSFER_FAILURES
+
+            kind = TRANSFER_FAILURES.get(inc.get("kind"), inc.get("kind"))
+            out.append(f"Zdroj {svc['label']}: poslední stahování skončilo neúplně ({kind}, {inc.get('count')}×); job to zkusí znovu.")
+    return out
+
+
 def pending_source_issue_note(text: str) -> str:
     """Řádek na startu jobu u zdroje, jehož data job umí potvrdit: chyba jobu jen tehdy, když stažení opravdu selže."""
     return f"{text} Ověří se při stahování."
@@ -911,6 +926,8 @@ def run_job_pipeline(
                 log_issue(log, text)
             else:
                 raw_log(text)
+        for text in slow_source_lines(source_status.slow_services(country=job_country_code(options))):
+            raw_log(text)
     except Exception:
         pass
     # Sonda zdrojů výřezu z webu (app.area_probe při založení jobu): kde výšky nebo technická mapa výřez nepokrývají.
