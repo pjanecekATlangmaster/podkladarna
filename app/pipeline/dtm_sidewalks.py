@@ -297,8 +297,13 @@ def merge_sidewalk_with_road(
     *,
     near_m: float = MERGE_SIDEWALK_NEAR_M,
     gap_m: float = MERGE_GAP_M,
+    wide_gap_m: float = 0.0,
+    wide_gap_zone=None,
 ):
     """Sloučí chodník vedle silnice do jedné plochy.
+
+    ``wide_gap_zone`` (shapely) + ``wide_gap_m``: škvíra do ``wide_gap_m``, která zónu protíná, se zacelí také
+    (sprint mimo Česko: asfaltový tramvajový pás mezi vozovkou a chodníkem, Vídeň Ring).
 
     Vrací ``(merged, interface, sidewalk_rest)``:
     - ``merged``: silnice ∪ přilehlý chodník (vč. zacelených škvír), nebo ``None`` když není co sloučit
@@ -321,6 +326,10 @@ def merge_sidewalk_with_road(
     pieces = [fill] if fill.geom_type == "Polygon" else list(getattr(fill, "geoms", []))
     near_g, near_r = near.buffer(0.02), roads.buffer(0.02)
     gaps = _touching_both(pieces, near_g, near_r)
+    if wide_gap_zone is not None and not wide_gap_zone.is_empty and wide_gap_m > gap_m:
+        wide = both.buffer(wide_gap_m / 2, join_style=2).buffer(-wide_gap_m / 2, join_style=2).difference(both)
+        wide_pieces = [wide] if wide.geom_type == "Polygon" else list(getattr(wide, "geoms", []))
+        gaps += [g for g in _touching_both(wide_pieces, near_g, near_r) if g.intersects(wide_gap_zone)]
     near_closed = unary_union([near, *gaps])
     near_adj = near_closed.difference(roads)
     merged = unary_union([roads, near_adj]) if not near_adj.is_empty else roads

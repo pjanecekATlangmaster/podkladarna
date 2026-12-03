@@ -1841,17 +1841,52 @@ def _sprint_merged_road_sidewalk(work_dir: Path, path_source: str = "mixed"):
     if not dtm_owns_sidewalks(work_dir):
         return None
     sidewalks = sidewalk_geometry(work_dir, path_source, roads=None, cut_decks=True)
-    merged, interface, rest = dtm_sidewalks.merge_sidewalk_with_road(roads, sidewalks, gap_m=SPRINT_MERGE_GAP_M)
+    merged, interface, rest = dtm_sidewalks.merge_sidewalk_with_road(
+        roads, sidewalks, gap_m=SPRINT_MERGE_GAP_M, wide_gap_m=SPRINT_TRAM_GAP_M, wide_gap_zone=_osm_tram_zone(work_dir)
+    )
     if merged is None:
         return None
     merged, rest = _absorb_touching(merged, rest)
     return merged, interface, rest
 
 
+def _osm_tram_zone(work_dir: Path):
+    """Sprint mimo Česko: pás OSM tramvají (``kind == "tram_line"``, ``SPRINT_TRAM_HALF_M``) – shapely / None.
+
+    Koleje OSM jsou jen mimo Česko (v Česku kreslí ZABAGED), v Česku tedy vždy None (český build beze změny).
+    """
+    from app.pipeline.country_profile import process_uses_cz_sources
+
+    if not SPRINT_TRAM_GAPS or process_uses_cz_sources():
+        return None
+    from shapely.geometry import shape
+    from shapely.ops import unary_union
+
+    try:
+        feats = json.loads((work_dir / "osm_paths" / "features.geojson").read_text(encoding="utf-8")).get("features") or []
+    except (OSError, ValueError):
+        return None
+    lines = []
+    for f in feats:
+        if (f.get("properties") or {}).get("kind") != "tram_line" or not f.get("geometry"):
+            continue
+        try:
+            lines.append(shape(f["geometry"]).buffer(SPRINT_TRAM_HALF_M))
+        except Exception:
+            continue
+    return unary_union(lines) if lines else None
+
+
 # Sprint: škvíra mezi silnicí a chodníkem do této šířky (m) se při sloučení zacelí. Jen obrubník – travní pás 1–3 m
 # je v 1:4000 čitelný (0,25–0,75 mm) a s DTM-first (úzké chodníky plochou) by ho zacelení 3 m (MTBO koridor) zalilo
 # zpevněnou plochou (Petr 2026-12-03, Tilleho nám. u ID 1000185812734).
 SPRINT_MERGE_GAP_M = 1.0
+# Sprint mimo Česko: škvíra vozovka–chodník do 3 m, ve které leží OSM tramvaj (pás ± ``SPRINT_TRAM_HALF_M``), se
+# zacelí jako před 4.42.0 – zdroj (FMZK Vídeň) vede tramvajový pás na asfaltu mimo vozovku i chodník a po 4.42.0
+# z něj zůstávaly bílé proužky 0,6–0,8 m (Petr 2026-12-03, Ring: 1 418 m² ze 2 938 m² nových škvír).
+SPRINT_TRAM_GAPS = True
+SPRINT_TRAM_GAP_M = 3.0
+SPRINT_TRAM_HALF_M = 1.5
 # Kusy zbytku chodníku blíž než tohle (m) ke sloučené ploše silnice s chodníkem k ní patří.
 REST_TOUCH_M = 0.01
 # Mikroskopické škvíry po sjednocení (numerika řezu) se zacelí uzavřením o tolik (m).

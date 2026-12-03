@@ -226,6 +226,45 @@ def test_merge_sidewalk_with_road_unions_near_keeps_far_and_interface():
     assert interface2 is not None and abs(merged2.area - merged.area) < 1e-6
 
 
+@pytest.mark.parametrize(
+    "tram_y, closed",
+    [
+        (None, False),  # travní pás 2 m bez tramvaje zůstává (4.42.0)
+        (9.0, True),  # tramvaj ve škvíře: zacelí se (sprint mimo Česko, Vídeň Ring)
+        (30.0, False),  # tramvaj daleko: nic
+    ],
+)
+def test_merge_wide_gap_only_where_zone(tram_y, closed):
+    from shapely.geometry import LineString
+
+    roads = ds.dtm_union([_rect(0, 0, 100, 8)])
+    sidewalks = ds.dtm_union([_rect(0, 10, 100, 12)])  # škvíra 2 m
+    zone = LineString([(0, tram_y), (100, tram_y)]).buffer(1.5) if tram_y is not None else None
+    merged, _interface, _rest = ds.merge_sidewalk_with_road(roads, sidewalks, gap_m=1.0, wide_gap_m=3.0, wide_gap_zone=zone)
+    filled = merged is not None and merged.intersection(_rect_poly(0, 8.2, 100, 9.8)).area > 100
+    assert filled is closed
+
+
+@pytest.mark.parametrize("country, expect", [("CZ", False), ("AT", True)])
+def test_osm_tram_zone_only_outside_cz(tmp_path, monkeypatch, country, expect):
+    from app.pipeline.country_profile import JOB_COUNTRY_ENV
+
+    monkeypatch.setenv(JOB_COUNTRY_ENV, country)
+    (tmp_path / "osm_paths").mkdir()
+    feat = {"type": "Feature", "properties": {"kind": "tram_line"},
+            "geometry": {"type": "LineString", "coordinates": [[0, 9], [100, 9]]}}
+    (tmp_path / "osm_paths" / "features.geojson").write_text(
+        json.dumps({"type": "FeatureCollection", "features": [feat]}), encoding="utf-8")
+    zone = di._osm_tram_zone(tmp_path)
+    assert (zone is not None and abs(zone.area - 300) < 20) is expect
+
+
+def _rect_poly(x0, y0, x1, y1):
+    from shapely.geometry import box
+
+    return box(x0, y0, x1, y1)
+
+
 def test_sprint_merges_adjacent_sidewalk_into_501_1_with_interface(tmp_path):
     work = tmp_path
     (work / "dtm").mkdir()
