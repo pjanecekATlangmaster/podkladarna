@@ -4,10 +4,6 @@ Plocha chodníku / cesty z DTM, která je po celé délce úseku nejvýš tak š
 cesty + ``NARROW_TOL_MM`` mapy, je v měřítku sprintu k nerozeznání od čáry. Kreslená jako plocha
 vedle čáry jen dělá zuby a dvojí kresbu (cyklostezka way/156838225 s klínem DTM chodníku vedle osy).
 V takovém úseku se plocha vynechá a kreslí ho čára OSM; čára končí na okraji navazující plochy.
-
-Jen u plochy, která je sama hlavně úzkým pásem: úzký pruh uvnitř jednoho objektu DTM, jehož většina je široká
-(objezd na náměstí se zúženými rameny), zůstává plochou celý – co je v DTM jeden celek, je jedním celkem i v mapě
-(Petr 2026-12-03, Tilleho nám. ID 1000185812953: pás nahrazený čarou rozdělil plochu a nechal příčné obrysy).
 """
 
 from __future__ import annotations
@@ -28,13 +24,6 @@ REACH_M = 2.5
 NARROW_BASES = frozenset({"sidewalk", "cycleway_paved"})
 # Kousky plochy menší než tolik m² po vyříznutí pásu se zahodí.
 MIN_REST_M2 = 1.0
-# Objekt DTM, ze kterého by pás vzal méně než tento podíl plochy, se kreslí celý plochou (úzké pruhy jsou jeho
-# součástí, ne samostatný chodník); 1.0 = každý objekt jako dřív (pás se vynechá i z široké plochy).
-WHOLE_OBJECT_SHARE = 0.6
-CORE_MIN_SHARE = 0.05
-# Jen kompaktní objekt (náměstí, objezd); velký objekt bývá síť chodníků podél ulic, kde úzký pruh dál kreslí čára
-# (ověření 4.41.1 bez stropu: Barrandov −68 % čar chodníků, chodník za travním pásem přilepený k vozovce).
-WHOLE_OBJECT_MAX_M2 = 1500.0
 
 _CACHE: dict[tuple, object] = {}
 
@@ -51,10 +40,8 @@ def _area(work_dir: Path, path_source: str):
     return _areas(work_dir, path_source)[0]
 
 
-def narrow_runs(line, area, width_m: float, tol_m: float, *, bridge: bool = True) -> list[tuple[float, float]]:
-    """Úseky ``(od, do)`` v m podél ``line``, kde je plocha ``area`` úzká jako čára (viz modul).
-
-    ``bridge=False``: jádro úseků – bez spojování přes krátké mezery a jen mezi krajními změřenými řezy."""
+def narrow_runs(line, area, width_m: float, tol_m: float) -> list[tuple[float, float]]:
+    """Úseky ``(od, do)`` v m podél ``line``, kde je plocha ``area`` úzká jako čára (viz modul)."""
     from shapely.geometry import LineString
 
     if line.length < MIN_RUN_M:
@@ -87,10 +74,7 @@ def narrow_runs(line, area, width_m: float, tol_m: float, *, bridge: bool = True
             # Stejně široká (rozptyl do tolerance), nebo celá užší než kresba čáry (klín vedle osy).
             uniform = p90 - p10 <= tol_m or p90 <= width_m
             if uniform and statistics.median(widths) <= width_m + tol_m:
-                if not bridge:
-                    if d1 - d0 >= MIN_RUN_M:
-                        runs.append((d0 + half, d1 - half))
-                elif runs and d0 - runs[-1][1] <= MAX_GAP_M:
+                if runs and d0 - runs[-1][1] <= MAX_GAP_M:
                     runs[-1] = (runs[-1][0], d1)
                 else:
                     runs.append((d0, d1))
@@ -132,7 +116,6 @@ def _zones(work_dir: Path, path_source: str, preset_id: str, scale: int):
 
         tol_m = op.mm_to_ground_m(NARROW_TOL_MM, scale)
         parts = []
-        core = []  # pás jen kolem jádra úseků (bez mezer přemostěných MAX_GAP_M) pro ``_whole_objects``
         axes = []  # (úsek čáry, pás kolem, pás samotné kresby)
         for feat in dtm_import._path_features(work_dir, path_source):
             geom = feat.get("geometry") or {}
@@ -151,50 +134,13 @@ def _zones(work_dir: Path, path_source: str, preset_id: str, scale: int):
                 if piece.length > 0:
                     parts.append(piece.buffer(width / 2.0 + REACH_M, cap_style=2))
                     axes.append((piece, parts[-1], piece.buffer(width / 2.0, cap_style=2)))
-            if WHOLE_OBJECT_SHARE < 1.0:
-                for d0, d1 in narrow_runs(line, area, width, tol_m, bridge=False):
-                    piece = substring(line, d0, d1)
-                    if piece.length > 0:
-                        core.append(piece.buffer(width / 2.0 + REACH_M, cap_style=2))
         if parts:
             band = unary_union(parts)
             zone = band.intersection(sidewalks.buffer(0.1))
             zone = _minus_mouths(zone, sidewalks.difference(zone), axes)
-            whole = _whole_objects(work_dir, path_source, zone, unary_union(core) if core else None)
-            if whole is not None:
-                zone = zone.difference(whole)
-                band = band.difference(whole)
             zone = None if zone.is_empty else zone
     _CACHE[key] = (zone, band)
     return zone, band
-
-
-def _whole_objects(work_dir: Path, path_source: str, zone, core):
-    """Plocha objektů chodníku z DTM, které se kreslí celé plochou, nebo None.
-
-    Celý zůstane objekt, ve kterém je úzký pruh podél čáry (jádro úseků ``core`` z něj bere aspoň
-    ``CORE_MIN_SHARE``), ale většina objektu je široká (pás ``zone`` z něj bere méně než ``WHOLE_OBJECT_SHARE``).
-    Objekt, přes který čára jen prochází v přemostěné mezeře (napříč vedoucí plocha u portálu podchodu), jádro
-    nemá a pás z něj se vynechá jako dřív. Vrací je zvětšené o 0,1 m (pás se počítá proti ``sidewalks.buffer(0.1)``)."""
-    from shapely.geometry import Polygon
-    from shapely.ops import unary_union
-
-    from app.pipeline import dtm_import
-
-    if zone is None or zone.is_empty or core is None or core.is_empty or WHOLE_OBJECT_SHARE >= 1.0:
-        return None
-    keep = []
-    for rings in dtm_import.classified_polygons(work_dir, path_source)[0]:
-        try:
-            poly = Polygon(rings[0], rings[1:])
-            poly = poly if poly.is_valid else poly.buffer(0)
-        except (ValueError, TypeError):
-            continue
-        if poly.is_empty or poly.area <= 0 or poly.area > WHOLE_OBJECT_MAX_M2 or not poly.intersects(core):
-            continue
-        if core.intersection(poly).area >= CORE_MIN_SHARE * poly.area and zone.intersection(poly).area < WHOLE_OBJECT_SHARE * poly.area:
-            keep.append(poly.buffer(0.1))
-    return unary_union(keep) if keep else None
 
 
 def _minus_mouths(zone, rest, axes):
