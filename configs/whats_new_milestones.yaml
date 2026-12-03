@@ -9,6 +9,10 @@
 milestones:
   - date: "2026-12-03"
     scope: cz
+    title: "Verze 4.42 – sprint s DTM: chodníky se kreslí podle DTM i tam, kde jsou úzké (dřív je nahrazovala čára z OpenStreetMap, která rozdělila plochu náměstí nebo objezdu a kreslila se vedle plochy); OpenStreetMap chodníky doplní jen tam, kde je DTM nemá"
+    title_en: "Version 4.42 – sprint with Czech DTM: pavements are drawn from the DTM even where they are narrow (previously an OpenStreetMap line replaced them, splitting squares and roundabouts and running beside the area); OpenStreetMap only adds pavements the DTM lacks"
+  - date: "2026-12-03"
+    scope: cz
     title: "Verze 4.41 – oprava sprintu s DTM: trávník, který DTM vede jako udržovanou zeleň a je ze všech stran obklopený chodníkem (typicky pod stromem), se kreslí jako louka, ne jako zpevněná plocha"
     title_en: "Version 4.41 – sprint fix with DTM: lawn that the Czech DTM records as maintained green and that is surrounded by pavement on all sides (typically under a tree) is drawn as open land, not as a paved area"
   - date: "2026-12-03"
