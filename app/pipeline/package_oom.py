@@ -1558,6 +1558,7 @@ def _prepare_oom_map(
             ref_x=ref_x,
             ref_y=ref_y,
             grivation_deg=grivation,
+            bbox_wgs84=bbox_wgs84,
             log=log,
         )
     # Sprint: strom z DMP OK na kreslené budově (i v zalitém dvoře) nebo v olivě se nekreslí.

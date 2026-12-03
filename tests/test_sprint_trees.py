@@ -116,6 +116,7 @@ def test_drop_trees_in_buildings_and_olive(monkeypatch, block, want, row, countr
         ("forest", None, 0),  # les a MTBO beze změny
         ("paved_ring", "501.1", 1),  # díra celá v 501 (koruna na dlažbě) → 501.1
         ("paved_ring_green", "401", 1),  # totéž, ale DTM ji vede jako udržovanou zeleň → louka 401 (Tilleho nám. 2026-12-03)
+        ("paved_ring_outside", "401", 1),  # díra mimo rozsah dat DTM (okraj listu): o zeleni nevíme → 401 (Barrandov 2026-12-03)
     ],
 )
 def test_street_crowns(tmp_path, monkeypatch, case, fill, trees):
@@ -143,9 +144,16 @@ def test_street_crowns(tmp_path, monkeypatch, case, fill, trees):
         OomObjectPart(name="ulice", objects_xml=_area_object_with_holes(paved, [road]), count=1),
         OomObjectPart(name="porost", objects_xml=_area_object_with_holes(lawn_sym, [lawn]), count=1),
     ]
-    if case == "paved_ring_green":
+    if case == "paved_ring_outside":
+        from shapely.geometry import box
+
+        monkeypatch.setattr(street_trees, "_dtm_extent", lambda _b: box(1000, 1000, 2000, 2000))
+        kw["bbox_wgs84"] = (14.0, 50.0, 14.1, 50.1)
+    if case in ("paved_ring_green", "paved_ring_outside"):
         (tmp_path / "dtm").mkdir()
         green = [[[(hx0, 6.0), (hx1, 6.0), (hx1, hy1), (hx0, hy1), (hx0, 6.0)]]]
+        if case == "paved_ring_outside":
+            green = [[[(1500.0, 1500.0), (1510.0, 1500.0), (1510.0, 1510.0), (1500.0, 1500.0)]]]
         (tmp_path / "dtm" / "green.json").write_text(json.dumps({"polygons": green}), encoding="utf-8")
     if case == "house_lawn":  # dům v rohu díry: jeho hrany jsou část obvodu díry, plocha se do díry nepočítá
         house = ring([(24, 16), (34, 16), (34, 26), (24, 26), (24, 16)])
@@ -170,7 +178,7 @@ def test_street_crowns(tmp_path, monkeypatch, case, fill, trees):
     points = [p for p in out if p.name == street_trees.TREE_PART_NAME]
     if fill is None:
         assert not fills
-    elif fill == "401" and case != "paved_ring_green":  # louka v díře se slije se sousední loukou 401 do jednoho objektu (Petr 2026-11-17)
+    elif fill == "401" and not case.startswith("paved_ring"):  # louka v díře se slije se sousední loukou 401 do jednoho objektu (Petr 2026-11-17)
         from app.pipeline.path_clearance import _COORDS_RE, _OBJECT_RE, _parse_coords, _polygon, _rings
 
         lawn_part = next(p for p in out if p.name == "porost")
