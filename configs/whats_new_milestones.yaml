@@ -8,6 +8,10 @@
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
   - date: "2026-12-03"
+    scope: cz
+    title: "Verze 4.41 – oprava sprintu s DTM: trávník, který DTM vede jako udržovanou zeleň a je ze všech stran obklopený chodníkem (typicky pod stromem), se kreslí jako louka, ne jako zpevněná plocha"
+    title_en: "Version 4.41 – sprint fix with DTM: lawn that the Czech DTM records as maintained green and that is surrounded by pavement on all sides (typically under a tree) is drawn as open land, not as a paved area"
+  - date: "2026-12-03"
     title: "Verze 4.41 – les a MTBO: verze bez vegetace (_novege) je bez zelené i žluté z výšek, louky a pole z mapových dat zůstávají; volba „Verze bez vegetace“ zmizela, verze se v ZIPu dělá vždy"
     title_en: "Version 4.41 – forest and MTBO: the version without vegetation (_novege) has neither green nor yellow from elevation; meadows and fields from map data stay. The “Version without vegetation” option is gone, the version is always in the ZIP"
   - date: "2026-12-03"

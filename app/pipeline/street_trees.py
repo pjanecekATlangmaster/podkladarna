@@ -11,6 +11,10 @@ nekreslí. Větší bílá plocha (park, remízek) zůstává.
 Petr 2026-11-17 (Most, koruna + trávník u domu): budova v díře ani na jejím okraji se do plochy a obvodu nepočítá
 a s CHM rozhoduje plocha porostu v díře (CHM ≥ ``VEG_MIN_H_M`` do ``HOLE_MAX_M2``), holá zem do ``HOLE_TOTAL_MAX_M2``
 se zaleje jako louka 401 (chodník se nedetekuje).
+
+Petr 2026-12-03 (Tilleho nám., DTM 1000185818726): díra celá obklopená chodníkem, kterou DTM vede jako udržovanou zeleň
+(``UdrzovanaPlochaZelenePlocha``), je trávník se stromem, ne dlažba – zaleje se loukou 401, i když je obvod z 501
+(podíl zeleně ``GREEN_SHARE``).
 """
 
 from __future__ import annotations
@@ -33,6 +37,7 @@ VEG_MIN_H_M = 1.0  # i keře se počítají do vegetace díry (holá zem pod 1 m
 EDGE_M = 0.3  # díra sousedí s plochou, je-li její obvod do tolika metrů od ní
 NEIGHBOUR_SHARE = 0.6  # obvod díry (bez hran budov) z 501 + 401 aspoň tolik (díra u vody / olivy ne)
 PAVED_FILL_SHARE = 0.8  # 501.1 jen u díry skoro celé obklopené 501; jinak 401 (louka, Petr 2026-11-17)
+GREEN_SHARE = 0.5  # díra z aspoň tolika v udržované zeleni DTM = trávník → 401 i uprostřed 501 (Petr 2026-12-03)
 PATH_NEAR_M = 2.0  # čára chodníku / cesty do tolika metrů = díra u chodníku
 PATH_MAJORS = frozenset({505, 506, 507, 508})
 PAVED_MAJOR = 501
@@ -166,6 +171,17 @@ def _veg_area(hole_proj, chm, gt) -> float:
     xs = x0 + (c0 + cc + 0.5) * px
     ys = y1 - (r0 + rr + 0.5) * py
     return float(shapely.contains_xy(hole_proj, xs, ys).sum()) * px * py
+
+
+def _dtm_green(work_dir: Path):
+    """Udržovaná zeleň z DTM jobu (S-JTSK, shapely) nebo None."""
+    from app.pipeline import dtm_import, dtm_sidewalks
+
+    try:
+        polys = dtm_import._load_polygons_file(dtm_import.green_path(work_dir))
+        return dtm_sidewalks.dtm_union(polys) if polys else None
+    except Exception:  # bez zeleně jako dřív
+        return None
 
 
 def _road_axes(work_dir: Path):
@@ -331,6 +347,8 @@ def _fill(parts, work_dir: Path, *, preset_id, scale, ref_x, ref_y, grivation_de
         return mask
 
     axes_tree, roads = _road_axes(work_dir)
+    green = _dtm_green(work_dir)
+    green_open = 0
     r_tree = TREE_SYMBOL_R_MM * scale / 1000.0
     min_center_m = MIN_CENTER_MM * scale / 1000.0
     fills = {idx_paved: [], idx_open: []}
@@ -362,6 +380,11 @@ def _fill(parts, work_dir: Path, *, preset_id, scale, ref_x, ref_y, grivation_de
         if veg > HOLE_MAX_M2:
             continue
         sym = idx_paved if s_paved >= PAVED_FILL_SHARE else idx_open
+        if sym == idx_paved and green is not None:
+            gp = hole_proj if hole_proj is not None else _poly_to_projected(free, ref_x, ref_y, scale, grivation_deg)
+            if gp.area > 0 and gp.intersection(green).area >= GREEN_SHARE * gp.area:
+                sym = idx_open  # trávník podle DTM, ne dlažba
+                green_open += 1
         for g in getattr(free, "geoms", None) or [free]:
             if g.geom_type == "Polygon" and g.area >= HOLE_MIN_M2 * um * um:
                 fills[sym].append(g)
@@ -399,6 +422,6 @@ def _fill(parts, work_dir: Path, *, preset_id, scale, ref_x, ref_y, grivation_de
     if log:
         log(
             f"Stromy u ulic: zalito {n_paved} korun do 501.1 a {n_open} do 401 (sloučeno s loukou {merged}), "
-            f"bodů 418 {len(points)}, u vozovky vynecháno {blocked} ({'CHM' if chm else 'bez CHM'}, {time.monotonic() - t0:.1f} s)"
+            f"z toho 401 podle zeleně DTM {green_open}, bodů 418 {len(points)}, u vozovky vynecháno {blocked} ({'CHM' if chm else 'bez CHM'}, {time.monotonic() - t0:.1f} s)"
         )
     return out
