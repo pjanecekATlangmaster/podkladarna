@@ -14,7 +14,9 @@ se zaleje jako louka 401 (chodník se nedetekuje).
 
 Petr 2026-12-03 (Tilleho nám., DTM 1000185818726): díra celá obklopená chodníkem, kterou DTM vede jako udržovanou zeleň
 (``UdrzovanaPlochaZelenePlocha``), je trávník se stromem, ne dlažba – zaleje se loukou 401, i když je obvod z 501
-(podíl zeleně ``GREEN_SHARE``).
+(podíl zeleně ``GREEN_SHARE``). Díra mimo rozsah stažených dat DTM (výřez + ``VECTOR_FETCH_BUFFER_M``, okraj mapového
+listu) se zpevněnou plochou nezalévá: o zeleni tam nic nevíme, zaleje se 401 (Petr 2026-12-03, Barrandov
+1000310878260, 1000185818523).
 """
 
 from __future__ import annotations
@@ -211,6 +213,7 @@ def fill_street_crowns(
     ref_x: float,
     ref_y: float,
     grivation_deg: float,
+    bbox_wgs84=None,
     log=None,
 ):
     """Hotová mapa sprintu + výplň malých bílých děr u ulic a body 418 v korunách; jinak / při chybě beze změny."""
@@ -221,7 +224,10 @@ def fill_street_crowns(
     if not process_uses_cz_sources():
         return parts
     try:
-        return _fill(parts, Path(work_dir), preset_id=preset_id, scale=scale, ref_x=ref_x, ref_y=ref_y, grivation_deg=grivation_deg, log=log)
+        return _fill(
+            parts, Path(work_dir), preset_id=preset_id, scale=scale, ref_x=ref_x, ref_y=ref_y, grivation_deg=grivation_deg,
+            dtm_extent=_dtm_extent(bbox_wgs84), log=log,
+        )
     except Exception as exc:  # mapa se kreslí i bez výplně
         logger.warning("street_trees: přeskočeno (%s)", exc)
         if log:
@@ -229,7 +235,21 @@ def fill_street_crowns(
         return parts
 
 
-def _fill(parts, work_dir: Path, *, preset_id, scale, ref_x, ref_y, grivation_deg, log):
+def _dtm_extent(bbox_wgs84):
+    """Obdélník (S-JTSK, shapely), ve kterém job stahuje data DTM, nebo None (neznámý výřez)."""
+    if not bbox_wgs84:
+        return None
+    from shapely.geometry import box
+
+    from app.pipeline.fetch_openzu import VECTOR_FETCH_BUFFER_M, crop_bounds_5514
+
+    try:
+        return box(*crop_bounds_5514(*bbox_wgs84, buffer_m=VECTOR_FETCH_BUFFER_M))
+    except Exception:
+        return None
+
+
+def _fill(parts, work_dir: Path, *, preset_id, scale, ref_x, ref_y, grivation_deg, dtm_extent=None, log):
     import time
 
     from shapely.geometry import LineString, Point
@@ -382,8 +402,9 @@ def _fill(parts, work_dir: Path, *, preset_id, scale, ref_x, ref_y, grivation_de
         sym = idx_paved if s_paved >= PAVED_FILL_SHARE else idx_open
         if sym == idx_paved and green is not None:
             gp = hole_proj if hole_proj is not None else _poly_to_projected(free, ref_x, ref_y, scale, grivation_deg)
-            if gp.area > 0 and gp.intersection(green).area >= GREEN_SHARE * gp.area:
-                sym = idx_open  # trávník podle DTM, ne dlažba
+            outside = dtm_extent is not None and not dtm_extent.contains(gp)
+            if gp.area > 0 and (outside or gp.intersection(green).area >= GREEN_SHARE * gp.area):
+                sym = idx_open  # trávník podle DTM (nebo mimo data DTM, kde o zeleni nevíme), ne dlažba
                 green_open += 1
         for g in getattr(free, "geoms", None) or [free]:
             if g.geom_type == "Polygon" and g.area >= HOLE_MIN_M2 * um * um:

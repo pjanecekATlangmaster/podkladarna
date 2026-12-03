@@ -4,6 +4,11 @@ Plocha chodníku / cesty z DTM, která je po celé délce úseku nejvýš tak š
 cesty + ``NARROW_TOL_MM`` mapy, je v měřítku sprintu k nerozeznání od čáry. Kreslená jako plocha
 vedle čáry jen dělá zuby a dvojí kresbu (cyklostezka way/156838225 s klínem DTM chodníku vedle osy).
 V takovém úseku se plocha vynechá a kreslí ho čára OSM; čára končí na okraji navazující plochy.
+
+Od 4.42.0 vypnuto (``DTM_FIRST``, Petr 2026-12-03, Tilleho nám. ID 1000185812953): chodníky ve sprintu se kreslí
+primárně podle DTM, úzký pás DTM zůstává plochou a OSM jen doplňuje, kde DTM plochu nemá. Nahrazování čarou
+rozsekalo plochu objezdu s úzkými rameny a nechávalo čáru vedle plochy; na Tilleho, Barrandově a Krumlově klesl
+souběh čar s plochou o 88 / 69 / 14 % bez nových úlomků a volných konců.
 """
 
 from __future__ import annotations
@@ -24,6 +29,9 @@ REACH_M = 2.5
 NARROW_BASES = frozenset({"sidewalk", "cycleway_paved"})
 # Kousky plochy menší než tolik m² po vyříznutí pásu se zahodí.
 MIN_REST_M2 = 1.0
+
+# DTM-first (4.42.0): úzká plocha DTM se čarou nenahrazuje. False = dřívější chování (pás kreslí čára OSM).
+DTM_FIRST = True
 
 _CACHE: dict[tuple, object] = {}
 
@@ -89,7 +97,7 @@ def narrow_line_zone(work_dir: Path, path_source: str, preset_id: str, scale: in
     """
     from app.pipeline import dtm_import
 
-    if not preset_id.startswith("sprint") or dtm_import.dtm_is_disabled():
+    if DTM_FIRST or not preset_id.startswith("sprint") or dtm_import.dtm_is_disabled():
         return None
     return _zones(work_dir, path_source, preset_id, scale)[1 if draw else 0]
 

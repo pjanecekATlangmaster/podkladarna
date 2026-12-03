@@ -1841,13 +1841,17 @@ def _sprint_merged_road_sidewalk(work_dir: Path, path_source: str = "mixed"):
     if not dtm_owns_sidewalks(work_dir):
         return None
     sidewalks = sidewalk_geometry(work_dir, path_source, roads=None, cut_decks=True)
-    merged, interface, rest = dtm_sidewalks.merge_sidewalk_with_road(roads, sidewalks)
+    merged, interface, rest = dtm_sidewalks.merge_sidewalk_with_road(roads, sidewalks, gap_m=SPRINT_MERGE_GAP_M)
     if merged is None:
         return None
     merged, rest = _absorb_touching(merged, rest)
     return merged, interface, rest
 
 
+# Sprint: škvíra mezi silnicí a chodníkem do této šířky (m) se při sloučení zacelí. Jen obrubník – travní pás 1–3 m
+# je v 1:4000 čitelný (0,25–0,75 mm) a s DTM-first (úzké chodníky plochou) by ho zacelení 3 m (MTBO koridor) zalilo
+# zpevněnou plochou (Petr 2026-12-03, Tilleho nám. u ID 1000185812734).
+SPRINT_MERGE_GAP_M = 1.0
 # Kusy zbytku chodníku blíž než tohle (m) ke sloučené ploše silnice s chodníkem k ní patří.
 REST_TOUCH_M = 0.01
 # Mikroskopické škvíry po sjednocení (numerika řezu) se zacelí uzavřením o tolik (m).

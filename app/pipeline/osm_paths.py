@@ -6555,14 +6555,42 @@ def road_clip_zone(work_dir: Path, preset_id: str = "", scale: int = 0):
     return _paved_network_cached(work_dir, preset_id, scale)[1]
 
 
+# Sprint: parkoviště z DTM je přesné, silnice (ulička podélného stání) se uvnitř řeže už od 0,5 m od hrany
+# (OSM parkoviště 2 m, ``ROAD_IN_PAVED_EDGE_M``); úzké stání 5–6 m by jinak jádro po odečtení 2 m nemělo.
+SPRINT_DTM_PARKING_EDGE_M = 0.5
+
+
 def sprint_parking_zone(work_dir: Path):
-    """Sprint: sjednocení OSM parkovišť (``kind == "parking"``, bez mostů / tunelů) z ``features.geojson`` – shapely / None."""
+    """Sprint: sjednocení OSM parkovišť (``kind == "parking"``, bez mostů / tunelů) z ``features.geojson``
+    a parkovišť z DTM – ``(zóna, jádro)`` shapely / None.
+
+    OSM parkoviště kryté DTM parkovištěm se nekreslí (``drop_osm_parking_covered_by_dtm``), kreslí se plocha z DTM;
+    bez ní v zóně by se OSM ulička uvnitř stání kreslila navíc přes plochu (Barrandov, DTM 1000257277884).
+    Jádro = OSM zóna − ``ROAD_IN_PAVED_EDGE_M`` ∪ DTM − ``SPRINT_DTM_PARKING_EDGE_M`` (viz ``clip_road_in_paved``).
+    """
+    from shapely.ops import unary_union
+
+    from app.pipeline.dtm_import import parking_geometry
+
     gj = work_dir / "osm_paths" / "features.geojson"
     try:
         feats = json.loads(gj.read_text(encoding="utf-8")).get("features") or []
     except (OSError, ValueError):
-        return None
-    return road_clip_geometry([f for f in feats if (f.get("properties") or {}).get("kind") == "parking"])
+        feats = []
+    osm = road_clip_geometry([f for f in feats if (f.get("properties") or {}).get("kind") == "parking"])
+    try:
+        dtm = parking_geometry(work_dir)
+    except Exception:
+        dtm = None
+    zones = [g for g in (osm, dtm) if g is not None and not g.is_empty]
+    if not zones:
+        return None, None
+    cores = []
+    if osm is not None and not osm.is_empty:
+        cores.append(osm.buffer(-ROAD_IN_PAVED_EDGE_M))
+    if dtm is not None and not dtm.is_empty:
+        cores.append(dtm.buffer(-SPRINT_DTM_PARKING_EDGE_M))
+    return unary_union(zones), unary_union(cores)
 
 
 # Les a MTBO: silnice přes zpevněnou plochu (typicky jízdní pruh na parkovišti) se uvnitř plochy nekreslí,
@@ -8221,8 +8249,10 @@ def build_osm_path_parts(
 
         road_widths, walk_widths = dtm_width_indexes(work_dir)
     if preset_id.startswith("sprint"):
-        road_clip = sprint_parking_zone(work_dir)  # sprint: silnice se uvnitř parkoviště nekreslí (uličky mezi místy)
-    paved_core = road_clip.buffer(-ROAD_IN_PAVED_EDGE_M) if road_clip is not None else None
+        # Sprint: silnice se uvnitř parkoviště (OSM i DTM) nekreslí (uličky mezi místy).
+        road_clip, paved_core = sprint_parking_zone(work_dir)
+    else:
+        paved_core = road_clip.buffer(-ROAD_IN_PAVED_EDGE_M) if road_clip is not None else None
     # Obecné ukončení cest na hraně zpevněné (i silnice / DTM).
     edge_area = path_cut_zone
     # Sprint: pod mostem z DTM se cesty nekreslí (kreslí se most a hrany 512.100), mostní čáry uvnitř DTM mostu také ne.
