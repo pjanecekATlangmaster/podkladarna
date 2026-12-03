@@ -294,6 +294,9 @@ def test_slow_source_from_probe_and_from_job(fresh_state, monkeypatch, client):
     ss.report_transfer("lidar", 600 * 1024, 30.0)
     lidar = next(s for s in ss.snapshot()["services"] if s["key"] == "lidar")
     assert lidar["slow"] and lidar["speed_kbps"] == 20
+    # HTTP chyba vzorku rychlost neurčí (None), není to „pomalý“
+    monkeypatch.setattr(ss, "_measure_kbps", lambda url: None)
+    assert ss.check_probe(next(p for p in ss.PROBES if p.key == "lidar"))["slow"] is False
     # zdroj mimo provoz není „pomalý“
     monkeypatch.setattr(ss, "_probe_url", lambda url, method, timeout_s=None: (503, None, ""))
     ss.check_all()

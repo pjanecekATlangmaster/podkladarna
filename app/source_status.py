@@ -938,8 +938,10 @@ def _probe_answers(probe: Probe):
         pool.shutdown(wait=False, cancel_futures=True)
 
 
-def _measure_kbps(url: str) -> float:
-    """Rychlost stahování začátku souboru v kB/s (přerušené nebo nestihnuté spojení = co dorazilo)."""
+def _measure_kbps(url: str) -> float | None:
+    """Rychlost stahování začátku souboru v kB/s (přerušené nebo nestihnuté spojení = co dorazilo).
+
+    HTTP chyba (soubor vzorku chybí, 5xx) rychlost neurčuje: None, ne 0 kB/s (falešné „pomalý“)."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     t0 = time.monotonic()
     got = 0
@@ -951,6 +953,8 @@ def _measure_kbps(url: str) -> float:
                 if not chunk:
                     break
                 got += len(chunk)
+    except urllib.error.HTTPError:
+        return None
     except Exception:  # timeout, přerušení: počítá se, co dorazilo
         pass
     return got / 1024 / max(time.monotonic() - t0, 1e-3)
@@ -961,9 +965,11 @@ def measure_speed(probe: Probe) -> int | None:
     if not probe.speed_url:
         return None
     kbps = _measure_kbps(probe.speed_url)
+    if kbps is None:
+        return None
     if kbps < SLOW_KBPS:
         time.sleep(PROBE_RETRY_WAIT_S)
-        kbps = max(kbps, _measure_kbps(probe.speed_url))
+        kbps = max(kbps, _measure_kbps(probe.speed_url) or 0.0)
     return int(kbps)
 
 
@@ -991,6 +997,7 @@ def check_probe(probe: Probe) -> dict:
         detail = f"HTTP {code}" if code is not None else (error or NO_RESPONSE)
         if planned:
             detail = f"plánovaná odstávka, {detail}"
+    latency_ms = int((time.monotonic() - t0) * 1000)  # dostupnost, bez měření rychlosti
     speed = measure_speed(probe) if ok else None
     return {
         "key": probe.key,
@@ -1001,7 +1008,7 @@ def check_probe(probe: Probe) -> dict:
         "impact": probe.impact,
         "fatal": probe.fatal,
         "needs": probe.needs,
-        "latency_ms": int((time.monotonic() - t0) * 1000),
+        "latency_ms": latency_ms,
         "code": None if ok else code,
         "countries": list(probe.countries),
         "speed_kbps": speed,
