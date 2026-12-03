@@ -32,6 +32,9 @@ MIN_REST_M2 = 1.0
 # součástí, ne samostatný chodník); 1.0 = každý objekt jako dřív (pás se vynechá i z široké plochy).
 WHOLE_OBJECT_SHARE = 0.6
 CORE_MIN_SHARE = 0.05
+# Jen kompaktní objekt (náměstí, objezd); velký objekt bývá síť chodníků podél ulic, kde úzký pruh dál kreslí čára
+# (ověření 4.41.1 bez stropu: Barrandov −68 % čar chodníků, chodník za travním pásem přilepený k vozovce).
+WHOLE_OBJECT_MAX_M2 = 1500.0
 
 _CACHE: dict[tuple, object] = {}
 
@@ -187,7 +190,7 @@ def _whole_objects(work_dir: Path, path_source: str, zone, core):
             poly = poly if poly.is_valid else poly.buffer(0)
         except (ValueError, TypeError):
             continue
-        if poly.is_empty or poly.area <= 0 or not poly.intersects(core):
+        if poly.is_empty or poly.area <= 0 or poly.area > WHOLE_OBJECT_MAX_M2 or not poly.intersects(core):
             continue
         if core.intersection(poly).area >= CORE_MIN_SHARE * poly.area and zone.intersection(poly).area < WHOLE_OBJECT_SHARE * poly.area:
             keep.append(poly.buffer(0.1))
