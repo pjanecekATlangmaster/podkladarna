@@ -134,17 +134,32 @@ def test_bus_station_area_is_paved(tags, geom, expected):
     assert classify_osm_feature(tags, geom=geom) == expected
 
 
-@pytest.mark.parametrize("road_y, expected_len_m", [(15, 100.0), (-20, 140.0), (1, 140.0)])
-def test_sprint_road_not_drawn_inside_parking(tmp_path, road_y, expected_len_m):
+@pytest.mark.parametrize(
+    "source, height, road_y, expected_len_m",
+    [
+        ("osm", 30, 15, 100.0),
+        ("osm", 30, -20, 140.0),
+        ("osm", 30, 1, 140.0),  # jen podél okraje
+        ("osm", 5.6, 4.0, 140.0),  # úzké OSM stání: 1,6 m od hrany, jádro (−2 m) nezasáhne
+        ("dtm", 30, 15, 100.0),  # parkoviště z DTM (OSM ho nemá / je zahozené): ulička uvnitř se nekreslí
+        ("dtm", 5.6, 4.0, 100.0),  # úzké podélné stání z DTM (Barrandov 1000257277884): jádro jen −0,5 m
+        ("dtm", 30, 0.3, 140.0),  # podél okraje DTM parkoviště zůstává
+    ],
+)
+def test_sprint_road_not_drawn_inside_parking(tmp_path, source, height, road_y, expected_len_m):
     from shapely.geometry import LineString
 
     from app.pipeline import osm_paths as op
 
     (tmp_path / "osm_paths").mkdir()
     road = {"type": "Feature", "properties": {"highway": "road_1"}, "geometry": {"type": "LineString", "coordinates": [[-50, road_y], [90, road_y]]}}
-    parking = {"type": "Feature", "properties": {"kind": "parking"}, "geometry": {"type": "Polygon", "coordinates": [_rect(0, 0, 40, 30)]}}
+    parking = {"type": "Feature", "properties": {"kind": "parking"}, "geometry": {"type": "Polygon", "coordinates": [_rect(0, 0, 40, height)]}}
     (tmp_path / "osm_paths" / "paths_mixed.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": [road]}), encoding="utf-8")
-    (tmp_path / "osm_paths" / "features.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": [parking]}), encoding="utf-8")
+    feats = [parking] if source == "osm" else []
+    (tmp_path / "osm_paths" / "features.geojson").write_text(json.dumps({"type": "FeatureCollection", "features": feats}), encoding="utf-8")
+    if source == "dtm":
+        (tmp_path / "dtm").mkdir()
+        (tmp_path / "dtm" / "parking.json").write_text(json.dumps({"polygons": [[_rect(0, 0, 40, height)]]}), encoding="utf-8")
     parts = op.build_osm_path_parts(tmp_path, **KW)
     length = 0.0
     for p in parts:
