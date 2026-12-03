@@ -10,6 +10,11 @@ Zdroj je „mimo provoz“, když neodpoví (timeout, síť) nebo vrátí HTTP 5
 chybě se dotaz jednou zopakuje, ať krátký výpadek nevyvolá planý poplach. Odpověď 5xx s textem
 „odstávka“ (DMVS 2026-11: „Plánovaná odstávka“) je plánovaná odstávka (``planned``).
 
+Zdroj, který odpovídá, ale data posílá po kapkách (OpenZU 2026-12-03: HEAD 200, 0,3 MB za 30 s), je
+„pomalý“ (``slow``, Petr 2026-12-03): sonda s ``speed_url`` stáhne začátek známého souboru (``SPEED_SAMPLE_BYTES``)
+a změří rychlost, job hlásí skutečnou rychlost stahování (``report_transfer``). Pomalý zdroj je dál „běží“ –
+web a log jobu jen upozorní, job se kvůli tomu neodmítá a do deníku se nezapisuje.
+
 Každé selhání a obnovení se zapíše do deníku ``source_events`` (souhrnný e-mail jednou za
 ``SOURCE_DIGEST_HOURS``, čtení přes ``GET /api/source_events`` s tokenem). Okamžitě se hlásí jen
 zdroj, bez kterého job selže, v zemích ``SOURCE_ALERT_COUNTRIES`` (výchozí Česko, Petr 2026-11-20):
@@ -99,6 +104,22 @@ PLANNED_OUTAGE_MARKERS = ("odstávk",)
 NO_RESPONSE = "neodpovídá"
 # Slovensko: hlavička celostátního ZIPu budov INSPIRE ZBGIS (bez stahování).
 SK_ZBGIS_PROBE = SK_ZBGIS_DATASETS["bu"][0]
+# Rychlost: začátek souboru ``Probe.speed_url`` (bez Range – proxy ho neumí vždy), nejdéle SPEED_DEADLINE_S.
+SPEED_SAMPLE_BYTES = 512 * 1024
+SPEED_DEADLINE_S = 10.0
+# Pod touto rychlostí je zdroj „pomalý“ (OpenZU z ostré A běžně jednotky MB/s, při potížích 10–20 kB/s).
+SLOW_KBPS = 100
+# Rychlost naměřená jobem (``report_transfer``) platí pro web tak dlouho; kratší přenos se nehodnotí.
+OBSERVED_TTL_S = 30 * 60
+OBSERVED_MIN_BYTES = 1024 * 1024
+OBSERVED_MIN_S = 20.0
+# Druhy nepovedeného stažení z jobu (``report_transfer(failed=…)``) a jejich český popis do logu jobu.
+TRANSFER_FAILURES = {
+    "incomplete": "neúplné stažení",
+    "interrupted": "přerušené spojení",
+    "network": "síťová chyba",
+    "tiny": "podezřele malý soubor",
+}
 _ALERT_DIR = "source_alerts"
 _ALERT_KEEP_DAYS = 60
 
@@ -122,6 +143,8 @@ class Probe:
     timeout_s: float | None = None
     # URL jsou zrcadla téhož zdroje: ptát se souběžně, stačí první, které odpoví.
     parallel: bool = False
+    # Soubor, z jehož začátku se měří rychlost (``slow``); None = jen dostupnost.
+    speed_url: str | None = None
 
 
 PROBES: tuple[Probe, ...] = (
@@ -132,6 +155,7 @@ PROBES: tuple[Probe, ...] = (
         "Bez LiDARu se mapa nevytvoří (pomůže jen list, který už je v cache).",
         method="HEAD",
         fatal=True,
+        speed_url=OPENZU_DMR.format(mapnom=LIDAR_PROBE_SHEET),
     ),
     Probe(
         "dtm",
@@ -914,8 +938,45 @@ def _probe_answers(probe: Probe):
         pool.shutdown(wait=False, cancel_futures=True)
 
 
+def _measure_kbps(url: str) -> float | None:
+    """Rychlost stahování začátku souboru v kB/s (přerušené nebo nestihnuté spojení = co dorazilo).
+
+    HTTP chyba (soubor vzorku chybí, 5xx) rychlost neurčuje: None, ne 0 kB/s (falešné „pomalý“)."""
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    t0 = time.monotonic()
+    got = 0
+    try:
+        with urllib.request.urlopen(req, timeout=SPEED_DEADLINE_S) as resp:
+            read = getattr(resp, "read1", resp.read)
+            while got < SPEED_SAMPLE_BYTES and time.monotonic() - t0 < SPEED_DEADLINE_S:
+                chunk = read(min(64 * 1024, SPEED_SAMPLE_BYTES - got))
+                if not chunk:
+                    break
+                got += len(chunk)
+    except urllib.error.HTTPError:
+        return None
+    except Exception:  # timeout, přerušení: počítá se, co dorazilo
+        pass
+    return got / 1024 / max(time.monotonic() - t0, 1e-3)
+
+
+def measure_speed(probe: Probe) -> int | None:
+    """kB/s ze vzorku ``probe.speed_url``; pomalý výsledek se jednou zopakuje a platí lepší."""
+    if not probe.speed_url:
+        return None
+    kbps = _measure_kbps(probe.speed_url)
+    if kbps is None:
+        return None
+    if kbps < SLOW_KBPS:
+        time.sleep(PROBE_RETRY_WAIT_S)
+        kbps = max(kbps, _measure_kbps(probe.speed_url) or 0.0)
+    return int(kbps)
+
+
 def check_probe(probe: Probe) -> dict:
-    """Jeden zdroj: běží, když odpoví aspoň jedna URL (po chybě jeden opakovaný pokus)."""
+    """Jeden zdroj: běží, když odpoví aspoň jedna URL (po chybě jeden opakovaný pokus).
+
+    Zdroj s ``speed_url``, který běží, navíc změří rychlost (``speed_kbps``, ``slow``)."""
     t0 = time.monotonic()
     code: int | None = None
     error: str | None = None
@@ -936,6 +997,8 @@ def check_probe(probe: Probe) -> dict:
         detail = f"HTTP {code}" if code is not None else (error or NO_RESPONSE)
         if planned:
             detail = f"plánovaná odstávka, {detail}"
+    latency_ms = int((time.monotonic() - t0) * 1000)  # dostupnost, bez měření rychlosti
+    speed = measure_speed(probe) if ok else None
     return {
         "key": probe.key,
         "label": probe.label,
@@ -945,9 +1008,12 @@ def check_probe(probe: Probe) -> dict:
         "impact": probe.impact,
         "fatal": probe.fatal,
         "needs": probe.needs,
-        "latency_ms": int((time.monotonic() - t0) * 1000),
+        "latency_ms": latency_ms,
         "code": None if ok else code,
         "countries": list(probe.countries),
+        "speed_kbps": speed,
+        "slow": speed is not None and speed < SLOW_KBPS,
+        "speed_at": _now_iso() if speed is not None else None,
     }
 
 
@@ -961,6 +1027,9 @@ def check_all() -> dict:
     services = {}
     for r in results:
         old = prev.get(r["key"]) or {}
+        for k in ("observed_kbps", "observed_at", "failed_kind", "failed_at", "failed_count"):  # měření jobu přežije kontrolu
+            if old.get(k) is not None:
+                r[k] = old[k]
         if r["ok"]:
             r["down_since"] = None
             r["alerted"] = False
@@ -999,7 +1068,7 @@ def merge_results(results: list[dict]) -> None:
             old = state["services"].get(key)
             if not key or old is None:
                 continue
-            new = {**old, **{k: v for k, v in r.items() if k in ("ok", "planned", "detail", "code", "latency_ms")}}
+            new = {**old, **{k: v for k, v in r.items() if k in ("ok", "planned", "detail", "code", "latency_ms", "speed_kbps", "slow", "speed_at")}}
             if new.get("ok"):
                 # Po odeslaném mailu o výpadku drží ``down_since`` a ``alerted``: mail o obnovení pošle až celá kontrola.
                 keep = bool(old.get("alerted"))
@@ -1151,10 +1220,70 @@ def _send_alerts(alerts: list[tuple[str, dict]]) -> None:
     _prune_claims()
 
 
+def report_transfer(key: str, nbytes: int, seconds: float, *, failed: str | None = None) -> None:
+    """Job: skutečná rychlost stahování ze zdroje ``key`` a nepovedená stažení (``failed`` = druh
+    ``TRANSFER_FAILURES``: neúplné stažení, přerušené spojení, síťová chyba). Jen součet bajtů, čas a druh, nic o jobu ani uživateli.
+
+    Přenos kratší než ``OBSERVED_MIN_BYTES`` i ``OBSERVED_MIN_S`` rychlost neurčuje (malé soubory měří hlavně spojení);
+    dokončené stažení smaže dřívější selhání."""
+    measured = nbytes >= OBSERVED_MIN_BYTES or seconds >= OBSERVED_MIN_S
+    if not measured and not failed:
+        return
+    try:
+        with _merge_lock:
+            state = _load()
+            svc = state["services"].get(key)
+            if svc is None:
+                return
+            now = _now_iso()
+            if measured and not failed:
+                svc["observed_kbps"] = int(nbytes / 1024 / max(seconds, 1e-3))
+                svc["observed_at"] = now
+            if failed:
+                prev_count = int(svc.get("failed_count") or 0) if _recent(svc.get("failed_at")) else 0
+                svc["failed_kind"] = str(failed)[:60]
+                svc["failed_at"] = now
+                svc["failed_count"] = prev_count + 1
+            elif measured:
+                for k in ("failed_kind", "failed_at", "failed_count"):
+                    svc.pop(k, None)
+            _save(state)
+    except Exception:  # stav zdrojů je jen informace, stahování nesmí shodit
+        logger.warning("Rychlost zdroje %s nejde uložit", key, exc_info=True)
+
+
+def _recent(iso: str | None) -> bool:
+    age = _since_s(iso)
+    return age is not None and age <= OBSERVED_TTL_S
+
+
+def _with_speed(svc: dict) -> dict:
+    """Pro web: ``slow`` / ``speed_kbps`` podle nejnovějšího měření (sonda, nebo job do ``OBSERVED_TTL_S``),
+    ``incomplete`` = job v té době nedokončil stažení (``failed_kind``, ``failed_count``)."""
+    svc = dict(svc)
+    observed_at = svc.pop("observed_at", None)
+    observed = svc.pop("observed_kbps", None)
+    if observed is not None and _recent(observed_at):
+        probe_age = _since_s(svc.get("speed_at"))
+        if svc.get("speed_kbps") is None or probe_age is None or _since_s(observed_at) < probe_age:
+            svc["speed_kbps"] = observed
+            svc["speed_at"] = observed_at
+    speed = svc.get("speed_kbps")
+    up = bool(svc.get("ok"))
+    svc["slow"] = up and speed is not None and speed < SLOW_KBPS
+    failed_at = svc.pop("failed_at", None)
+    kind = svc.pop("failed_kind", None)
+    count = svc.pop("failed_count", None)
+    svc["incomplete"] = None
+    if up and kind and _recent(failed_at):
+        svc["incomplete"] = {"kind": kind, "count": int(count or 1), "at": failed_at}
+    return svc
+
+
 def snapshot(country: str | None = None) -> dict:
     """Poslední uložený stav pro API (``services`` země ``country`` v pořadí ``PROBES``)."""
     state = _load()
-    services = [dict(state["services"][p.key]) for p in probes_for(country) if p.key in state["services"]]
+    services = [_with_speed(state["services"][p.key]) for p in probes_for(country) if p.key in state["services"]]
     return {"checked_at": state.get("checked_at"), "services": services}
 
 
@@ -1226,3 +1355,10 @@ def down_services(*, use_dtm: bool = True, country: str | None = None) -> list[d
         for s in snapshot(country)["services"]
         if not s["ok"] and (use_dtm or s.get("needs") != "dtm")
     ]
+
+
+def slow_services(*, country: str | None = None) -> list[dict]:
+    """Job: zdroje, které běží, ale stahují pomalu nebo nedávno neúplně (volat po ``down_services``)."""
+    if ttl_s() <= 0:
+        return []
+    return [s for s in snapshot(country)["services"] if s.get("slow") or s.get("incomplete")]

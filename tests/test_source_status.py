@@ -259,3 +259,89 @@ def test_osm_mirrors_probed_in_parallel(fresh_state, monkeypatch):
     r = ss.check_probe(osm)
     assert r["ok"] and r["detail"] is None
     assert set(seen) == {osm.timeout_s}
+
+
+def test_slow_source_from_probe_and_from_job(fresh_state, monkeypatch, client):
+    """OpenZU 2026-12-03: HEAD 200, data po kapkách → „pomalý“, ale dál běží; job hlásí skutečnou rychlost."""
+    monkeypatch.setattr(ss, "_probe_url", lambda url, method, timeout_s=None: (200, None, ""))
+    measured: list[str] = []
+
+    def slow(url):
+        measured.append(url)
+        return 12.0
+
+    monkeypatch.setattr(ss, "_measure_kbps", slow)
+    ss.check_all()
+    lidar = next(s for s in ss.snapshot()["services"] if s["key"] == "lidar")
+    assert lidar["ok"] and lidar["slow"] and lidar["speed_kbps"] == 12
+    assert len(measured) == 2  # pomalý vzorek se jednou zopakuje
+    assert all(s["speed_kbps"] is None for s in ss.snapshot()["services"] if s["key"] != "lidar")
+    assert ss.down_services() == [] and [s["key"] for s in ss.slow_services()] == ["lidar"]
+    body = client.get("/api/source_status").json()
+    assert next(s for s in body["services"] if s["key"] == "lidar")["slow"] is True
+
+    # job pak stáhne rychle: novější měření platí a přežije další kontrolu
+    time.sleep(1.1)
+    ss.report_transfer("lidar", 50 * 1024 * 1024, 5.0)
+    ss.report_transfer("lidar", 1000, 0.01)  # krátký přenos se nehodnotí
+    lidar = next(s for s in ss.snapshot()["services"] if s["key"] == "lidar")
+    assert not lidar["slow"] and lidar["speed_kbps"] == 10240
+    assert "observed_kbps" not in lidar
+    # job vidí pomalé stahování, sonda je rychlá, ale starší
+    monkeypatch.setattr(ss, "_measure_kbps", lambda url: 5000.0)
+    ss.check_all()
+    time.sleep(1.1)
+    ss.report_transfer("lidar", 600 * 1024, 30.0)
+    lidar = next(s for s in ss.snapshot()["services"] if s["key"] == "lidar")
+    assert lidar["slow"] and lidar["speed_kbps"] == 20
+    # HTTP chyba vzorku rychlost neurčí (None), není to „pomalý“
+    monkeypatch.setattr(ss, "_measure_kbps", lambda url: None)
+    assert ss.check_probe(next(p for p in ss.PROBES if p.key == "lidar"))["slow"] is False
+    # zdroj mimo provoz není „pomalý“
+    monkeypatch.setattr(ss, "_probe_url", lambda url, method, timeout_s=None: (503, None, ""))
+    ss.check_all()
+    lidar = next(s for s in ss.snapshot()["services"] if s["key"] == "lidar")
+    assert not lidar["ok"] and not lidar["slow"]
+
+
+def test_incomplete_download_from_job(fresh_state, monkeypatch):
+    """Job nedokončil stažení (useknutý ZIP, přerušené spojení) → zdroj „běží, stahování neúplné“ do dokončeného stažení."""
+    monkeypatch.setattr(ss, "_probe_url", lambda url, method, timeout_s=None: (200, None, ""))
+    ss.check_all()
+    ss.report_transfer("lidar", 0, 3.0, failed="incomplete")
+    ss.report_transfer("lidar", 0, 3.0, failed="interrupted")
+    ss.check_all()  # selhání přežije další kontrolu
+    lidar = next(s for s in ss.snapshot()["services"] if s["key"] == "lidar")
+    assert lidar["ok"] and not lidar["slow"]
+    assert lidar["incomplete"]["kind"] == "interrupted" and lidar["incomplete"]["count"] == 2
+    assert [s["key"] for s in ss.slow_services()] == ["lidar"]
+    ss.report_transfer("lidar", 80 * 1024 * 1024, 8.0)
+    assert next(s for s in ss.snapshot()["services"] if s["key"] == "lidar")["incomplete"] is None
+
+
+def test_openzu_download_reports_speed_and_incomplete(fresh_state, monkeypatch, tmp_path):
+    import io
+
+    import app.pipeline.fetch_openzu as fo
+
+    reports: list[tuple] = []
+    monkeypatch.setattr(ss, "report_transfer", lambda key, n, sec, failed=None: reports.append((key, n, failed)))
+
+    class Resp(io.BytesIO):
+        status = 200
+
+        def __init__(self, body, size):
+            super().__init__(body)
+            self.headers = {"Content-Length": str(size)}
+
+    body = b"x" * 5000
+    monkeypatch.setattr(fo, "_version_from_headers", lambda h: {"size": int(h["Content-Length"])})
+    monkeypatch.setattr(fo.urllib.request, "urlopen", lambda req, timeout=None: Resp(body, 5000))
+    fo._http_download("https://example.invalid/a.zip", tmp_path / "a.zip")
+    assert reports == [("lidar", 5000, None)]
+    reports.clear()
+    monkeypatch.setattr(fo.urllib.request, "urlopen", lambda req, timeout=None: Resp(body, 9000))
+    with pytest.raises(fo.FetchError, match="Neúplné"):
+        fo._http_download("https://example.invalid/b.zip", tmp_path / "b.zip")
+    assert reports == [("lidar", 0, "incomplete")]
+    assert not (tmp_path / "b.zip.part").exists()

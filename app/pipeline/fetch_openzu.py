@@ -777,9 +777,64 @@ def _http_json(url: str, timeout: int) -> dict:
         raise FetchError("ArcGIS vrátil neplatný JSON") from exc
 
 
+# Rychlost a neúplná stažení ze zdroje se hlásí do stavu zdrojů (``source_status.report_transfer``, web „pomalé“).
+SPEED_SOURCE_KEY = "lidar"
+SPEED_REPORT_AFTER_S = 30.0
+
+
+def _report_transfer(nbytes: int, seconds: float, failed: str | None = None) -> None:
+    try:
+        from app import source_status
+
+        source_status.report_transfer(SPEED_SOURCE_KEY, nbytes, seconds, failed=failed)
+    except Exception:  # jen informace pro web
+        pass
+
+
+def _copy_measured(resp, out) -> tuple[int, float]:
+    """Kopie těla odpovědi; po ``SPEED_REPORT_AFTER_S`` jednou nahlásí průběžnou rychlost (pomalý přenos trvá hodiny)."""
+    t0 = time.monotonic()
+    got = 0
+    reported = False
+    while True:
+        chunk = resp.read(1024 * 1024)
+        if not chunk:
+            break
+        out.write(chunk)
+        got += len(chunk)
+        elapsed = time.monotonic() - t0
+        if not reported and elapsed >= SPEED_REPORT_AFTER_S:
+            reported = True
+            _report_transfer(got, elapsed)
+    return got, time.monotonic() - t0
+
+
 def _http_download(url: str, dest: Path) -> dict | None:
-    """Stáhne soubor; vrací verzi z hlaviček odpovědi (``_version_from_headers``)."""
+    """Stáhne soubor; vrací verzi z hlaviček odpovědi (``_version_from_headers``).
+
+    Rychlost a selhání (neúplné / přerušené stažení) jdou do stavu zdrojů pro web."""
+    t0 = time.monotonic()
+    try:
+        version, got, seconds = _http_download_raw(url, dest)
+    except FetchError as exc:
+        kind = getattr(exc, "transfer_kind", None)
+        if kind:  # HTTP chyby (chybějící list DMP OK = 404, výpadek 5xx) řeší sonda a source_gate
+            _report_transfer(0, time.monotonic() - t0, failed=kind)
+        raise
+    _report_transfer(got, seconds)
+    return version
+
+
+def _transfer_error(kind: str, text: str) -> FetchError:
+    exc = FetchError(text)
+    exc.transfer_kind = kind
+    return exc
+
+
+def _http_download_raw(url: str, dest: Path) -> tuple[dict | None, int, float]:
     tmp = dest.with_suffix(dest.suffix + ".part")
+    got = 0
+    seconds = 0.0
     try:
         with urllib.request.urlopen(_request(url, DOWNLOAD_TIMEOUT_S), timeout=DOWNLOAD_TIMEOUT_S) as resp:
             if getattr(resp, "status", 200) >= 400:
@@ -787,25 +842,25 @@ def _http_download(url: str, dest: Path) -> dict | None:
             headers = getattr(resp, "headers", None)
             version = _version_from_headers(headers) if headers is not None else None
             with tmp.open("wb") as out:
-                shutil.copyfileobj(resp, out)
+                got, seconds = _copy_measured(resp, out)
     except urllib.error.HTTPError as exc:
         tmp.unlink(missing_ok=True)
         raise FetchError(f"HTTP {exc.code} při stahování {url}") from exc
     except urllib.error.URLError as exc:
         tmp.unlink(missing_ok=True)
-        raise FetchError(f"Síťová chyba při stahování: {exc.reason}") from exc
+        raise _transfer_error("network", f"Síťová chyba při stahování: {exc.reason}") from exc
     except (http.client.HTTPException, OSError) as exc:
         # Spojení přerušené uprostřed těla (reset, timeout čtení, IncompleteRead).
         tmp.unlink(missing_ok=True)
-        raise FetchError(f"Stahování přerušeno ({exc!r}): {url}") from exc
+        raise _transfer_error("interrupted", f"Stahování přerušeno ({exc!r}): {url}") from exc
     expected = (version or {}).get("size")
     got = tmp.stat().st_size
     if expected and got != expected:
         # urllib při předčasném konci těla nevyhodí chybu – useknutý soubor by prošel dál.
         tmp.unlink(missing_ok=True)
-        raise FetchError(f"Neúplné stažení ({got} z {expected} B): {url}")
+        raise _transfer_error("incomplete", f"Neúplné stažení ({got} z {expected} B): {url}")
     tmp.replace(dest)
     if dest.stat().st_size < 1000:
         dest.unlink(missing_ok=True)
-        raise FetchError(f"Stažený soubor je podezřele malý: {url}")
-    return version
+        raise _transfer_error("tiny", f"Stažený soubor je podezřele malý: {url}")
+    return version, got, seconds
