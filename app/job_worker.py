@@ -459,11 +459,30 @@ def _run_job(job_id: str) -> int:
         return 1
 
 
+def _exit_now(code: int) -> None:
+    """Ukončí proces hned, bez čekání na vlákna na pozadí.
+
+    Selhaný job nechá běžet stahování na pozadí (podklady ČÚZK, vektory, DTM). Běžný konec
+    Pythonu na tato vlákna čeká (ThreadPoolExecutor se připojuje při ukončení interpretu)
+    a při výpadku zdroje proces visel, i když byl job v DB už „selhal“; worker držel slot
+    a fronta stála až do limitu jobu (ostrá A 2026-12-03, výpadek OpenZU).
+    """
+    try:
+        logging.shutdown()
+        sys.stdout.flush()
+        sys.stderr.flush()
+    finally:
+        os._exit(code)
+
+
 def main() -> int:
     if len(sys.argv) != 2:
         print("usage: python -m app.job_worker <job_id>", file=sys.stderr)
         return 2
-    return run_job(sys.argv[1])
+    code = run_job(sys.argv[1])
+    if code != 0:
+        _exit_now(code)
+    return code
 
 
 if __name__ == "__main__":
