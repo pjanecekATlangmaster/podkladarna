@@ -1303,6 +1303,10 @@ footer a { color: var(--green); }
 .source-status-list .down::before { content: "✕ "; content: "✕ " / ""; color: var(--orange-text); font-weight: 700; }
 .source-status-list .down { color: var(--text); }
 .source-status-list .minor::before { font-weight: 400; }
+/* Zdroj běží, ale stahuje pomalu nebo neúplně (slow / incomplete). */
+.source-status.is-slow summary { font-weight: 600; color: var(--orange-text); }
+.source-status-list .slow::before { content: "⚠ "; content: "⚠ " / ""; color: var(--orange-text); }
+.source-status-list .slow { color: var(--text); }
 .source-status-list li,
 .source-status-note,
 .dtm-forest-note { overflow-wrap: anywhere; }

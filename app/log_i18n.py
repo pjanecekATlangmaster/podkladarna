@@ -452,6 +452,10 @@ RULES: tuple[tuple[str, str], ...] = (
      "(záložní zrcadlo, opakovaný pokus nebo mezipaměť).",
      "Source {l} was temporarily unavailable at the start check, but the data were downloaded in the end "
      "(backup mirror, retry or cache)."),
+    ("Zdroj {l|cat} odpovídá pomalu ({v} kB/s); stahování může trvat déle nebo selhat.",
+     "Source {l} is responding slowly ({v} kB/s); the download may take longer or fail."),
+    ("Zdroj {l|cat}: poslední stahování skončilo neúplně ({k|cat}, {n}×); job to zkusí znovu.",
+     "Source {l}: the last download ended incomplete ({k}, {n}×); the job will retry."),
     ("Job selhal na výpadku zdroje {l|cat}; do limitů se nepočítá.",
      "The job failed due to an outage of {l}; it does not count towards the limits."),
     # --- konec jobu, e-maily, chyby (job_worker, paid_flow) ---

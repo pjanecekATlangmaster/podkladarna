@@ -3850,8 +3850,27 @@ function renderSourceStatus() {
       const li = document.createElement("li");
       const relevant = sourceRelevant(s);
       // Nefunkční zdroj má křížek vždy (i když vybrané mapě nevadí), jen bez tučného zvýraznění.
-      li.className = s.ok ? "ok" : relevant ? "down" : "down minor";
-      if (s.ok) {
+      const degraded = s.ok && (s.slow || s.incomplete);
+      li.className = degraded ? (relevant ? "slow" : "slow minor") : s.ok ? "ok" : relevant ? "down" : "down minor";
+      if (degraded) {
+        // Zdroj běží, ale stahuje pomalu nebo neúplně (sonda rychlosti, skutečná stahování jobů).
+        const parts = [];
+        if (s.slow) parts.push(t("web.js.sources.svc_slow", { label: s.label, speed: s.speed_kbps }));
+        if (s.incomplete) {
+          parts.push(t("web.js.sources.svc_incomplete", {
+            label: s.label,
+            kind: t(`web.js.sources.kind.${s.incomplete.kind}`),
+            count: s.incomplete.count || 1,
+          }));
+        }
+        li.textContent = parts.join("; ");
+        if (relevant) {
+          const imp = document.createElement("span");
+          imp.className = "impact";
+          imp.textContent = t("web.js.sources.slow_impact");
+          li.append(imp);
+        }
+      } else if (s.ok) {
         li.textContent = t("web.js.sources.svc_ok", { label: s.label });
       } else {
         const since = csTime(s.down_since);
@@ -3874,7 +3893,10 @@ function renderSourceStatus() {
   );
   const summary = document.getElementById("source-status-summary");
   const wasDown = box.classList.contains("is-down");
+  const wasSlow = box.classList.contains("is-slow");
+  const slow = data.services.filter((s) => s.ok && (s.slow || s.incomplete) && sourceRelevant(s));
   box.classList.toggle("is-down", down.length > 0);
+  box.classList.toggle("is-slow", !down.length && slow.length > 0);
   if (down.length) {
     const fatal = down.some((s) => s.fatal);
     const names = down.map((s) => s.label.replace(/\s*\(.*\)$/, "")).join(", ");
@@ -3893,10 +3915,17 @@ function renderSourceStatus() {
     const other = data.services.filter((s) => !s.ok);
     const otherNames = other.map((s) => s.label.replace(/\s*\(.*\)$/, "")).join(", ");
     const otherWhat = other.every((s) => s.planned) ? t("web.js.sources.planned") : t("web.js.sources.out_of_service");
-    summary.textContent = other.length
-      ? t("web.js.sources.sum_other", { names: otherNames, what: otherWhat })
-      : t("web.js.sources.sum_ok");
-    if (wasDown) box.open = false;
+    if (slow.length) {
+      summary.textContent = t("web.js.sources.sum_slow", {
+        names: slow.map((s) => s.label.replace(/\s*\(.*\)$/, "")).join(", "),
+      });
+      if (!wasSlow) box.open = true;
+    } else {
+      summary.textContent = other.length
+        ? t("web.js.sources.sum_other", { names: otherNames, what: otherWhat })
+        : t("web.js.sources.sum_ok");
+      if (wasDown || wasSlow) box.open = false;
+    }
   }
   const checked = csTime(data.checked_at);
   document.getElementById("source-status-note").textContent =
