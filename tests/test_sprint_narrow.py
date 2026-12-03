@@ -85,3 +85,22 @@ def test_narrow_dtm_sidewalk_line_not_cut_by_osm_pedestrian_area(tmp_path):
     with patch("app.pipeline.osm_paths.symbol_index_for_code", return_value=109):
         parts = build_osm_path_parts(tmp_path, **kw)
     assert sum(p.count for p in parts) == 1
+
+
+def test_narrow_arm_of_one_wide_object_stays_area(tmp_path):
+    """Úzké rameno jednoho objektu DTM, jehož většina je široká (Tilleho nám. 1000185812953: objezd se zúženými
+    pruhy), zůstává plochou celé – co je v DTM jeden celek, je celek i v mapě (Petr 2026-12-03)."""
+    from shapely.geometry import Polygon
+
+    arm_and_plaza = [[(0, -1), (50, -1), (50, -15), (80, -15), (80, 15), (50, 15), (50, 1), (0, 1), (0, -1)]]
+    _job(tmp_path, [arm_and_plaza], [("sidewalk", [(0, 0), (80, 0)])])
+    zone = sn.narrow_line_zone(tmp_path, "mixed", "sprint_2_5m", 4000)
+    geom = sn.minus_zone(di.sidewalk_geometry(tmp_path, "mixed"), zone)
+    assert geom is not None and geom.geom_type == "Polygon"
+    assert abs(geom.area - Polygon(arm_and_plaza[0]).area) < 1.0
+    from app.pipeline.osm_paths import build_osm_path_parts
+
+    kw = dict(preset_id="sprint_2_5m", scale=4000, ref_x=0.0, ref_y=0.0, grivation_deg=0.0)
+    with patch("app.pipeline.osm_paths.symbol_index_for_code", return_value=109):
+        parts = build_osm_path_parts(tmp_path, **kw)
+    assert sum(p.count for p in parts) == 0  # čára chodníku se v ploše nekreslí
