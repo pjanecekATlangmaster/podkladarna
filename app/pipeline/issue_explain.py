@@ -163,7 +163,9 @@ _FAILURE_RULES: tuple[tuple[str, str], ...] = (
     (r"nezůstaly žádné DMR|nezůstaly žádné DMP|žádné LiDAR|mimo listy", "lidar"),
     (
         r"ZABAGED|HTTP ?5\d\d|\b50[234]\b|timed? ?out|Timeout|Connection|"
-        r"Max retries|Temporary failure|Service Unavailable|Bad Gateway",
+        r"Max retries|Temporary failure|Service Unavailable|Bad Gateway|"
+        # Přerušené stahování (fetch_openzu.FetchError, http.client) – výpadek ČÚZK 2026-12-03 vypadal jako chyba kódu.
+        r"Neúplné stažení|Stahování přerušeno|IncompleteRead|RemoteDisconnected|Remote end closed",
         "download",
     ),
     (r"kódem -9|kódem 137|MemoryError|Cannot allocate", "memory"),
