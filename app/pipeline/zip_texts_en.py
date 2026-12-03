@@ -437,6 +437,7 @@ def oom_readme_en(
     *,
     sentinel_info: str,
     code: Callable[[str], str],
+    extra_info: str = "",
     crs_text: str,
     data_sources: str,
     wms_lines: Callable[[str], list[str]],
@@ -478,6 +479,8 @@ def oom_readme_en(
         )
         if sentinel_info:
             ref_block += "\n" + sentinel_info_en(sentinel_info).strip() + "\n"
+        if extra_info:
+            ref_block += "\n" + extra_info.strip() + "\n"
     from app.pipeline.zip_images import notice_lines
 
     withheld = notice_lines(meta.get("withheld_images") or [], "en")

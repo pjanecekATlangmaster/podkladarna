@@ -1357,6 +1357,36 @@ def add_sentinel2_reference(
     return built
 
 
+def add_ipr_praha_reference(
+    built: dict[str, Path],
+    bbox_wgs84: tuple[float, float, float, float],
+    template_png: Path,
+    template_pgw: Path,
+    out_dir: Path,
+    *,
+    log: callable | None = None,
+) -> dict[str, Path]:
+    """Doplní do ``built`` mimovegetační ortofoto IPR Praha (``ipr_praha_ortofoto*``), zasahuje-li výřez do Prahy.
+
+    Jen podklad v .omap a ZIPu (zapnuté referenční podklady), mimo sdílenou cache; selhání job nezastaví."""
+    from app.pipeline.ortho_ipr_praha import build_ipr_praha_reference, covers
+
+    west, south, east, north = bbox_wgs84
+    bounds = crop_bounds_5514(west, south, east, north)
+    if not covers(bounds) or not template_png.is_file() or not template_pgw.is_file():
+        return built
+    try:
+        with background_task(log, "Ortofoto IPR Praha") as task:
+            got = build_ipr_praha_reference(bounds, template_png, template_pgw, out_dir, log=log)
+            if not got:
+                task.state = "mimo Prahu"
+        built.update(got)
+    except Exception as exc:
+        if log:
+            log_issue(log, f"Ortofoto IPR Praha: přeskočeno ({exc})")
+    return built
+
+
 def _fetch_other_layers(
     built: dict[str, Path],
     bounds,

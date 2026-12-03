@@ -134,6 +134,32 @@ sources:
   issues:
     - "Jeden dotaz Overpass navíc (budovy, využití území, silnice, voda); bez dat obrázek nevznikne a job pokračuje bez osm.png."
     - "Proti dlaždicím chybí ikony POI, názvy ploch, čísla domů a šipky jednosměrek; výřez nad 40 km² se nekreslí."
+- id: cz_ipr_praha_ortofoto
+  countries: [CZ]
+  kinds: [orthophoto]
+  name: Ortofotomapa Prahy – poslední mimovegetační snímkování
+  provider: IPR Praha
+  url: https://gs-pub.praha.eu/imgs/rest/services/ort/mimovegetacni_letecke_snimkovani/ImageServer
+  info: https://www.arcgis.com/home/item.html?id=58f81453af4143b8be33d7dbab9dd387
+  role: šablona
+  reference_keys: ["ipr_praha_ortofoto*"]
+  image_in_zip: allowed
+  status: used
+  code: app/pipeline/ortho_ipr_praha.py
+  license:
+    class: public
+    name: CC BY 4.0
+    url: https://geoportalpraha.cz/en/data-and-services/open-data
+    attribution: "Ortofoto © IPR Praha – CC BY 4.0"
+  access: free
+  checked: "Claude 2026-12-03: položka ArcGIS Online uživatele opendatapraha ve veřejné skupině otevřených dat IPR
+    (isOpenData), licenseInfo „CC BY“; stránka otevřených dat IPR: CC BY 4.0 s citací „data base © IPR Praha“.
+    Termín 7.–8. 4. 2026, 7 cm (popis položky; popis služby ještě 5 cm 3/2025)."
+  issues:
+    - "Jen podklad pro mapaře v Praze (zapnuté referenční podklady), kresba ho nečte (Petr 2026-12-03): snímek
+      bez listí nedává masku zeleně, vegetační snímek IPR (6/2024, 10 cm) je starší než ČÚZK 2025."
+    - "Služba ukazuje vždy poslední snímkování na stejné adrese; termín se čte z popisu položky / služby."
+    - "Mimo Prahu průhledné; dlaždice přes hranici jsou PNG s průhledností (větší než JPEG)."
 - id: sentinel2_aws
   countries: ["*"]
   kinds: [imagery]
