@@ -109,7 +109,7 @@ def test_shaped_parts_by_mode():
     poly = Polygon(_stair_diagonal())
     wkb = poly.wkb
 
-    parts, curves = _shaped_parts(wkb, "406", 2, None, True)
+    parts, curves = _shaped_parts(wkb, "406", 0, None, True)  # sprint stupeň 0: jen DP, lomeně
     assert curves is False
     ring = next(p[1] for p in parts if p[0] == "line")
     expected = poly.simplify(SPRINT_SIMPLIFY_M, preserve_topology=True)
@@ -340,3 +340,31 @@ def test_zabaged_vineyard_symbol(vectorconf, preset, scale):
     code = oom_code_for_vectorconf_rule(rule.symbol_name, rule.kp_code, "Vinice", preset_id=preset, scale=scale)
     assert code == "414"
     assert symbol_index_for_code(preset, scale, code) is not None
+
+
+@pytest.mark.parametrize(
+    ("code", "sprint", "level", "want_curves"),
+    [
+        ("406", True, 2, True),  # 4.40.0: zelená ve sprintu křivkami jako žlutá
+        ("408", True, 2, True),
+        ("403", True, 2, True),
+        ("401", True, 2, True),
+        ("410", True, 2, True),
+        ("408", False, 1, True),  # les beze změny
+    ],
+)
+def test_vegetation_curves_by_code(code, sprint, level, want_curves):
+    """Sprint kreslí všechny porosty 401–410 křivkami; zeleň bez morfologie (úzký pás zůstane) a s dorovnanou plochou."""
+    from shapely.geometry import Polygon as P
+
+    import app.pipeline.vegetation_gdal as vg
+
+    # schodovitý pás 4 m × 40 m (rastr po 1 m)
+    ring = [(0, 0), (40, 0), (40, 4), (30, 4), (30, 5), (10, 5), (10, 4), (0, 4), (0, 0)]
+    poly = P(ring)
+    parts, curves = vg._shaped_parts(poly.wkb, code, level, None, sprint)
+    assert curves is want_curves
+    rings = [p[1] for p in parts if p[0] == "line"]
+    assert rings
+    if sprint and level and code not in vg.VEG_SMOOTH_CODES:
+        assert sum(P(r).area for r in rings) == pytest.approx(poly.area, rel=0.1)
