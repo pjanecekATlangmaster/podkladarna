@@ -579,7 +579,7 @@ def oom_readme_en(
         "   (by scale; les = forest; paths from OSM) – or the *.ocd of the same name in OCAD.\n"
         "   Forest and MTBO come in two versions: *-forest.omap / *-mtbo.omap (and .ocd) is the full drawing;\n"
         "   *_novege.omap / *_novege.ocd is the version without vegetation, with certain data only – no vegetation\n"
-        "   derived from elevation, no meadows or clearings under 0.3 ha and no cliffs, rocks, boulders or knolls\n"
+        "   and no open land (yellow) derived from elevation, and no cliffs, rocks, boulders or knolls\n"
         "   from the DEM (map data and contours stay). Left-out objects are in the full version and in the\n"
         "   reference data (DXF, SHP, PNG).\n"
         "   Default view: vectors only (contours, vegetation, OSM buildings, cliffs, …).\n"

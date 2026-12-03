@@ -817,8 +817,8 @@ def _oom_readme(meta: dict, *, sentinel_info: str = "") -> str:
         "1. Rozbalte celý ZIP do jedné složky. Otevřete vybraný *-sprint.omap / *-les.omap / *-mtbo.omap\n"
         "   (podle měřítka; cesty z OSM) – nebo stejnojmenný *.ocd v OCAD.\n"
         "   Les a MTBO jsou ve dvou verzích: *-les.omap / *-mtbo.omap (a .ocd) je plná kresba;\n"
-        "   *_novege.omap / *_novege.ocd je verze bez vegetace jen s jistými daty – bez zeleně z výšek,\n"
-        "   bez luk a pasek pod 0,3 ha a bez srázů, skal, balvanů a kupek z DEM (data OSM, ZABAGED a DTM\n"
+        "   *_novege.omap / *_novege.ocd je verze bez vegetace jen s jistými daty – bez zeleně a bez\n"
+        "   luk a pasek (žluté) z výšek a bez srázů, skal, balvanů a kupek z DEM (data OSM, ZABAGED a DTM\n"
         "   a vrstevnice zůstávají). Vynechané objekty najdete v plné verzi a v podkladech (DXF, SHP, PNG).\n"
         "   Výchozí pohled: jen vektory (vrstevnice, zeleň, ZABAGED, OSM budovy, srázy, …).\n"
         "   Fialový obdélník = váš výřez; vně je jen přesah polohopisu.\n"
@@ -1012,14 +1012,13 @@ def _prepare_oom_map(
     certain_only: bool = False,
     veg_smooth: int = 0,
     clean_dest: Path | None = None,
-    clean_keep_open: bool = True,
     osm_tags: bool = False,
     log=None,
 ) -> Path | None:
     """``certain_only``: jen čistá data – bez vegetace, OSM polí a LiDAR/DEM výstupů.
 
     ``clean_dest`` (les a MTBO): vedle plné mapy ``dest`` zapíše i čistou verzi z týchž hotových objektů
-    (``clean_map.clean_object_parts``); ``clean_keep_open=False`` = čistá verze i bez 401 / 403 z výšek.
+    (``clean_map.clean_object_parts``, bez 401 / 403 z výšek podle ``clean_map.CLEAN_KEEP_BIG_OPEN``).
     Vrací cestu k plné mapě."""
     del formline
     map_phase("polohopis a vegetace")
@@ -1669,7 +1668,7 @@ def _prepare_oom_map(
             from app.pipeline import clean_map
 
             clean_stats: dict = {}
-            clean_min_open = clean_map.CLEAN_OPEN_MIN_M2 if clean_keep_open else None
+            clean_min_open = clean_map.CLEAN_OPEN_MIN_M2 if clean_map.CLEAN_KEEP_BIG_OPEN else None
             clean_parts = clean_map.clean_object_parts(
                 object_parts, scale=scale, min_open_m2=clean_min_open, stats=clean_stats
             )

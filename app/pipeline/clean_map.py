@@ -3,11 +3,10 @@
 Mapa se skládá jednou (plná kresba); před zápisem se z hotových objektů odvodí druhá, čistá verze:
 
 * zeleň 406 / 408 / 410 z výšek (CHM, hustota odrazů, zrnitost porostu) se vynechá celá,
-* otevřený terén 401 a drsný otevřený terén 403 z výšek / ortofota zůstane jen jako souvislé plochy
-  (401 a 403 dohromady, i přes řezy objektů podle počtu vrcholů) od ``CLEAN_OPEN_MIN_M2`` – jasné velké
-  paseky a louky; drobné louky a ploška náletu zmizí,
-  Volba jobu ``clean_open=none`` (Leo / Petr 2026-11-25, „i bez žluté“) vynechá 401 a 403 z výšek celé,
-  louky a pole z dat zůstávají,
+* otevřený terén 401 a drsný otevřený terén 403 z výšek / ortofota se vynechá celý (od 4.41.0, Petr
+  2026-12-03: „no vege nemá zelenou ani žlutou“; volba jobu ``clean_open`` zrušená), louky a pole z dat
+  zůstávají. Záloha ``CLEAN_KEEP_BIG_OPEN = True`` = 4.16–4.40: souvislé plochy 401 ∪ 403 od
+  ``CLEAN_OPEN_MIN_M2`` (jasné velké paseky a louky) zůstanou,
 * (``CLEAN_DROP_DEM``) srázy, skály, balvany, kupky a prohlubně odvozené z DEM se vynechají.
 
 Data (OSM, ZABAGED, DTM, RÚIAN, AOPK) a vrstevnice zůstávají, i když mají symbol porostu (OSM křoví, sad,
@@ -34,6 +33,8 @@ CLEAN_TAG = "_novege"
 LEGACY_FULL_TAG = "_full"
 # Nejmenší souvislá plocha otevřeného terénu z výšek (401 ∪ 403), která v čisté mapě zůstane.
 CLEAN_OPEN_MIN_M2 = 3000.0
+# False (od 4.41.0): čistá verze bez 401 / 403 z výšek; True = velké louky a paseky od CLEAN_OPEN_MIN_M2 zůstanou.
+CLEAN_KEEP_BIG_OPEN = False
 # Vynechat i srázy, skály, balvany, kupky a prohlubně z DEM (část „… – vektory“ z ``build_dxf_object_part``).
 CLEAN_DROP_DEM = True
 
