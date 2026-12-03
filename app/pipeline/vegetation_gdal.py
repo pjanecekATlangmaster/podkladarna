@@ -37,9 +37,13 @@ VEG_AS_CURVES = True
 # Les a MTBO: obrys porostu se před převodem na XML zjednoduší jako Ctrl+M v Mapperu (0,1 mm mapy,
 # oom_simplify). Záložní vypínač; sprint beze změny.
 VEG_SIMPLIFY = True
-# Sprint beze změny (do 2.46): DP 1,5 m pro všechny porosty, zaoblení
-# (veg_smooth.smooth_area_legacy) jen louky (401) a hustý porost (410).
+# Sprint (do 2.46): DP 1,5 m a zaoblení veg_smooth.smooth_area_legacy pro louky (401) a hustý porost (410).
 VEG_SMOOTH_CODES = frozenset({"401", "410"})
+# Sprint (4.40.0, Petr 2026-12-03): ostatní porosty (403, 406, 408) dřív zůstávaly lomené. Teď křivky
+# přes veg_smooth.smooth_area stupně SPRINT_CURVES_LEVEL (posun ≤ 1,5 m, bez morfologie – úzké pásy
+# zeleně zůstanou, plocha dorovnaná i o zaoblení křivek). False = jako do 4.39.
+SPRINT_CURVES_ALL = True
+SPRINT_CURVES_LEVEL = 1
 SPRINT_SIMPLIFY_M = 1.5
 # Stupeň z GUI → původní stupeň sprintu: výchozí 1 kreslí sprint jako dřív výchozí 2.
 _SPRINT_LEVEL = {0: 0, 1: 2, 2: 2, 3: 3}
@@ -123,6 +127,18 @@ def _shaped_parts(wkb: bytes, code: str, smooth_level: int, barriers, sprint: bo
     areas: list[tuple[list, list]] = []
     curves = False
     for poly in polys:
+        if sprint and smooth_level and SPRINT_CURVES_ALL and code not in VEG_SMOOTH_CODES:
+            areas.extend(
+                smooth_area(
+                    list(poly.exterior.coords),
+                    [list(i.coords) for i in poly.interiors],
+                    SPRINT_CURVES_LEVEL,
+                    barriers,
+                    as_curves=VEG_AS_CURVES,
+                )
+            )
+            curves = VEG_AS_CURVES
+            continue
         if sprint:
             poly = poly.simplify(SPRINT_SIMPLIFY_M, preserve_topology=True)
             if poly.is_empty:
