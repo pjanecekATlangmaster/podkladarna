@@ -1561,6 +1561,12 @@ def _prepare_oom_map(
             bbox_wgs84=bbox_wgs84,
             log=log,
         )
+    # Sprint: velká louka 401 (leží i pod ulicemi) se rozřízne podél os silnic na díly po blocích; kresba stejná.
+    from app.pipeline.open_split import split_large_open
+
+    object_parts = split_large_open(
+        object_parts, kp_cwd, preset_id=preset_id, scale=scale, ref_x=ref_x, ref_y=ref_y, grivation_deg=grivation, log=log
+    )
     # Sprint: strom z DMP OK na kreslené budově (i v zalitém dvoře) nebo v olivě se nekreslí.
     from app.pipeline.sprint_trees import drop_trees_in_buildings_and_olive
 
