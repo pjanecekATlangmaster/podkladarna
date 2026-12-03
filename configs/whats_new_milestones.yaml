@@ -8,6 +8,9 @@
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
   - date: "2026-12-03"
+    title: "Verze 4.41 – les a MTBO: verze bez vegetace (_novege) je bez zelené i žluté z výšek, louky a pole z mapových dat zůstávají; volba „Verze bez vegetace“ zmizela, verze se v ZIPu dělá vždy"
+    title_en: "Version 4.41 – forest and MTBO: the version without vegetation (_novege) has neither green nor yellow from elevation; meadows and fields from map data stay. The “Version without vegetation” option is gone, the version is always in the ZIP"
+  - date: "2026-12-03"
     title: "Verze 4.40 – ve sprintu se zelené porosty (pomalý běh, chůze) a drsný otevřený terén kreslí zaoblenými křivkami jako louky, dřív zůstávaly lomené; plocha porostu se zachová"
     title_en: "Version 4.40 – in sprint maps, green vegetation (slow running, walk) and rough open land are drawn with smooth curves like open land; previously they stayed angular. The vegetation area is preserved"
   - date: "2026-12-01"

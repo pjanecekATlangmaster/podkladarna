@@ -51,15 +51,9 @@ def resolve_veg_smooth(options: dict | None) -> int:
     return level if level in VEG_SMOOTH_LEVELS else VEG_SMOOTH_DEFAULT
 
 
-# Čistá verze les / MTBO (``*_novege``, clean_map): ``big`` = otevřený terén z výšek jen v souvislých
-# plochách od 0,3 ha (výchozí, i API a starší joby), ``none`` = bez 401 / 403 z výšek (Leo / Petr 2026-11-25).
-CLEAN_OPEN_MODES = ("big", "none")
-CLEAN_OPEN_DEFAULT = "big"
-
-
-def resolve_clean_open(options: dict | None) -> str:
-    raw = str((options or {}).get("clean_open", "")).strip().lower()
-    return raw if raw in CLEAN_OPEN_MODES else CLEAN_OPEN_DEFAULT
+# Volba ``clean_open`` (čistá verze ``*_novege`` s / bez velkých luk z výšek, 4.35–4.40) je od 4.41.0
+# zrušená (Petr 2026-12-03): verze bez vegetace nemá zelenou ani žlutou z výšek; API a starší joby
+# s parametrem ho tiše ignorují (viz ``clean_map.CLEAN_KEEP_BIG_OPEN``).
 
 
 def resolve_osm_tags(options: dict | None) -> bool:

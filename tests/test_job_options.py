@@ -23,9 +23,9 @@ def test_resolve_cliff_sensitivity():
     assert KP_CLIFF_SENSITIVITY["high"] == (1.4, 2.8)
 
 
-def test_resolve_clean_open():
-    from app.pipeline.job_options import resolve_clean_open
+def test_clean_version_has_no_open_land_from_elevation():
+    # Volba clean_open zrušená (4.41.0): *_novege bez 401 / 403 z výšek, parametr API se ignoruje.
+    from app.pipeline import clean_map, job_options
 
-    assert resolve_clean_open({"clean_open": "none"}) == "none"
-    assert resolve_clean_open({"clean_open": "x"}) == "big"
-    assert resolve_clean_open(None) == "big"  # API a starší joby beze změny
+    assert clean_map.CLEAN_KEEP_BIG_OPEN is False
+    assert not hasattr(job_options, "resolve_clean_open")
