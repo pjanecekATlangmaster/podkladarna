@@ -169,3 +169,33 @@ def test_source_probe_issue_only_when_download_failed(key, confirmed, is_issue):
     if not is_issue:
         assert any("dočasně nedostupný" in ln for ln in lines)
     job_progress.reset_confirmed_sources()
+
+
+def test_failed_job_process_exits_despite_background_download():
+    """Selhaný job nečeká na stahování na pozadí: proces skončí hned a uvolní frontu."""
+    import subprocess
+    import sys
+    import textwrap
+    import time
+
+    code = textwrap.dedent(
+        """
+        import sys, threading, time
+        from concurrent.futures import ThreadPoolExecutor
+        from app import job_worker
+
+        def fake_run_job(job_id):
+            # Visící stahování podkladů (výpadek ČÚZK) v executoru, který se nepřipojí.
+            ThreadPoolExecutor(max_workers=1).submit(time.sleep, 60)
+            threading.Thread(target=time.sleep, args=(60,)).start()
+            return 1
+
+        job_worker.run_job = fake_run_job
+        sys.argv = ["job_worker", "x"]
+        sys.exit(job_worker.main())
+        """
+    )
+    start = time.monotonic()
+    proc = subprocess.run([sys.executable, "-c", code], timeout=40)
+    assert proc.returncode == 1
+    assert time.monotonic() - start < 30
