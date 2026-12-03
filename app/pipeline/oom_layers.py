@@ -5,6 +5,7 @@ from pathlib import Path
 
 from app.pipeline.country_profile import process_lang, process_uses_cz_sources
 from app.pipeline.online_templates import online_labels
+from app.pipeline.ortho_ipr_praha import FILE_STEM as IPR_FILE_STEM, template_label as ipr_label
 from app.pipeline.reference_layers import HILLSHADE_VARIANTS, orthophoto_items
 from app.pipeline.terrain_shade_png import TERRAIN_SHADES
 from app.pipeline.zip_names import localize_arcname
@@ -137,6 +138,21 @@ def collect_oom_templates(
                     group=GROUP_REFERENCE,
                 )
             )
+        # Ortofoto IPR Praha bez listí (ipr_praha_ortofoto[_rXcY], jen výřez v Praze) – skryté šablony, termín v názvu.
+        ipr = sorted((k, p) for k, p in built_refs.items() if k.startswith(IPR_FILE_STEM) and p.is_file())
+        if ipr:
+            ilabel = ipr_label(Path(ipr[0][1]).parent, process_lang())
+            for ikey, ipath in ipr:
+                templates.append(
+                    OomTemplate(
+                        "image",
+                        ilabel if len(ipr) == 1 else f"{ilabel} {ikey[len(IPR_FILE_STEM) + 1:]}",
+                        f"references/{ipath.name}",
+                        visible=False,
+                        opacity=1.0,
+                        group=GROUP_REFERENCE,
+                    )
+                )
         # Online šablony (GDAL WMS): v seznamu šablon, ale skryté – Mapper načítá jen zobrazené šablony,
         # podklad se tak stáhne až po zapnutí (Petr 2026-11-08).
         for okey, olabel in online_labels().items():

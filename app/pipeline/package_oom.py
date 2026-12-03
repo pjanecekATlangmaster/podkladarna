@@ -651,13 +651,18 @@ def _crs_readme(meta: dict) -> str:
     return "EPSG:5514 (S-JTSK / Křovák)" if crs == "EPSG:5514" else crs
 
 
-def oom_readme(meta: dict, *, sentinel_info: str = "") -> str:
+def oom_readme(meta: dict, *, sentinel_info: str = "", reference_dir: Path | None = None) -> str:
     """README_OOM.txt v jazyce zadání; česky na Omapicu pod značkou Omapic (``zip_texts_en.omapic_cs``)."""
-    return zip_texts_en.omapic_cs(_oom_readme(meta, sentinel_info=sentinel_info), zip_texts_en.cs_intl_site_url(meta))
+    return zip_texts_en.omapic_cs(
+        _oom_readme(meta, sentinel_info=sentinel_info, reference_dir=reference_dir), zip_texts_en.cs_intl_site_url(meta)
+    )
 
 
-def _oom_readme(meta: dict, *, sentinel_info: str = "") -> str:
-    """``sentinel_info``: popis snímků Sentinel-2 (datum, soubory, citace) do části o podkladech."""
+def _oom_readme(meta: dict, *, sentinel_info: str = "", reference_dir: Path | None = None) -> str:
+    """``sentinel_info``: popis snímků Sentinel-2 (datum, soubory, citace) do části o podkladech.
+    ``reference_dir``: složka podkladů – popis a citace ortofota IPR Praha, je-li ve výřezu."""
+    from app.pipeline.ortho_ipr_praha import readme_text as ipr_readme_text
+
     def _c(code: str) -> str:
         """Kód symbolu v sadě jobu (staré sady: beze změny)."""
         pid = meta.get("preset_id")
@@ -675,6 +680,7 @@ def _oom_readme(meta: dict, *, sentinel_info: str = "") -> str:
         return zip_texts_en.oom_readme_en(
             meta,
             sentinel_info=sentinel_info,
+            extra_info=ipr_readme_text(reference_dir, "en"),
             code=_c,
             crs_text=_crs_readme(meta),
             data_sources=_data_sources_line_en(meta),
@@ -713,6 +719,7 @@ def _oom_readme(meta: dict, *, sentinel_info: str = "") -> str:
     if dtm_block:
         epochs_block += "\n" + dtm_block + "\n"
     ref_block = ""
+    ipr_info = ipr_readme_text(reference_dir, "cs")
     if refs or sentinel_info:
         ref_block = (
             "\nReferenční podklady (složka references/)\n"
@@ -721,6 +728,8 @@ def _oom_readme(meta: dict, *, sentinel_info: str = "") -> str:
         )
         if sentinel_info:
             ref_block += "\n" + sentinel_info.strip() + "\n"
+        if ipr_info:
+            ref_block += "\n" + ipr_info.strip() + "\n"
     withheld = zip_images.notice_lines(meta.get("withheld_images") or [], "cs")
     if withheld:
         ref_block += "\n" + "\n".join(withheld) + "\n"
@@ -1750,7 +1759,7 @@ def build_oom_zip(
             if sentinel_txt is not None and sentinel_txt.is_file()
             else ""
         )
-        zf.writestr("README_OOM.txt", oom_readme(metadata, sentinel_info=sentinel_info))
+        zf.writestr("README_OOM.txt", oom_readme(metadata, sentinel_info=sentinel_info, reference_dir=reference_dir))
         zf.writestr(
             "metadata.json",
             json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",

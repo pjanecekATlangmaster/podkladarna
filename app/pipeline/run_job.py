@@ -90,6 +90,7 @@ from app.pipeline.preview import (
 )
 from app.pipeline.reference_layers import (
     ALWAYS_REFERENCE_KEYS,
+    add_ipr_praha_reference,
     add_sentinel2_reference,
     build_reference_layers,
     list_reference_rasters,
@@ -575,6 +576,10 @@ def start_reference_download(
             raise
         if sentinel:
             built = add_sentinel2_reference(dict(built or {}), tuple(bbox_wgs84), reference_dir, log=ref_log)
+        if zip_ortho:
+            built = add_ipr_praha_reference(
+                dict(built or {}), tuple(bbox_wgs84), template_png, template_pgw, reference_dir, log=ref_log
+            )
         ref_log(f"Hotovo ({len(built or {})} vrstev)")
         return built
 
@@ -781,6 +786,8 @@ def join_reference_download(
             built_refs = {}
         if sentinel:
             add_sentinel2_reference(built_refs, tuple(bbox), reference_dir, log=log)
+        if zip_ortho:
+            add_ipr_praha_reference(built_refs, tuple(bbox), template_png, template_pgw, reference_dir, log=log)
     else:
         reference_dir = ref_download.reference_dir
         if progress is not None:
