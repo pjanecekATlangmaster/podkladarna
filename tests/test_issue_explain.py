@@ -69,6 +69,8 @@ def test_summary_severe_picks_strongest_advice():
         ("Přerušeno restartem serveru (uvicorn reload / pád procesu)", "restart serveru"),
         ("ZABAGED (polohopis) není k dispozici – bez něj nelze dokončit mapu.", "dočasný výpadek"),
         ("HTTPSConnectionPool: Max retries exceeded", "dočasný výpadek"),
+        ("Neúplné stažení (254342 z 1942531 B): https://openzu.cuzk.gov.cz/opendata/DMP1G/epsg-5514/PRIB92.zip", "dočasný výpadek"),
+        ("Stahování přerušeno (RemoteDisconnected('Remote end closed connection without response'))", "dočasný výpadek"),
         ("Po ořezu nezůstaly žádné DMR (ground) body – výřez mimo listy?", "LiDAR"),
         ("Pipeline skončila s kódem -9", "paměť"),
         ("KeyError: 'geometry'", "chyba Podkladárny"),
