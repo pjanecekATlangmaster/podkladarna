@@ -28,9 +28,9 @@ CZ_WEB_HOST = "podkladarna.kibos.link"
 # Adresa mezinárodní domény běžícího jobu (i anglicky zadaného), nastavuje country_profile.set_process_country.
 JOB_SITE_URL_ENV = "PODKLADARNA_JOB_SITE_URL"
 
-# OSMF Attribution Guidelines: stačí „© OpenStreetMap“ (zkratka „OSM“ ne), u tisku musí být vytištěná
-# adresa openstreetmap.org/copyright (Petr 2026-12-05: zdroje co nejkratší).
-_OSM_CREDIT = "© OpenStreetMap openstreetmap.org/copyright"
+# OSMF Attribution Guidelines: stačí „© OpenStreetMap“ (zkratka „OSM“ ne). Reference a copyright podle
+# použitých zdrojů doplní mapař do své mapy (Petr 2026-12-05: náš .omap se netiskne).
+_OSM_CREDIT = "© OpenStreetMap"
 _CZ_SOURCES = {"cs": f"© ČÚZK · {_OSM_CREDIT}, {{year}}", "en": f"© ČÚZK · {_OSM_CREDIT}, {{year}}"}
 _CITATION_HEAD_RE = re.compile(r"^\s*(Podklad: Podkladárna|Base map: Omapic)\s*(\([^)]*\))?\s*·\s*")
 

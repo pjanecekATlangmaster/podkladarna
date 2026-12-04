@@ -14,13 +14,13 @@ from app.pipeline.oom_import import OomObjectPart
     "lang,country,citation,site,expected",
     [
         ("cs", "CZ", "Podklad: Podkladárna · ČÚZK · OSM, [rok]", "",
-         ["Mapový podklad: Podkladárna · podkladarna.kibos.link", "© ČÚZK · © OpenStreetMap openstreetmap.org/copyright, 2026"]),
+         ["Mapový podklad: Podkladárna · podkladarna.kibos.link", "© ČÚZK · © OpenStreetMap, 2026"]),
         ("cs", "CZ", "Podklad: Podkladárna · ČÚZK · OSM, [rok]", "https://omapic.ulvi.app/",
-         ["Mapový podklad: Omapic · omapic.ulvi.app", "© ČÚZK · © OpenStreetMap openstreetmap.org/copyright, 2026"]),
+         ["Mapový podklad: Omapic · omapic.ulvi.app", "© ČÚZK · © OpenStreetMap, 2026"]),
         ("en", "CZ", "Podklad: Podkladárna · ČÚZK · OSM, [rok]", "https://omapic.ulvi.app",
-         ["Base map: Omapic · omapic.ulvi.app", "© ČÚZK · © OpenStreetMap openstreetmap.org/copyright, 2026"]),
+         ["Base map: Omapic · omapic.ulvi.app", "© ČÚZK · © OpenStreetMap, 2026"]),
         ("en", "CH", "Base map: Omapic · © swisstopo · OSM, [year]", "",
-         ["Base map: Omapic", "© swisstopo · © OpenStreetMap openstreetmap.org/copyright, 2026"]),
+         ["Base map: Omapic", "© swisstopo · © OpenStreetMap, 2026"]),
     ],
 )
 def test_colophon_lines(lang, country, citation, site, expected):
