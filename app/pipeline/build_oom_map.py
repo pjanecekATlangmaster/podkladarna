@@ -55,11 +55,25 @@ def _data_notes(lang: str, sprint: bool) -> str:
     return "".join(f"\n{html.escape(line)}" for line in lines)
 
 
+def _made_with_note(lang: str) -> str:
+    """Celá reference: tiráž (web, zdroje), verze a den vytvoření; tiráž leží i v mapě pod výřezem."""
+    from datetime import date
+
+    from app.pipeline.colophon import process_colophon_lines
+    from app.settings import APP_VERSION
+
+    lines = " / ".join(process_colophon_lines())
+    if lang == "en":
+        return html.escape(f"{lines} (version {APP_VERSION}, {date.today().isoformat()}; credits block below the map area)")
+    return html.escape(f"{lines} (verze {APP_VERSION}, {date.today().day}. {date.today().month}. {date.today().year}; tiráž je i v mapě pod výřezem)")
+
+
 def _notes(lang: str, safe_name: str, c101: str, c102: str, *, sprint: bool = False) -> str:
     """Poznámka mapy (Mapa → Poznámky) v jazyce výstupu."""
     if lang == "en":
         return (
             f"Omapic – {safe_name}\n"
+            f"{_made_with_note(lang)}\n"
             f"Default view: vector map only. Contours {c101}/{c102} are locked.\n"
             "Switch on base maps (OSM, orthophoto, …) in Templates → Template setup.\n"
             f"{html.escape(_citation_note(lang))}"
@@ -71,6 +85,7 @@ def _notes(lang: str, safe_name: str, c101: str, c102: str, *, sprint: bool = Fa
     cs_intl_url = process_cs_intl_url()  # česky na Omapicu pod značkou Omapic, jinak beze změny
     return (
         f"{omapic_cs('Podkladárna', cs_intl_url)} – {safe_name}\n"
+        f"{_made_with_note(lang)}\n"
         f"Výchozí pohled: jen vektorová mapa. Vrstevnice {c101}/{c102} jsou zamčené.\n"
         "PNG podklady (OSM, ortofoto, …) zapni v Šablony → Nastavení šablon.\n"
         f"{html.escape(omapic_cs(_citation_note(), cs_intl_url))}"

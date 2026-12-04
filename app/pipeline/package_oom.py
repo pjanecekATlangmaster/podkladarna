@@ -1606,6 +1606,22 @@ def _prepare_oom_map(
     )
     if aoi_part:
         object_parts.append(aoi_part)
+    # Tiráž (odkaz na Podkladárnu / Omapic a zdroje) pod výřezem v samostatné části mapy, mimo kresbu.
+    colophon_parts: list[OomObjectPart] = []
+    try:
+        from app.pipeline import colophon
+        from app.pipeline.country_profile import process_lang
+
+        xmin_c, ymin_c, xmax_c, ymax_c = crop_bounds_5514(*bbox_wgs84, buffer_m=0.0)
+        corners = [
+            projected_to_map_coord(x, y, ref_x=ref_x, ref_y=ref_y, scale=scale, grivation_deg=grivation)
+            for x, y in ((xmin_c, ymin_c), (xmax_c, ymin_c), (xmax_c, ymax_c), (xmin_c, ymax_c))
+        ]
+        part = colophon.build_colophon_part(corners, preset_id=preset_id, scale=scale, lang=process_lang())
+        if part:
+            colophon_parts.append(part)
+    except Exception as exc:
+        log_issue(log, f"OOM: tiráž přeskočena ({exc})")
     map_phase("zjednodušení a zápis mapy")
     # Zjednodušení tvaru jako Ctrl+M v Mapperu (0,1 mm mapy), až nad hotovými objekty.
     from app.pipeline.oom_simplify import SIMPLIFY_TOLERANCE_MM, simplify_object_parts
@@ -1675,6 +1691,7 @@ def _prepare_oom_map(
         ref_lon=ref_lon,
         templates=templates,
         object_parts=object_parts or None,
+        hidden_object_parts=colophon_parts or None,
         preset_id=preset_id,
     )
     # Les a MTBO: čistá verze (bez zeleně, drobných luk a objektů z DEM) z týchž hotových objektů.
@@ -1707,6 +1724,7 @@ def _prepare_oom_map(
                 ref_lon=ref_lon,
                 templates=templates,
                 object_parts=clean_parts or None,
+                hidden_object_parts=colophon_parts or None,
                 preset_id=preset_id,
             )
             if log:
