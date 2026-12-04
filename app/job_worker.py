@@ -18,7 +18,7 @@ try:
 except ImportError:  # pragma: no cover - numpy je v image vždy (GDAL)
     pass
 
-from app import db, disk_space, donations, i18n, source_gate, user_sources
+from app import db, disk_space, donations, failure_streak, i18n, source_gate, user_sources
 from app import settings as app_settings
 from app.mail import (
     MailError,
@@ -456,6 +456,7 @@ def _run_job(job_id: str) -> int:
             logger.exception("Zápis chyby do logu jobu %s selhal", job_id)
         _record_usage(job_id, "failed")
         notify_private_failure(job_id)
+        failure_streak.check(job_id)
         return 1
 
 
