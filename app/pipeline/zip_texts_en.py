@@ -603,7 +603,8 @@ def oom_readme_en(
 
 
 _SENTINEL_SCENE_RE = re.compile(
-    r"^- (?P<file>\S+) – datum snímku (?P<day>[\d-]+) \((?P<item>[^,]+), oblačnost celé dlaždice (?P<cloud>[\d.]+) %\)$"
+    r"^- (?P<file>\S+) – datum snímku (?P<day>[\d-]+) \((?P<item>[^,]+), oblačnost celé dlaždice (?P<cloud>[\d.]+) %\)"
+    r"(?: – sníh ve výřezu (?P<snow>\d+) %)?$"
 )
 _SENTINEL_YEAR_RE = re.compile(r"Copernicus Sentinel (?P<years>[\d, ]+) \(ESA")
 
@@ -617,13 +618,17 @@ def sentinel_info_en(text: str) -> str:
     lines = ["Sentinel-2 L2A – true-colour satellite images (base layer for mappers, not used for drawing)", ""]
     lines += [
         f"- {s['file']} – image date {s['day']} ({s['item']}, cloud cover of the whole tile {s['cloud']} %)"
+        + (f" – snow in the area {s['snow']} %" if s.get("snow") else "")
         for s in scenes
     ]
     lines += [
         "",
         "Resolution 10 m/px (resampled), world file .jgw. The newest cloud-free image of the area and older ones",
-        "a few months apart, if clear. Useful for judging recent changes (clear-cuts, windthrow, new buildings,",
+        "a few months apart, if clear; a newer cloud-free image with snow is added as well. Useful for judging recent changes (clear-cuts, windthrow, new buildings,",
         "paths) after the orthophoto and LiDAR date; details under ~20 m are not visible.",
+        "A newer image (even partly cloudy): https://browser.dataspace.copernicus.eu – find the place, pick",
+        "the date and true colour, download as GeoTIFF (free, download needs an account) and open it",
+        "in Mapper as a template (Templates → Open template).",
         "Source: Copernicus Sentinel-2 L2A via Element84 earth-search (AWS Open Data).",
         f"Contains modified Copernicus Sentinel data {years.group('years').strip() if years else ''} (ESA / EU Copernicus).",
     ]
