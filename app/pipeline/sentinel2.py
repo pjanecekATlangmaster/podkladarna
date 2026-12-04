@@ -12,6 +12,11 @@ Výběr snímků (Petr 2026-11-05: „poslední půl rok po 3 měsících“, be
 z ``SLOT_COUNT`` období po ``SLOT_DAYS`` dnech od dneška zpět nejnovější snímek s jasným
 výřezem podle masky SCL (mraky, stíny, sníh do ``MAX_BAD_SHARE``) – tedy nejnovější,
 zhruba před 3 a před 6 měsíci. Období bez jasného snímku se vynechá.
+
+Petr 2026-12-04 (co nejčerstvější snímek, řádově týdny): dlaždice a přelety téhož dne se
+skládají do mozaiky (výřez na hraně záběru jinak padal na „bez dat“ a bral se snímek
+o měsíc starší) a je-li v nejnovějším období novější snímek bez mraků, jen se sněhem,
+přibalí se navíc (v zimě na horách bývá jediný čerstvý).
 """
 
 from __future__ import annotations
@@ -19,7 +24,7 @@ from __future__ import annotations
 import json
 import tempfile
 import urllib.request
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -39,6 +44,7 @@ SEARCH_LIMIT = 100
 MAX_SCL_CHECKS = 8
 # SCL: 0 bez dat, 1 saturace, 3 stín mraku, 8 a 9 mraky, 10 cirrus, 11 sníh.
 SCL_BAD = frozenset({0, 1, 3, 8, 9, 10, 11})
+SCL_SNOW = 11
 MAX_BAD_SHARE = 0.02
 # Výstupní krok: nativně 10 m, 5 m s kubickým převzorkováním je v Mapperu příjemnější
 # na oko a ZIP to zvětší jen o stovky kB.
@@ -55,6 +61,7 @@ GDAL_HTTP_CONFIG = (
 )
 FILE_PREFIX = "sentinel2_"
 INFO_NAME = "sentinel2.txt"
+BROWSER_URL = "https://browser.dataspace.copernicus.eu"
 ATTRIBUTION = "Obsahuje upravená data Copernicus Sentinel {year} (ESA / EU Copernicus)."
 
 
@@ -65,6 +72,12 @@ class Scene:
     tile_cloud: float
     assets: dict[str, str]
     dn_offset: float  # DN odpovídající nulové odrazivosti (1000 od baseline 04.00, jinak 0)
+    # Další dlaždice / přelety téhož dne: mozaika (GDAL vyplní nodata 0 z dalších zdrojů).
+    siblings: tuple["Scene", ...] = ()
+
+    def hrefs(self, key: str) -> list[str]:
+        """Zdroje mozaiky pro ``key``; tato scéna poslední (překryje ostatní, má nejmenší oblačnost)."""
+        return [sib.assets[key] for sib in self.siblings] + [self.assets[key]]
 
 
 def _gdal_config_args() -> list[str]:
@@ -141,6 +154,13 @@ def bad_share(scl_values: bytes) -> float:
     return bad / len(scl_values)
 
 
+def snow_share(scl_values: bytes) -> float:
+    """Podíl sněhu (SCL 11) ve výřezu."""
+    if not scl_values:
+        return 0.0
+    return scl_values.count(SCL_SNOW) / len(scl_values)
+
+
 def _warp(
     srcs: list[str],
     bounds_5514: tuple[float, float, float, float],
@@ -179,10 +199,11 @@ def _warp(
     run_cmd(cmd, log=log)
 
 
-def scl_bad_share(scene: Scene, bounds_5514, tmp: Path, *, run_cmd, gdal_tool, log=None) -> float:
+def scl_shares(scene: Scene, bounds_5514, tmp: Path, *, run_cmd, gdal_tool, log=None) -> tuple[float, float]:
+    """(podíl vadných pixelů včetně sněhu, podíl sněhu) v mozaice SCL dne."""
     raw = tmp / f"scl_{scene.item_id}.bin"
     _warp(
-        [scene.assets["scl"]],
+        scene.hrefs("scl"),
         bounds_5514,
         raw,
         mpp=20.0,
@@ -191,7 +212,8 @@ def scl_bad_share(scene: Scene, bounds_5514, tmp: Path, *, run_cmd, gdal_tool, l
         run_cmd=run_cmd,
         gdal_tool=gdal_tool,
     )
-    return bad_share(raw.read_bytes())
+    values = raw.read_bytes()
+    return bad_share(values), snow_share(values)
 
 
 def slot_ends(today: date) -> list[date]:
@@ -199,15 +221,25 @@ def slot_ends(today: date) -> list[date]:
     return [today - timedelta(days=k * SLOT_DAYS) for k in range(SLOT_COUNT)]
 
 
-def pick_newest_clear(scenes: list[Scene], is_clear) -> Scene | None:
-    """Nejnovější jasný snímek (nejvýš ``MAX_SCL_CHECKS`` ověření, jeden den jednou)."""
-    seen_days: set[date] = set()
+def day_mosaics(scenes: list[Scene]) -> list[Scene]:
+    """Scény téhož dne jako jedna mozaika (od nejnovějšího dne); hlavní je ta s nejmenší oblačností."""
+    by_day: dict[date, list[Scene]] = {}
     for scene in scenes:
-        if scene.day in seen_days:
-            continue
-        if len(seen_days) >= MAX_SCL_CHECKS:
-            break
-        seen_days.add(scene.day)
+        by_day.setdefault(scene.day, []).append(scene)
+    out: list[Scene] = []
+    for day in sorted(by_day, reverse=True):
+        group = by_day[day]
+        # Hlavní = první s nejmenší oblačností (jako dřív první scéna dne – open_paved a
+        # winter_evergreen čtou jen ji); ostatní pod ni od nejzataženější.
+        main = min(group, key=lambda sc: sc.tile_cloud)
+        rest = sorted((sc for sc in group if sc is not main), key=lambda sc: sc.tile_cloud, reverse=True)
+        out.append(replace(main, siblings=tuple(rest)))
+    return out
+
+
+def pick_newest_clear(scenes: list[Scene], is_clear) -> Scene | None:
+    """Nejnovější jasný den (mozaika dlaždic dne, nejvýš ``MAX_SCL_CHECKS`` ověření, jeden den jednou)."""
+    for scene in day_mosaics(scenes)[:MAX_SCL_CHECKS]:
         if is_clear(scene):
             return scene
     return None
@@ -255,7 +287,7 @@ def _render(
             aux.unlink()
 
     tci = tmp / f"tci_{stamp}.tif"
-    _warp([scene.assets["visual"]], bounds, tci, mpp=OUT_MPP, resampling="cubic",
+    _warp(scene.hrefs("visual"), bounds, tci, mpp=OUT_MPP, resampling="cubic",
           out_format="GTiff", run_cmd=run_cmd, gdal_tool=gdal_tool, log=log)
     rgb = out_dir / f"{FILE_PREFIX}{stamp}.jpg"
     _to_jpeg(tci, rgb, ["-b", "1", "-b", "2", "-b", "3"])
@@ -264,23 +296,29 @@ def _render(
     return out
 
 
-def info_text(scenes: list[Scene]) -> str:
+def info_text(scenes: list[Scene], snow: dict[date, float] | None = None) -> str:
+    """``snow``: den → podíl sněhu ve výřezu u snímku přibaleného navíc se sněhem."""
     lines = [
         "Sentinel-2 L2A – družicové snímky v pravých barvách (podklad pro mapaře, do kresby nevstupují)",
         "",
     ]
     for scene in scenes:
+        snow_note = f" – sníh ve výřezu {snow[scene.day] * 100:.0f} %" if snow and scene.day in snow else ""
         lines += [
             f"- {FILE_PREFIX}{scene.day.isoformat()}.jpg – datum snímku {scene.day.isoformat()}"
-            f" ({scene.item_id}, oblačnost celé dlaždice {scene.tile_cloud:.1f} %)",
+            f" ({scene.item_id}, oblačnost celé dlaždice {scene.tile_cloud:.1f} %){snow_note}",
         ]
     lines += [
         "",
         f"Rozlišení 10 m/px (převzorkováno na {OUT_MPP:g} m/px), {'S-JTSK Křovák (EPSG:5514)' if IS_KROVAK else CRS_LABEL}, world file .jgw.",
         f"Nejnovější snímek bez mraků ve výřezu (maska SCL) a starší po ~{SLOT_DAYS // 30} měsících"
-        f" za posledních {SLOT_COUNT * SLOT_DAYS // 30} měsíců, jsou-li jasné.",
+        f" za posledních {SLOT_COUNT * SLOT_DAYS // 30} měsíců, jsou-li jasné;",
+        "novější snímek bez mraků, ale se sněhem, je přibalený navíc.",
         "Hodí se k posouzení novějších změn (paseky, polomy,",
         "nové stavby, cesty) po datu ortofota a LiDARu; drobnosti pod ~20 m nerozliší.",
+        f"Novější snímek (i částečně zatažený): {BROWSER_URL} – vyhledat místo,",
+        "vybrat datum a pravé barvy, stáhnout jako GeoTIFF (zdarma, stažení s registrací)",
+        "a v Mapperu otevřít jako šablonu (Šablony → Otevřít šablonu).",
         "Zdroj: Copernicus Sentinel-2 L2A přes Element84 earth-search (AWS Open Data).",
         ATTRIBUTION.format(year=", ".join(sorted({str(s.day.year) for s in scenes}))),
         "",
@@ -306,15 +344,24 @@ def build_sentinel2_reference(
     with tempfile.TemporaryDirectory(prefix="s2_", dir=out_dir.parent) as tmp_name:
         tmp = Path(tmp_name)
 
+        # Nejnovější snímek bez mraků, jen se sněhem (hledá se jen v prvním období, před jasným).
+        snowy: list[tuple[Scene, float]] = []
+        first_slot = [True]
+
         def _clear(scene: Scene) -> bool:
             try:
-                share = scl_bad_share(scene, bounds_5514, tmp, run_cmd=run_cmd, gdal_tool=gdal_tool)
+                share, snow = scl_shares(scene, bounds_5514, tmp, run_cmd=run_cmd, gdal_tool=gdal_tool)
             except Exception as exc:
                 if log:
                     log(f"Sentinel-2 {scene.day}: maska SCL nečitelná ({type(exc).__name__})")
                 return False
             if log:
-                log(f"Sentinel-2 {scene.day}: mraky / sníh / bez dat ve výřezu {share * 100:.1f} %")
+                log(
+                    f"Sentinel-2 {scene.day}: mraky / sníh / bez dat ve výřezu {share * 100:.1f} %"
+                    f" (sníh {snow * 100:.1f} %, dlaždic {1 + len(scene.siblings)})"
+                )
+            if first_slot[0] and not snowy and share > MAX_BAD_SHARE and share - snow <= MAX_BAD_SHARE:
+                snowy.append((scene, snow))
             return share <= MAX_BAD_SHARE
 
         picked: list[Scene] = []
@@ -323,7 +370,10 @@ def build_sentinel2_reference(
             if log:
                 log(f"Sentinel-2: {len(scenes)} kandidátů za {SLOT_DAYS} dní do {end}")
             scene = pick_newest_clear(scenes, _clear)
-            if scene is not None:
+            if first_slot[0] and snowy:
+                picked.append(snowy[0][0])
+            first_slot[0] = False
+            if scene is not None and all(scene.day != p.day for p in picked):
                 picked.append(scene)
         if not picked:
             if log:
@@ -336,7 +386,8 @@ def build_sentinel2_reference(
                 run_cmd=run_cmd, gdal_tool=gdal_tool, write_world=write_world, log=log,
             ):
                 built[key] = path
-    (out_dir / INFO_NAME).write_text(info_text(picked), encoding="utf-8")
+    snow_days = {sc.day: share for sc, share in snowy}
+    (out_dir / INFO_NAME).write_text(info_text(picked, snow_days), encoding="utf-8")
     if log:
         log("Sentinel-2: " + ", ".join(p.name for p in built.values()))
     return built

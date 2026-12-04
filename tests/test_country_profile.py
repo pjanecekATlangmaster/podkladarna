@@ -596,8 +596,9 @@ def test_zip_texts_follow_job_language(country, refs):
     cs = oom_metadata("les_10000", preset, {"country": country}, reference_layers=refs)
     assert zip_about(cs)[0] == "CO_JE_PODKLADARNA.txt" and "Doporučený postup" in oom_readme(cs)
     scene = sentinel2.Scene("S2B_X", date(2026, 9, 1), 3.5, {}, 0.0)
-    info = sentinel_info_en(sentinel2.info_text([scene]))
+    info = sentinel_info_en(sentinel2.info_text([scene], {date(2026, 9, 1): 0.7}))
     assert "image date 2026-09-01" in info and "cloud cover of the whole tile 3.5 %" in info and "2026" in info
+    assert "snow in the area 70 %" in info and not czech.search(info)
 
 
 
