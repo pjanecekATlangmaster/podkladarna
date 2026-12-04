@@ -640,6 +640,7 @@
   "web.js.sources.kind.interrupted": "connection interrupted",
   "web.js.sources.kind.network": "network error",
   "web.js.sources.kind.tiny": "suspiciously small file",
+  "web.js.sources.kind.slow": "download too slow",
   "web.js.sources.checked_at": "Checked at {v}.",
   "web.js.sources.rechecking": " Checking again…",
   "web.js.sources.can_generate": " You can still generate; the missing part will be left out – or try again later.",

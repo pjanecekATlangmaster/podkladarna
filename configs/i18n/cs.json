@@ -640,6 +640,7 @@
   "web.js.sources.kind.interrupted": "přerušené spojení",
   "web.js.sources.kind.network": "síťová chyba",
   "web.js.sources.kind.tiny": "podezřele malý soubor",
+  "web.js.sources.kind.slow": "příliš pomalé stahování",
   "web.js.sources.checked_at": "Ověřeno v {v}.",
   "web.js.sources.rechecking": " Ověřuji znovu…",
   "web.js.sources.can_generate": " Generovat lze i tak, chybějící část se vynechá; nebo to zkuste později.",

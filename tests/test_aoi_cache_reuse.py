@@ -261,7 +261,7 @@ def test_fetch_lidar_force_refresh_bypasses_fresh(tmp_path: Path, monkeypatch):
 
     hits: list[bool] = []
 
-    def fake_download(url, dest):
+    def fake_download(url, dest, **_kw):
         hits.append(True)
         dest.write_bytes(b"zip" * 400)
 

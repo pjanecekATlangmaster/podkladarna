@@ -82,6 +82,15 @@ VERSION_CHECK_TIMEOUT_S = 15
 # „File is not a zip file“ u DMP OK); list se pak stáhne znovu (pauzy mezi pokusy v s).
 DOWNLOAD_ATTEMPTS = 3
 DOWNLOAD_RETRY_WAIT_S = (10, 30)
+# Pomalý zdroj (OpenZU 2026-12-03: ~25 kB/s a spojení utnuté po pár MB): po ``SLOW_CHECK_AFTER_S`` se
+# odhadne doba stažení zbytku; delší než strop = chyba „slow“ bez dalších pokusů. DMP OK má zálohu
+# DMP 1G, proto kratší strop; DMR 5G zálohu nemá (job raději selže hned, než by hodiny držel frontu).
+SLOW_CHECK_AFTER_S = 60.0
+DOWNLOAD_MAX_PROJECTED_S = 45 * 60
+DMPOK_MAX_PROJECTED_S = 15 * 60
+# Po pomalém / utnutém DMP OK jdou další listy téhož procesu rovnou na DMP 1G (bez čekání na pokusy).
+DMPOK_SKIP_AFTER_FAIL_S = 10 * 60
+_READ_CHUNK = 256 * 1024
 
 # Obdélník Česka + cca 15 km (listy SM5 u hranic).
 CZ_WEST = 11.85
@@ -522,12 +531,16 @@ def _cached_dmp_laz_locked(
         return dmpok
 
     try:
+        skip = None if dmpok.is_file() else _dmpok_skip_reason()
+        if skip:
+            raise FetchError(skip)
         path = _cached_laz(
             mapnom,
             "DMPOK",
             OPENZU_DMPOK.format(mapnom=mapnom),
             log,
             force_refresh=force_refresh,
+            max_projected_s=DMPOK_MAX_PROJECTED_S,
         )
         write_meta(
             folder,
@@ -538,6 +551,8 @@ def _cached_dmp_laz_locked(
         )
         return path
     except FetchError as exc:
+        if getattr(exc, "transfer_kind", None) in _SKIP_KINDS:
+            _note_dmpok_failure(str(exc))
         dmp1g = folder / "DMP1G.laz"
         if not force_refresh and is_fresh(
             folder, dmp1g, settings.LIDAR_CACHE_MAX_AGE_DAYS
@@ -578,6 +593,23 @@ def _cached_dmp_laz_locked(
         return path
 
 
+# Druhy selhání přenosu, po kterých další listy DMP OK jdou rovnou na DMP 1G.
+_SKIP_KINDS = frozenset({"slow", "incomplete", "interrupted", "network"})
+_dmpok_failed: dict = {}
+
+
+def _note_dmpok_failure(text: str) -> None:
+    _dmpok_failed["at"] = time.monotonic()
+    _dmpok_failed["text"] = text
+
+
+def _dmpok_skip_reason() -> str | None:
+    at = _dmpok_failed.get("at")
+    if at is None or time.monotonic() - at > DMPOK_SKIP_AFTER_FAIL_S:
+        return None
+    return f"stahování DMP OK před chvílí selhalo, další list nezkouším ({_dmpok_failed.get('text')})"
+
+
 def _cached_laz(
     mapnom: str,
     kind: str,
@@ -585,9 +617,12 @@ def _cached_laz(
     log: callable | None,
     *,
     force_refresh: bool = False,
+    max_projected_s: float = DOWNLOAD_MAX_PROJECTED_S,
 ) -> Path:
     with _sheet_lock(mapnom, kind):
-        return _cached_laz_locked(mapnom, kind, url, log, force_refresh=force_refresh)
+        return _cached_laz_locked(
+            mapnom, kind, url, log, force_refresh=force_refresh, max_projected_s=max_projected_s
+        )
 
 
 def _cached_laz_locked(
@@ -597,6 +632,7 @@ def _cached_laz_locked(
     log: callable | None,
     *,
     force_refresh: bool = False,
+    max_projected_s: float = DOWNLOAD_MAX_PROJECTED_S,
 ) -> Path:
     folder = lidar_sheet_dir(mapnom)
     folder.mkdir(parents=True, exist_ok=True)
@@ -614,7 +650,19 @@ def _cached_laz_locked(
     zpath = folder / f"{kind}.zip"
     if log:
         log(f"Stahuji {kind} {mapnom} …")
-    remote = _download_and_extract(url, zpath, laz, f"{kind} {mapnom}", log)
+    try:
+        remote = _download_and_extract(
+            url, zpath, laz, f"{kind} {mapnom}", log, max_projected_s=max_projected_s
+        )
+    except FetchError as exc:
+        # Novější verze listu nejde stáhnout – starší list v cache je lepší než žádný (DMR 5G nemá zálohu).
+        if laz.is_file() and not laz_looks_truncated(laz):
+            if log:
+                log(f"LiDAR {mapnom} {kind}: novější verzi nejde stáhnout ({exc}) – používám list z cache")
+            build_stats.note_file(stats_source, laz, cached=True)
+            touch_last_used(folder)
+            return laz
+        raise
     if laz_looks_truncated(laz):
         laz.unlink(missing_ok=True)
         raise OSError(f"{kind} {mapnom}: stažený LAZ je neúplný (plný disk nebo přerušené stažení)")
@@ -716,25 +764,47 @@ def _drop_redundant_zip(folder: Path, kind: str) -> None:
 
 
 def _download_and_extract(
-    url: str, zpath: Path, laz: Path, label: str, log: callable | None
+    url: str,
+    zpath: Path,
+    laz: Path,
+    label: str,
+    log: callable | None,
+    *,
+    max_projected_s: float = DOWNLOAD_MAX_PROJECTED_S,
 ) -> dict | None:
     """Stáhne ZIP listu a rozbalí LAZ; useknutý / vadný soubor stáhne znovu (``DOWNLOAD_ATTEMPTS``).
 
+    Utnuté stažení pokračuje dalším pokusem od staženého místa (Range), pomalé (``slow``) se už nezkouší.
+    LAZ se rozbalí vedle a starý list v cache nahradí až po úspěchu.
     Po posledním neúspěchu FetchError (u DMP OK pak nastoupí DMP 1G)."""
-    for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
-        try:
-            remote = _http_download(url, zpath)
-            _extract_laz(zpath, laz)
-            return remote
-        except FetchError as exc:
-            zpath.unlink(missing_ok=True)
-            laz.unlink(missing_ok=True)
-            if attempt >= DOWNLOAD_ATTEMPTS:
-                raise
-            wait = DOWNLOAD_RETRY_WAIT_S[min(attempt, len(DOWNLOAD_RETRY_WAIT_S)) - 1]
-            if log:
-                log(f"Stažení {label} selhalo ({exc}), pokus {attempt + 1}/{DOWNLOAD_ATTEMPTS} za {wait} s …")
-            time.sleep(wait)
+    part = zpath.with_suffix(zpath.suffix + ".part")
+    tmp_laz = laz.with_suffix(laz.suffix + ".new")
+    resume: dict | None = None
+    try:
+        for attempt in range(1, DOWNLOAD_ATTEMPTS + 1):
+            try:
+                remote = _http_download(
+                    url, zpath, resume=resume, max_projected_s=max_projected_s, keep_partial=True
+                )
+                _extract_laz(zpath, tmp_laz)
+                tmp_laz.replace(laz)
+                return remote
+            except FetchError as exc:
+                zpath.unlink(missing_ok=True)
+                tmp_laz.unlink(missing_ok=True)
+                kind = getattr(exc, "transfer_kind", None)
+                resume = getattr(exc, "resume", None) if kind in ("incomplete", "interrupted") else None
+                if resume is None:
+                    part.unlink(missing_ok=True)
+                if attempt >= DOWNLOAD_ATTEMPTS or kind == "slow":
+                    raise
+                wait = DOWNLOAD_RETRY_WAIT_S[min(attempt, len(DOWNLOAD_RETRY_WAIT_S)) - 1]
+                if log:
+                    log(f"Stažení {label} selhalo ({exc}), pokus {attempt + 1}/{DOWNLOAD_ATTEMPTS} za {wait} s …")
+                time.sleep(wait)
+    finally:
+        part.unlink(missing_ok=True)
+        tmp_laz.unlink(missing_ok=True)
     raise AssertionError("nedosažitelné")
 
 
@@ -791,13 +861,23 @@ def _report_transfer(nbytes: int, seconds: float, failed: str | None = None) -> 
         pass
 
 
-def _copy_measured(resp, out) -> tuple[int, float]:
-    """Kopie těla odpovědi; po ``SPEED_REPORT_AFTER_S`` jednou nahlásí průběžnou rychlost (pomalý přenos trvá hodiny)."""
+def _copy_measured(
+    resp,
+    out,
+    *,
+    remaining: int | None = None,
+    max_projected_s: float | None = None,
+) -> tuple[int, float]:
+    """Kopie těla odpovědi; po ``SPEED_REPORT_AFTER_S`` jednou nahlásí průběžnou rychlost (pomalý přenos trvá hodiny).
+
+    Se známým zbytkem ``remaining`` po ``SLOW_CHECK_AFTER_S`` odhadne dobu do konce; delší než
+    ``max_projected_s`` = chyba ``slow`` (čte se po kusech, co přijde – kapající spojení neblokuje)."""
     t0 = time.monotonic()
     got = 0
     reported = False
+    read = getattr(resp, "read1", None) or resp.read
     while True:
-        chunk = resp.read(1024 * 1024)
+        chunk = read(_READ_CHUNK)
         if not chunk:
             break
         out.write(chunk)
@@ -806,59 +886,137 @@ def _copy_measured(resp, out) -> tuple[int, float]:
         if not reported and elapsed >= SPEED_REPORT_AFTER_S:
             reported = True
             _report_transfer(got, elapsed)
+        if remaining and max_projected_s and elapsed >= SLOW_CHECK_AFTER_S and got < remaining:
+            rate = got / elapsed
+            left_s = (remaining - got) / rate if rate > 0 else float("inf")
+            if left_s > max_projected_s:
+                raise _transfer_error(
+                    "slow",
+                    f"Zdroj stahuje pomalu ({rate / 1024:.0f} kB/s, zbývá odhadem {left_s / 60:.0f} min)",
+                    got=got,
+                    seconds=elapsed,
+                )
     return got, time.monotonic() - t0
 
 
-def _http_download(url: str, dest: Path) -> dict | None:
+def _http_download(
+    url: str,
+    dest: Path,
+    *,
+    resume: dict | None = None,
+    max_projected_s: float | None = None,
+    keep_partial: bool = False,
+) -> dict | None:
     """Stáhne soubor; vrací verzi z hlaviček odpovědi (``_version_from_headers``).
 
-    Rychlost a selhání (neúplné / přerušené stažení) jdou do stavu zdrojů pro web."""
+    ``keep_partial``: utnuté stažení nechá ``.part`` a chyba nese ``resume`` (úklid dělá volající);
+    ``resume`` (z ``FetchError.resume``) = pokračovat v ``.part`` od staženého místa.
+    Rychlost a selhání (neúplné / přerušené / pomalé stažení) jdou do stavu zdrojů pro web."""
     t0 = time.monotonic()
     try:
-        version, got, seconds = _http_download_raw(url, dest)
+        version, got, seconds = _http_download_raw(
+            url, dest, resume=resume, max_projected_s=max_projected_s, keep_partial=keep_partial
+        )
     except FetchError as exc:
         kind = getattr(exc, "transfer_kind", None)
         if kind:  # HTTP chyby (chybějící list DMP OK = 404, výpadek 5xx) řeší sonda a source_gate
+            if kind == "slow":
+                _report_transfer(getattr(exc, "got", 0), getattr(exc, "seconds", 0.0))
             _report_transfer(0, time.monotonic() - t0, failed=kind)
         raise
     _report_transfer(got, seconds)
     return version
 
 
-def _transfer_error(kind: str, text: str) -> FetchError:
+def _transfer_error(kind: str, text: str, **extra) -> FetchError:
     exc = FetchError(text)
     exc.transfer_kind = kind
+    for key, value in extra.items():
+        setattr(exc, key, value)
     return exc
 
 
-def _http_download_raw(url: str, dest: Path) -> tuple[dict | None, int, float]:
+def _content_range(headers) -> tuple[int, int] | None:
+    """(začátek, celková velikost) z ``Content-Range: bytes A-B/N``; None = nečitelné."""
+    raw = (headers.get("Content-Range") or "").strip() if headers is not None else ""
+    if not raw.startswith("bytes ") or "/" not in raw:
+        return None
+    span, total = raw[6:].split("/", 1)
+    start = span.split("-", 1)[0]
+    if not start.isdigit() or not total.isdigit():
+        return None
+    return int(start), int(total)
+
+
+def _http_download_raw(
+    url: str,
+    dest: Path,
+    *,
+    resume: dict | None = None,
+    max_projected_s: float | None = None,
+    keep_partial: bool = False,
+) -> tuple[dict | None, int, float]:
     tmp = dest.with_suffix(dest.suffix + ".part")
+    have = tmp.stat().st_size if resume and tmp.is_file() else 0
+    req = _request(url, DOWNLOAD_TIMEOUT_S)
+    if have and resume.get("last_modified"):
+        # If-Range: změnil-li se soubor mezitím, server pošle celý nový (200) a začne se znovu.
+        req.add_header("Range", f"bytes={have}-")
+        req.add_header("If-Range", resume["last_modified"])
+    else:
+        have = 0
+    version: dict | None = None
     got = 0
     seconds = 0.0
     try:
-        with urllib.request.urlopen(_request(url, DOWNLOAD_TIMEOUT_S), timeout=DOWNLOAD_TIMEOUT_S) as resp:
-            if getattr(resp, "status", 200) >= 400:
-                raise FetchError(f"Stažení selhalo HTTP {resp.status}: {url}")
+        with urllib.request.urlopen(req, timeout=DOWNLOAD_TIMEOUT_S) as resp:
+            status = getattr(resp, "status", 200)
+            if status >= 400:
+                raise FetchError(f"Stažení selhalo HTTP {status}: {url}")
             headers = getattr(resp, "headers", None)
             version = _version_from_headers(headers) if headers is not None else None
-            with tmp.open("wb") as out:
-                got, seconds = _copy_measured(resp, out)
+            mode = "wb"
+            if have and status == 206:
+                span = _content_range(headers)
+                if span is None or span[0] != have:
+                    raise _transfer_error("interrupted", f"Server navázal stahování jinde ({span}): {url}")
+                version = {"last_modified": resume["last_modified"], "size": span[1]}
+                mode = "ab"
+            expected = (version or {}).get("size")
+            remaining = expected - (have if mode == "ab" else 0) if expected else None
+            with tmp.open(mode) as out:
+                got, seconds = _copy_measured(
+                    resp, out, remaining=remaining, max_projected_s=max_projected_s
+                )
     except urllib.error.HTTPError as exc:
         tmp.unlink(missing_ok=True)
         raise FetchError(f"HTTP {exc.code} při stahování {url}") from exc
     except urllib.error.URLError as exc:
         tmp.unlink(missing_ok=True)
         raise _transfer_error("network", f"Síťová chyba při stahování: {exc.reason}") from exc
+    except FetchError:
+        tmp.unlink(missing_ok=True)
+        raise
     except (http.client.HTTPException, OSError) as exc:
         # Spojení přerušené uprostřed těla (reset, timeout čtení, IncompleteRead).
-        tmp.unlink(missing_ok=True)
-        raise _transfer_error("interrupted", f"Stahování přerušeno ({exc!r}): {url}") from exc
+        resume_next = (
+            version if keep_partial and version and version.get("last_modified") and tmp.is_file() else None
+        )
+        if resume_next is None:
+            tmp.unlink(missing_ok=True)
+        raise _transfer_error(
+            "interrupted", f"Stahování přerušeno ({exc!r}): {url}", resume=resume_next
+        ) from exc
     expected = (version or {}).get("size")
-    got = tmp.stat().st_size
-    if expected and got != expected:
+    size = tmp.stat().st_size
+    if expected and size != expected:
         # urllib při předčasném konci těla nevyhodí chybu – useknutý soubor by prošel dál.
-        tmp.unlink(missing_ok=True)
-        raise _transfer_error("incomplete", f"Neúplné stažení ({got} z {expected} B): {url}")
+        resume_next = version if keep_partial and size < expected and version.get("last_modified") else None
+        if resume_next is None:
+            tmp.unlink(missing_ok=True)
+        raise _transfer_error(
+            "incomplete", f"Neúplné stažení ({size} z {expected} B): {url}", resume=resume_next
+        )
     tmp.replace(dest)
     if dest.stat().st_size < 1000:
         dest.unlink(missing_ok=True)
