@@ -8,7 +8,7 @@ from app.tool_env import apply_local_gis_env
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_DIR = APP_ROOT / "configs"
-APP_VERSION = "4.44.1"
+APP_VERSION = "4.45.0"
 
 # Product defaults for NAS Docker when compose injects empty SMTP_HOST= /
 # PUBLIC_BASE_URL= and host .env never got the SMTP lines. Not secrets.
@@ -335,6 +335,8 @@ FEEDBACK_TO = (
     or "janecek@datais.cz"
 ).strip()
 MAX_FEEDBACK_PER_IP_HOUR = int(os.environ.get("MAX_FEEDBACK_PER_IP_HOUR", "5"))
+# Tolik selhaných jobů po sobě (bez ukázek) → jeden e-mail na FEEDBACK_TO za sérii (app.failure_streak); 0 = vypnuto.
+FAILURE_STREAK_ALERT = int(os.environ.get("FAILURE_STREAK_ALERT", "3") or 0)
 
 DEFAULT_OPTIONS = {
     "run_vectors": True,

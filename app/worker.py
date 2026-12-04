@@ -307,6 +307,9 @@ def _fail_running_job(job_id: str, msg: str) -> None:
         logger.exception("Zápis stavu failed jobu %s selhal", job_id)
     db.append_log(job_id, f"CHYBA: {msg}")
     _record_failed_usage(job_id)
+    from app import failure_streak
+
+    failure_streak.check(job_id)
 
 
 def _return_to_queue(job_id: str) -> None:
