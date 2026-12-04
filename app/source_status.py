@@ -119,6 +119,7 @@ TRANSFER_FAILURES = {
     "interrupted": "přerušené spojení",
     "network": "síťová chyba",
     "tiny": "podezřele malý soubor",
+    "slow": "příliš pomalé stahování",
 }
 _ALERT_DIR = "source_alerts"
 _ALERT_KEEP_DAYS = 60
