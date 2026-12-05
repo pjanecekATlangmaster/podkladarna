@@ -71,6 +71,10 @@ class EsLazRegion:
     # Jména listů ve výpisu podadresáře jsou bez cesty: URL = podadresář + jméno. Tentýž list ve více podadresářích
     # (Kastilie a León: list 1 km oříznutý na hranici listu MTN50) = části, spojí se při převodu.
     relative_names: bool = False
+    # Další ploché adresáře se stejnými jmény listů (ITACyL přesouvá listy ke zpracování z H50_xxxx/ do Procesa/).
+    # Soubor, který je v podadresáři i tady, se bere jednou (přednost má podadresář).
+    extra_listings: tuple[str, ...] = ()
+    index_max_age_days: float = 30  # stáří seznamu listů v cache; u serveru, kde se listy stěhují, kratší
 
 
 NAV_BASE = "https://filescartografia.navarra.es/5_LIDAR/5_6_2024_NAV_cam_EPSG25830"
@@ -107,7 +111,10 @@ ES_LAZ_REGIONS: dict[str, EsLazRegion] = {
 }
 
 # Kastilie a León: PNOA-LiDAR 2025 (3. pokrytí) z FTP ITACyL přes HTTPS, podadresář = list MTN50 (H50_xxxx).
-CL_BASE = "https://ftp.itacyl.es/cartografia/02_Altimetria/023_LIDAR/2025"
+# Od 12/2026 ITACyL listy MTN50 po jednom zpracovává (MDE): jejich LAZ jsou dočasně v ploché 023_LIDAR/Procesa/
+# a podadresář H50_xxxx je prázdný. Sonda proto bere výpis adresáře 2025/, ne konkrétní list.
+CL_ROOT = "https://ftp.itacyl.es/cartografia/02_Altimetria/023_LIDAR"
+CL_BASE = f"{CL_ROOT}/2025"
 ES_LAZ_REGIONS["es_cl"] = EsLazRegion(
     key="es_cl",
     label="Castilla y León LiDAR 2025",
@@ -118,9 +125,11 @@ ES_LAZ_REGIONS["es_cl"] = EsLazRegion(
     ground=(2,),
     surface=(2, 3, 4, 5, 6, 9, 17),
     ellipsoidal=False,
-    probe=f"{CL_BASE}/H50_0055/PNOA-LIDAR-2025-CyL_H05-0055_3-7_330-4786_NPC01.laz",
+    probe=f"{CL_BASE}/",
     subdir_re=r'href="(H50_\d{4})/"',
     relative_names=True,
+    extra_listings=(f"{CL_ROOT}/Procesa/",),
+    index_max_age_days=3,
 )
 CL_LICENCE_URL = "https://ftp.itacyl.es/cartografia/LICENCIA-IGCYL-NC-2012.pdf"
 
