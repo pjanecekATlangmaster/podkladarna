@@ -645,6 +645,39 @@ def run_mapper_export(
     """
     omap = Path(omap)
     dest = Path(dest)
+    # Tiráž leží mimo výřez: --full-map by s ní zvětšil obrázek, ořez a georef počítají jen z kresby.
+    plain = _omap_without_colophon(omap)
+    try:
+        _run_mapper_export(plain or omap, dest, dpi=dpi, log=log, full_stderr=full_stderr)
+    finally:
+        if plain is not None:
+            plain.unlink(missing_ok=True)
+
+
+def _omap_without_colophon(omap: Path) -> Path | None:
+    """Kopie .omap bez části s tiráží vedle originálu (relativní cesty šablon), nebo None, když tiráž nemá."""
+    from app.pipeline import colophon
+
+    try:
+        text = omap.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    plain_text = colophon.strip_colophon_part(text)
+    if plain_text == text:
+        return None
+    plain = omap.with_name(f".{omap.stem}.bez-tiraze.omap")
+    plain.write_text(plain_text, encoding="utf-8")
+    return plain
+
+
+def _run_mapper_export(
+    omap: Path,
+    dest: Path,
+    *,
+    dpi: int,
+    log=None,
+    full_stderr: bool = False,
+) -> None:
     argv = mapper_export_argv(omap, dest, dpi=dpi)
     if not argv:
         raise MapperExportError(

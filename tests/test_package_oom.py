@@ -470,7 +470,9 @@ def test_prepare_oom_map_minimal(tmp_path):
     assert f'<ref_point x="{(xmin + xmax) / 2:.6f}" y="{(ymin + ymax) / 2:.6f}"/>' in xml
     assert '<symbols count="' in xml
     assert '<line_symbol' in xml
-    assert 'parts count="1"' in xml
+    # Hlavní část + tiráž pod výřezem (colophon).
+    assert 'parts count="2"' in xml
+    assert '<part name="Tiráž (Podkladárna)">' in xml
     assert 'first_front_template="0"' in xml
 
 

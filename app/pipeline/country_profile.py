@@ -71,12 +71,14 @@ JOB_CS_INTL_ENV = "PODKLADARNA_JOB_CS_INTL_URL"
 
 def set_process_country(options: dict | None) -> str:
     """Země (a jazyk výstupu) běžícího jobu do proměnných procesu."""
-    from app.pipeline.zip_texts_en import cs_intl_site_url, zip_lang
+    from app.pipeline.colophon import JOB_SITE_URL_ENV
+    from app.pipeline.zip_texts_en import cs_intl_site_url, intl_site_url, zip_lang
 
     code = job_country_code(options)
     os.environ[JOB_COUNTRY_ENV] = code
     os.environ[JOB_LANG_ENV] = zip_lang(options)
     os.environ[JOB_CS_INTL_ENV] = cs_intl_site_url(options)
+    os.environ[JOB_SITE_URL_ENV] = intl_site_url(options)  # tiráž .omap (Omapic s adresou webu)
     return code
 
 

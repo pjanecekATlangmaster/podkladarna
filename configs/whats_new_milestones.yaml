@@ -8,6 +8,9 @@
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
   - date: "2026-12-05"
+    title: "Verze 4.46 – nové logo a tiráž v .omap: pod výřezem je logo, odkaz na web podkladu a povinné zdroje dat (v Česku „© ČÚZK · © OpenStreetMap“) v samostatné části mapy, kterou stačí přetáhnout do rámečku nebo smazat; celá reference s verzí je i v Poznámkách mapy; kresba se nemění"
+    title_en: "Version 4.46 – new logo and a credits block in the .omap: below the map area there is the logo, a link to the base map website and the required data credits in a separate map part you can drag into your frame or delete; the full reference with version is also in the map notes; drawing is unchanged"
+  - date: "2026-12-05"
     scope: intl
     title: "Verze 4.45 – oprava Kastilie a León: správce dat přesouvá část mračen ke zpracování do jiné složky a mapy tam selhávaly; výšky se teď najdou i v ní a po přesunu se seznam listů sám obnoví"
     title_en: "Version 4.45 – Castile and León fix: the data provider is moving part of the point clouds to another folder for processing and maps there failed; elevations are now found there too and the tile list refreshes itself after a move"
