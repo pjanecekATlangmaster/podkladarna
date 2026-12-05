@@ -13,6 +13,7 @@ Adresy a licence ověřeny z cloudu (GetCapabilities, podmínky poskytovatele, z
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 
@@ -65,14 +66,15 @@ SH_DL = "https://geodaten.schleswig-holstein.de/gaialight-sh/_apps/dladownload/s
 SH_WMS = "https://dienste.gdi-sh.de/WMS_SH_DOP20col_OpenGBD"
 
 # Sasko-Anhaltsko (LVermGeo ST): Datenlizenz Deutschland – Namensnennung 2.0, poskytovatel „© GeoBasis-DE / LVermGeo ST“
-# (Nutzungsbedingungen v5.0, 1. 3. 2024, bod 2). WCS ``ows_WCS_ST_DGM1`` / ``ows_WCS_ST_DOM1`` (coverage ``Coverage1``,
-# EPSG:25832, 1 m, Float32, multipart), DOP20 a DTK25 přes WMS „OpenData/guest“.
+# (Nutzungsbedingungen v5.0, 1. 3. 2024, bod 2). WCS ``ows_WCS_ST_DGM1`` (coverage ``ST_DGM1``, do 12/2026 ``Coverage1``)
+# / ``ows_WCS_ST_DOM1`` (coverage ``Coverage1``), EPSG:25832, 1 m, Float32, multipart; DOP20 a DTK25 přes WMS
+# „OpenData/guest“. Po dalším přejmenování coverage vezme provider CoverageId z GetCapabilities (``pick_coverage_id``).
 DE_WCS_STATES: dict[str, DeWcsState] = {
     "de_st": DeWcsState(
         code="DE-ST",
         name="Sasko-Anhaltsko",
         crs="EPSG:25832",
-        dtm=(f"{ST_WCS}/ows_WCS_ST_DGM1", "Coverage1"),
+        dtm=(f"{ST_WCS}/ows_WCS_ST_DGM1", "ST_DGM1"),  # 2026-12-05: dřív Coverage1 (NoSuchCoverage)
         dsm=(f"{ST_WCS}/ows_WCS_ST_DOM1", "Coverage1"),
         probe_box=(623000, 5743000, 623016, 5743016),  # Wernigerode
         wms=(
@@ -292,6 +294,24 @@ def wcs_coverage_url(service: tuple[str, str], box: tuple[float, float, float, f
         f"{url}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID={coverage}&FORMAT=image/tiff"
         f"&SUBSET={axes[0]}({x0:.0f},{x1:.0f})&SUBSET={axes[1]}({y0:.0f},{y1:.0f})"
     )
+
+
+def parse_coverage_ids(capabilities_xml: str) -> list[str]:
+    """CoverageId z odpovědi GetCapabilities WCS 2.0.x (pořadí jako ve službě, bez duplicit)."""
+    ids = re.findall(r"<(?:\w+:)?CoverageId>\s*([^<\s]+)\s*</(?:\w+:)?CoverageId>", capabilities_xml)
+    return list(dict.fromkeys(ids))
+
+
+def pick_coverage_id(url: str, configured: str, ids: list[str]) -> str | None:
+    """Náhrada coverage, kterou služba přejmenovala: jediná nabízená, jinak ta, jejíž jméno je v cestě URL služby
+    (``ows_WCS_ST_DGM1`` → ``ST_DGM1``). None = nic jistého (nebo nabízená je dál ta nastavená)."""
+    if not ids or configured in ids:
+        return None
+    if len(ids) == 1:
+        return ids[0]
+    path = url.rsplit("/", 1)[-1].lower()
+    hits = [c for c in ids if c.lower() in path]
+    return max(hits, key=len) if hits else None
 
 
 def bw_zip_url(service: tuple[str, str], east_km: int, north_km: int) -> str:

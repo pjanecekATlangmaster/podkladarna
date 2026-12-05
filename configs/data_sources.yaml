@@ -2899,7 +2899,7 @@ sources:
     url: https://www.govdata.de/dl-de/by-2-0
     attribution: © GeoBasis-DE / LVermGeo ST
   access: free
-  checked: "Claude 2026-11-18: GetCapabilities ows_WCS_ST_DGM1 a ows_WCS_ST_DOM1 (Fees dl-de/by-2.0, AccessConstraints žádné; coverage Coverage1, EPSG:25832, 1 m, Float32), Nutzungsbedingungen v5.0 z 1. 3. 2024 bod 2 (offene Daten, dl-de/by-2.0, poskytovatel „© GeoBasis-DE / LVermGeo ST“), zkušební dlaždice 2 × 2 km Wernigerode 16 MB za 15 s"
+  checked: "Claude 2026-11-18: GetCapabilities ows_WCS_ST_DGM1 a ows_WCS_ST_DOM1 (Fees dl-de/by-2.0, AccessConstraints žádné; coverage Coverage1, EPSG:25832, 1 m, Float32), Nutzungsbedingungen v5.0 z 1. 3. 2024 bod 2 (offene Daten, dl-de/by-2.0, poskytovatel „© GeoBasis-DE / LVermGeo ST“), zkušební dlaždice 2 × 2 km Wernigerode 16 MB za 15 s; Claude 2026-12-05: coverage terénu přejmenovaná na ST_DGM1 (Coverage1 → 404 NoSuchCoverage), povrch DOM1 dál Coverage1; provider při 400/404 vezme CoverageId z GetCapabilities (4.45.2)"
   issues:
     - "WCS 2.0.1 vrací GeoTIFF jen jako multipart (GML + TIFF) a TIFF bez CRS: `_download` vyjme TIFF, VRT dostane -a_srs."
     - "Stáří a druh náletu (ALS, olistění) podle WFS ows_lvermgeo_wfs_st_geobasis zatím neověřeny."
