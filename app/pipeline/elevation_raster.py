@@ -3056,6 +3056,7 @@ def es_index(key: str, *, fetch=None, max_age_days: float | None = None) -> dict
     """Listy regionu {(E, N) ve jednotkách jména: URL} z cache, jinak z výpisu adresáře (u ``subdir_re`` i podadresářů
     a ``extra_listings``). ``max_age_days`` None = stáří podle regionu (``index_max_age_days``), 0 = vždy znovu."""
     import time
+    import urllib.error
     import urllib.request
     from concurrent.futures import ThreadPoolExecutor
 
@@ -3095,12 +3096,22 @@ def es_index(key: str, *, fetch=None, max_age_days: float | None = None) -> dict
         if region.subdir_re:
             subdirs = sorted(set(re.findall(region.subdir_re, get(region.listing))))
             pages = [f"{region.listing}{d}/" for d in subdirs]
+        extra = set(region.extra_listings)
         pages += list(region.extra_listings)  # až za podadresáři: soubor v obou místech se vezme z podadresáře
+
+        def get_page(page: str) -> str:
+            try:
+                return get(page)
+            except urllib.error.HTTPError as exc:
+                if page in extra and exc.code in (404, 410):
+                    return ""  # dočasný adresář (Procesa/) zmizel: seznam z ostatních adresářů platí dál
+                raise
+
         if len(pages) > 1:
             with ThreadPoolExecutor(max_workers=4, thread_name_prefix=f"{key}-index") as ex:
-                bodies = list(ex.map(get, pages))
+                bodies = list(ex.map(get_page, pages))
         else:
-            bodies = [get(page) for page in pages]
+            bodies = [get_page(page) for page in pages]
         if region.relative_names:
             parts: dict[tuple[int, int], list[str]] = {}
             seen: set[str] = set()  # jméno souboru: list přesouvaný mezi adresáři nesmí být dvakrát jako dvě části

@@ -185,6 +185,7 @@ def test_castilla_index_relative_names_and_split_tiles(tmp_path, monkeypatch):
 def test_castilla_index_refreshes_after_few_days(tmp_path, monkeypatch):
     import os
     import time
+    import urllib.error
 
     monkeypatch.setattr(settings, "CACHE_DIR", tmp_path)
     region = reference_es.ES_LAZ_REGIONS["es_cl"]
@@ -196,6 +197,16 @@ def test_castilla_index_refreshes_after_few_days(tmp_path, monkeypatch):
     calls = []
     er.es_index("es_cl", fetch=lambda u: calls.append(u) or pages[u])
     assert calls  # starší seznam se načte znovu (listy se na serveru stěhují)
+
+    sub = region.listing + "H50_0060/"
+    moved = {region.listing: '<a href="H50_0060/">H50_0060/</a>', sub: f'<a href="{name}">{name}</a>'}
+
+    def gone(u):  # list zpět v podadresáři, dočasný Procesa/ zmizel (404): seznam se obnoví bez něj
+        if u not in moved:
+            raise urllib.error.HTTPError(u, 404, "Not Found", {}, None)
+        return moved[u]
+
+    assert er.es_index("es_cl", fetch=gone, max_age_days=0)[(340, 4790)] == sub + name
 
 
 def test_provider_reloads_index_when_tile_moved(tmp_path, monkeypatch):
