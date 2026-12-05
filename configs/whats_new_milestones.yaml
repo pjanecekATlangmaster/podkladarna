@@ -9,6 +9,10 @@
 milestones:
   - date: "2026-12-05"
     scope: intl
+    title: "Verze 4.45 – oprava Kastilie a León: správce dat přesouvá část mračen ke zpracování do jiné složky a mapy tam selhávaly; výšky se teď najdou i v ní a po přesunu se seznam listů sám obnoví"
+    title_en: "Version 4.45 – Castile and León fix: the data provider is moving part of the point clouds to another folder for processing and maps there failed; elevations are now found there too and the tile list refreshes itself after a move"
+  - date: "2026-12-05"
+    scope: intl
     title: "Verze 4.45 – oprava: Sasko-Anhaltsko znovu stahuje terén (zemský úřad přejmenoval výškovou službu a mapy skončily chybou); při dalším přejmenování si název služby zjistí samo"
     title_en: "Version 4.45 – fix: Saxony-Anhalt downloads terrain again (the state survey renamed its elevation service and maps failed); after any future rename the service name is detected automatically"
   - date: "2026-12-03"

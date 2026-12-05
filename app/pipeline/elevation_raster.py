@@ -3043,7 +3043,6 @@ PROVIDERS["si_clss"] = si_clss_provider
 # regionu z výpisu adresáře (cache 30 dní). Elipsoidické výšky (Navarra) srovná geoid EGM08-REDNAP z PROJ-data.
 ES_BUFFER_M = 20.0
 ES_MAX_LAZ_BYTES = 400_000_000  # list Navarry má 60–90 MB; víc je chyba služby
-ES_INDEX_MAX_AGE_DAYS = 30
 ES_RETRIES = 4  # opakování stažení listu po přechodné chybě (5, 10, 15, 20 s)
 _ES_INDEX_LOCK = threading.Lock()
 
@@ -3053,9 +3052,11 @@ def es_cache_dir(key: str) -> Path:
     return settings.CACHE_DIR / key
 
 
-def es_index(key: str, *, fetch=None, max_age_days: float = ES_INDEX_MAX_AGE_DAYS) -> dict[tuple[int, int], str]:
-    """Listy regionu {(E, N) ve jednotkách jména: URL} z cache, jinak z výpisu adresáře (u ``subdir_re`` i podadresářů)."""
+def es_index(key: str, *, fetch=None, max_age_days: float | None = None) -> dict[tuple[int, int], str]:
+    """Listy regionu {(E, N) ve jednotkách jména: URL} z cache, jinak z výpisu adresáře (u ``subdir_re`` i podadresářů
+    a ``extra_listings``). ``max_age_days`` None = stáří podle regionu (``index_max_age_days``), 0 = vždy znovu."""
     import time
+    import urllib.error
     import urllib.request
     from concurrent.futures import ThreadPoolExecutor
 
@@ -3064,6 +3065,8 @@ def es_index(key: str, *, fetch=None, max_age_days: float = ES_INDEX_MAX_AGE_DAY
 
     region = ES_LAZ_REGIONS[key]
     path = es_cache_dir(key) / "index2.json"
+    if max_age_days is None:
+        max_age_days = region.index_max_age_days
 
     def load() -> dict[tuple[int, int], str]:
         return {(int(e), int(n)): str(url) for e, n, url in json.loads(path.read_text(encoding="utf-8"))}
@@ -3093,18 +3096,31 @@ def es_index(key: str, *, fetch=None, max_age_days: float = ES_INDEX_MAX_AGE_DAY
         if region.subdir_re:
             subdirs = sorted(set(re.findall(region.subdir_re, get(region.listing))))
             pages = [f"{region.listing}{d}/" for d in subdirs]
+        extra = set(region.extra_listings)
+        pages += list(region.extra_listings)  # až za podadresáři: soubor v obou místech se vezme z podadresáře
+
+        def get_page(page: str) -> str:
+            try:
+                return get(page)
+            except urllib.error.HTTPError as exc:
+                if page in extra and exc.code in (404, 410):
+                    return ""  # dočasný adresář (Procesa/) zmizel: seznam z ostatních adresářů platí dál
+                raise
+
+        if len(pages) > 1:
             with ThreadPoolExecutor(max_workers=4, thread_name_prefix=f"{key}-index") as ex:
-                bodies = list(ex.map(get, pages))
+                bodies = list(ex.map(get_page, pages))
         else:
-            bodies = [get(region.listing)]
+            bodies = [get_page(page) for page in pages]
         if region.relative_names:
             parts: dict[tuple[int, int], list[str]] = {}
+            seen: set[str] = set()  # jméno souboru: list přesouvaný mezi adresáři nesmí být dvakrát jako dvě části
             for page, body in zip(pages, bodies):
                 for m in re.finditer(region.name_re, body):
-                    url = page + m.group(0)
-                    found = parts.setdefault((int(m.group(1)), int(m.group(2))), [])
-                    if url not in found:
-                        found.append(url)
+                    if m.group(0) in seen:
+                        continue
+                    seen.add(m.group(0))
+                    parts.setdefault((int(m.group(1)), int(m.group(2))), []).append(page + m.group(0))
             tiles = {k: "\n".join(v) for k, v in parts.items()}  # více částí jednoho listu = URL oddělené \n
         else:
             tiles = {(int(m.group(1)), int(m.group(2))): region.listing + m.group(0)
@@ -3232,18 +3248,34 @@ def _es_geoid_grid(log=None) -> Path | None:
 def es_laz_provider(key: str) -> Callable[..., SourceRasters]:
     def provider(bounds, out_dir: Path, log=None) -> SourceRasters:
         """Španělský region: terén a povrch 1 m z klasifikovaného mračna (listy, cache)."""
+        import urllib.error
         from concurrent.futures import ThreadPoolExecutor
 
         from app.pipeline.reference_es import ES_CRS, ES_LAZ_REGIONS
 
         region = ES_LAZ_REGIONS[key]
         window = _buffered(bounds, ES_CRS, ES_BUFFER_M)
-        index = es_index(key)
-        tiles = es_tiles(key, window, index)
-        if not tiles:
-            raise ElevationUnavailable(f"výřez je mimo pokrytí mračna {region.label}")
-        with ThreadPoolExecutor(max_workers=_workers(key, region.workers), thread_name_prefix=f"{key}-laz") as ex:
-            folders = list(ex.map(lambda t: _es_tile(key, t[0], t[1], index[t], log=log), tiles))
+        def fetch_tiles(index) -> list[Path]:
+            tiles = es_tiles(key, window, index)
+            if not tiles:
+                raise ElevationUnavailable(f"výřez je mimo pokrytí mračna {region.label}")
+            with ThreadPoolExecutor(max_workers=_workers(key, region.workers), thread_name_prefix=f"{key}-laz") as ex:
+                return list(ex.map(lambda t: _es_tile(key, t[0], t[1], index[t], log=log), tiles))
+
+        try:
+            folders = fetch_tiles(es_index(key))
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (404, 410):
+                raise
+            # List se na serveru přestěhoval (ITACyL: H50_xxxx/ → Procesa/): seznam listů znovu, hotové listy jsou v cache.
+            if log:
+                log(f"  {region.label}: list na serveru není ({exc.code}), načítám seznam listů znovu")
+            try:
+                folders = fetch_tiles(es_index(key, max_age_days=0))
+            except urllib.error.HTTPError as again:
+                if again.code not in (404, 410):
+                    raise
+                raise ElevationUnavailable(f"{region.label}: list mračna na serveru není ({again.code})") from again
         out: dict[str, Path] = {}
         for kind in ("dtm", "dsm"):
             vrt = out_dir / f"{key}_{kind}.vrt"
