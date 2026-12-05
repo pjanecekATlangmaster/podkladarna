@@ -7,6 +7,10 @@
 # Nadpis začíná „Verze X.Y – “ (anglicky „Version X.Y – “). PR s viditelnou změnou pro uživatele přidá záznam
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
+  - date: "2026-12-05"
+    scope: intl
+    title: "Verze 4.45 – oprava: Sasko-Anhaltsko znovu stahuje terén (zemský úřad přejmenoval výškovou službu a mapy skončily chybou); při dalším přejmenování si název služby zjistí samo"
+    title_en: "Version 4.45 – fix: Saxony-Anhalt downloads terrain again (the state survey renamed its elevation service and maps failed); after any future rename the service name is detected automatically"
   - date: "2026-12-03"
     scope: cz
     title: "Verze 4.44 – v Praze je mezi referenčními podklady i ortofoto IPR Praha z posledního jarního snímkování bez listí (teď duben 2026, ostřejší než ortofoto ČÚZK): cesty a terén pod korunami stromů; kresbu nemění"
