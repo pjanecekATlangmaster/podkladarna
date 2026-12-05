@@ -272,3 +272,48 @@ def test_zip_range_tiles_and_probe():
         (349, 5474), (349, 5475), (350, 5474), (350, 5475), (351, 5474), (351, 5475)]
     assert elevation_probe("de_sl").endswith("/DGM1_tif_WND_EPSG-25832_Entstehung-2025.zip")
     assert elevation_probe("de_hh").endswith("/dgm1_hh_2022-04-30_258334_snap_1.zip")
+
+
+@pytest.mark.parametrize("url, configured, ids, want", [
+    ("https://x/ows_WCS_ST_DGM1", "Coverage1", ["ST_DGM1"], "ST_DGM1"),           # jediná nabízená
+    ("https://x/ows_WCS_ST_DGM1", "Coverage1", ["ST_DOM1", "ST_DGM1"], "ST_DGM1"),  # jméno v cestě služby
+    ("https://x/ows_WCS_ST_DGM1", "ST_DGM1", ["ST_DGM1", "Other"], None),          # nastavená dál existuje
+    ("https://x/ows_WCS_ST_DGM1", "Coverage1", ["A", "B"], None),                  # nic jistého
+    ("https://x/ows_WCS_ST_DGM1", "Coverage1", [], None),
+])
+def test_pick_renamed_coverage(url, configured, ids, want):
+    from app.pipeline.reference_de_states import pick_coverage_id
+
+    assert pick_coverage_id(url, configured, ids) == want
+
+
+def test_st_dgm1_coverage_and_capabilities_fallback(tmp_path, monkeypatch):
+    import io
+    import urllib.error
+
+    from app.pipeline.reference_de_states import parse_coverage_ids
+
+    assert DE_WCS_STATES["de_st"].dtm[1] == "ST_DGM1" and DE_WCS_STATES["de_st"].dsm[1] == "Coverage1"
+    caps = "<wcs:Contents><wcs:CoverageSummary><wcs:CoverageId>NEW_DGM1</wcs:CoverageId></wcs:CoverageSummary></wcs:Contents>"
+    assert parse_coverage_ids(caps) == ["NEW_DGM1"]
+    calls = []
+
+    def fake_download(url, dest, log=None, **_kw):
+        calls.append(url)
+        if "COVERAGEID=ST_DGM1" in url:  # služba coverage znovu přejmenovala
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, io.BytesIO(b'exceptionCode="NoSuchCoverage"'))
+        dest.write_bytes(b"II*\x00")
+        return dest
+
+    monkeypatch.setattr(er, "_DE_WCS_RENAMED", {})
+    monkeypatch.setattr(er, "_download_retry", fake_download)
+    monkeypatch.setattr(er, "_de_wcs_capabilities", lambda url: caps)
+    monkeypatch.setattr(er, "run_cmd", lambda cmd, log=None: None)
+    monkeypatch.setattr(er, "_gdal_tool", lambda name: name)
+    logs = []
+    bounds = er._bounds_in((623000, 5743000, 624000, 5744000), "EPSG:25832", er.CRS_WKT)
+    out = er.PROVIDERS["de_st"](bounds, tmp_path, logs.append)
+    assert out.dtm.name == "de_st_dtm.vrt" and out.dsm is not None
+    assert any("COVERAGEID=NEW_DGM1" in u for u in calls)
+    assert all("COVERAGEID=Coverage1" in u for u in calls if "DOM1" in u)
+    assert any("NEW_DGM1 z GetCapabilities" in str(m) for m in logs)

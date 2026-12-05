@@ -736,13 +736,48 @@ DE_WCS_MAX_SIDE_M = 2000.0
 DE_WCS_BUFFER_M = 20.0
 
 
+DE_WCS_CAPS_MAX_BYTES = 5_000_000
+# Coverage přejmenovaná službou (URL služby → CoverageId z GetCapabilities), platí do konce procesu jobu.
+_DE_WCS_RENAMED: dict[str, str] = {}
+
+
 def de_wcs_tile_urls(key: str, kind: str, bounds_utm: tuple[float, float, float, float]) -> list[str]:
     from app.pipeline.reference_de_states import DE_WCS_STATES, wcs_coverage_url
 
     st = DE_WCS_STATES[key]
-    service = st.dtm if kind == "dtm" else st.dsm
+    url, coverage = st.dtm if kind == "dtm" else st.dsm
+    service = (url, _DE_WCS_RENAMED.get(url, coverage))
     boxes = tile_boxes(bounds_utm, max_side=DE_WCS_MAX_SIDE_M, buffer=DE_WCS_BUFFER_M, step=1.0)
     return [wcs_coverage_url(service, b, st.axes) for b in boxes]
+
+
+def _de_wcs_capabilities(url: str) -> str:
+    import urllib.request
+
+    from app.pipeline.fetch_openzu import USER_AGENT
+
+    req = urllib.request.Request(f"{url}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCapabilities",
+                                 headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=60) as resp:
+        return resp.read(DE_WCS_CAPS_MAX_BYTES).decode("utf-8", "replace")
+
+
+def de_wcs_renamed_coverage(service: tuple[str, str], *, log=None) -> str | None:
+    """Po odmítnutém GetCoverage (LVermGeo ST 2026-12: ``Coverage1`` → ``ST_DGM1``, 404 NoSuchCoverage) zjistí
+    z GetCapabilities, zda služba coverage přejmenovala, a zapamatuje si nové jméno. None = beze změny / nezjištěno."""
+    from app.pipeline.reference_de_states import parse_coverage_ids, pick_coverage_id
+
+    url, coverage = service
+    try:
+        ids = parse_coverage_ids(_de_wcs_capabilities(url))
+    except Exception:  # noqa: BLE001 – záloha; bez GetCapabilities zůstane původní chyba dlaždice
+        return None
+    new = pick_coverage_id(url, _DE_WCS_RENAMED.get(url, coverage), ids)
+    if new:
+        _DE_WCS_RENAMED[url] = new
+        if log:
+            log(f"  WCS {url.rsplit('/', 1)[-1]}: coverage {coverage} už služba nenabízí, beru {new} z GetCapabilities")
+    return new
 
 
 def de_wcs_provider(key: str) -> Provider:
@@ -756,11 +791,23 @@ def de_wcs_provider(key: str) -> Provider:
         st = DE_WCS_STATES[key]
         bounds_utm = _bounds_in(bounds, CRS_WKT, st.crs)
 
-        def fetch(kind: str) -> Path:
+        def download(kind: str) -> list[Path]:
             urls = de_wcs_tile_urls(key, kind, bounds_utm)
             with ThreadPoolExecutor(max_workers=_workers(key, 2), thread_name_prefix=f"{key}-{kind}") as ex:
-                tiles = list(ex.map(lambda j: _download_retry(j[1], out_dir / f"{key}_{kind}_{j[0]}.tif", log=log),
-                                    enumerate(urls)))
+                return list(ex.map(lambda j: _download_retry(j[1], out_dir / f"{key}_{kind}_{j[0]}.tif", log=log),
+                                   enumerate(urls)))
+
+        def fetch(kind: str) -> Path:
+            import urllib.error
+
+            try:
+                tiles = download(kind)
+            except urllib.error.HTTPError as exc:
+                # 400 / 404 může znamenat přejmenovanou coverage (NoSuchCoverage); jinak původní chyba
+                if exc.code not in (400, 404) or not de_wcs_renamed_coverage(st.dtm if kind == "dtm" else st.dsm,
+                                                                             log=log):
+                    raise
+                tiles = download(kind)
             vrt = out_dir / f"{key}_{kind}.vrt"
             # -a_srs: MapServer Saska-Anhaltska vrací TIFF bez CRS
             run_cmd([_gdal_tool("gdalbuildvrt"), "-a_srs", st.crs, str(vrt), *map(str, tiles)], log=log)
