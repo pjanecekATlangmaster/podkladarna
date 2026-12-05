@@ -27,6 +27,9 @@ GAP_M = 110.0
 CZ_WEB_HOST = "podkladarna.kibos.link"
 # Adresa mezinárodní domény běžícího jobu (i anglicky zadaného), nastavuje country_profile.set_process_country.
 JOB_SITE_URL_ENV = "PODKLADARNA_JOB_SITE_URL"
+# Logo vlevo od textu (colophon_logo, 8 mm) + mezera 2 mm; zástupné symboly objektů loga.
+LOGO_TEXT_OFFSET_UM = 10_000
+LOGO_SYMBOL_PREFIX = "logo-"
 
 # OSMF Attribution Guidelines: stačí „© OpenStreetMap“ (zkratka „OSM“ ne). Reference a copyright podle
 # použitých zdrojů doplní mapař do své mapy (Petr 2026-12-05: náš .omap se netiskne).
@@ -106,6 +109,7 @@ def build_colophon_part(
     scale: int,
     lines: list[str] | None = None,
     lang: str = "cs",
+    with_logo: bool = True,
 ) -> OomObjectPart | None:
     """Část mapy s tiráží pod výřezem (``aoi_corners_map`` = rohy výřezu v souřadnicích mapy, y dolů)."""
     from app.pipeline.oom_symbol_map import _code_to_index
@@ -122,11 +126,35 @@ def build_colophon_part(
     gap = GAP_M * 1_000_000.0 / float(scale)  # metry v terénu → 1/1000 mm mapy
     x = min(c[0] for c in aoi_corners_map)
     y = max(c[1] for c in aoi_corners_map) + gap
+    objects = [text_object_xml(index, round(x + LOGO_TEXT_OFFSET_UM), round(y), lines)]
+    count = 1
+    if with_logo:
+        from app.pipeline import colophon_logo
+
+        # Symboly loga doplní až build_oom_map_xml (vlastní barvy na konci sady); tady zástupné klíče.
+        logo_xml, n = colophon_logo.logo_objects_xml(
+            {k: f"{LOGO_SYMBOL_PREFIX}{k}" for k, *_ in colophon_logo.SYMBOLS}, x, y
+        )
+        objects.append(logo_xml)
+        count += n
     return OomObjectPart(
         name=PART_NAME_EN if lang == "en" else PART_NAME_CS,
-        objects_xml=text_object_xml(index, round(x), round(y), lines),
-        count=1,
+        objects_xml="\n".join(objects),
+        count=count,
     )
+
+
+def resolve_logo_symbols(colors_xml: str, symbols_xml: str, parts_xml: str) -> tuple[str, str, str]:
+    """Má-li mapa objekty loga (zástupné symboly), doplní jeho barvy a symboly a odkazy přečísluje."""
+    if f'symbol="{LOGO_SYMBOL_PREFIX}' not in parts_xml:
+        return colors_xml, symbols_xml, parts_xml
+    from app.pipeline import colophon_logo
+
+    colors_xml, symbols_xml, ids = colophon_logo.append_logo_colors_and_symbols(colors_xml, symbols_xml)
+    parts_xml = re.sub(
+        r'symbol="' + re.escape(LOGO_SYMBOL_PREFIX) + r'(\w+)"', lambda m: f'symbol="{ids[m.group(1)]}"', parts_xml
+    )
+    return colors_xml, symbols_xml, parts_xml
 
 
 _PART_RE = re.compile(

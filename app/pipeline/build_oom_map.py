@@ -248,6 +248,10 @@ def build_oom_map_xml(
         hidden_parts=hidden_object_parts,
         main_name="Map" if lang == "en" else "Mapa",
     )
+    # Logo v tiráži (colophon): vlastní barvy a symboly na konec sady, kresbu mapy nemění.
+    from app.pipeline.colophon import resolve_logo_symbols
+
+    colors_xml, symbols_xml, parts_xml = resolve_logo_symbols(colors_xml, symbols_xml, parts_xml)
     used = set(re.findall(r'<object\b[^>]*\bsymbol="(\d+)"', parts_xml))
     if set_path.name.startswith("ISMTBOM"):
         if uses_catalog(set_path):
