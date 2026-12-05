@@ -163,17 +163,62 @@ def test_castilla_index_relative_names_and_split_tiles(tmp_path, monkeypatch):
     f = "PNOA-LIDAR-2025-CyL_H05-{s}_{p}_{e}-{n}_NPC01.laz"
     a, b = f.format(s="0055", p="3-7", e=330, n=4786), f.format(s="0056", p="1-7", e=330, n=4786)
     c = f.format(s="0055", p="3-8", e=330, n=4782)
+    d = f.format(s="0060", p="1-1", e=340, n=4790)
+    procesa = reference_es.ES_LAZ_REGIONS["es_cl"].extra_listings[0]
     pages = {
-        root: '<a href="H50_0055/">H50_0055/</a><a href="H50_0056/">H50_0056/</a><a href="/cartografia/">up</a>',
+        root: '<a href="H50_0055/">H50_0055/</a><a href="H50_0056/">H50_0056/</a><a href="H50_0060/">H50_0060/</a>'
+              '<a href="/cartografia/">up</a>',
         root + "H50_0055/": f'<a href="{a}">{a}</a><a href="{c}">{c}</a><a href="?C=N;O=D">x</a>',
         root + "H50_0056/": f'<a href="{b}">{b}</a>',
+        root + "H50_0060/": '<a href="/cartografia/">up</a>',  # list MTN50 přesunutý ke zpracování: prázdný
+        procesa: f'<a href="{d}">{d}</a><a href="{a}">{a}</a>',  # ITACyL Procesa/: d jen tady, a i v podadresáři
     }
     index = er.es_index("es_cl", fetch=pages.__getitem__)
     assert index[(330, 4782)] == root + "H50_0055/" + c
     assert index[(330, 4786)].split("\n") == [root + "H50_0055/" + a, root + "H50_0056/" + b]  # list ve dvou listech MTN50
+    assert index[(340, 4790)] == procesa + d
     assert er.es_index("es_cl", fetch=lambda u: pytest.fail("bez cache")) == index
     # 330-4782 = x 330–331 km, y 4781–4782 km (N je horní okraj, ověřeno na skutečném listu)
     assert er.es_tiles("es_cl", (330100.0, 4781100.0, 330900.0, 4781900.0), index) == [(330, 4782)]
+
+
+def test_castilla_index_refreshes_after_few_days(tmp_path, monkeypatch):
+    import os
+    import time
+
+    monkeypatch.setattr(settings, "CACHE_DIR", tmp_path)
+    region = reference_es.ES_LAZ_REGIONS["es_cl"]
+    name = "PNOA-LIDAR-2025-CyL_H05-0060_1-1_340-4790_NPC01.laz"
+    pages = {region.listing: "", region.extra_listings[0]: f'<a href="{name}">{name}</a>'}
+    er.es_index("es_cl", fetch=pages.__getitem__)
+    old = time.time() - (region.index_max_age_days + 1) * 86400
+    os.utime(tmp_path / "es_cl" / "index2.json", (old, old))
+    calls = []
+    er.es_index("es_cl", fetch=lambda u: calls.append(u) or pages[u])
+    assert calls  # starší seznam se načte znovu (listy se na serveru stěhují)
+
+
+def test_provider_reloads_index_when_tile_moved(tmp_path, monkeypatch):
+    import urllib.error
+
+    stale, fresh = {(330, 4782): "old"}, {(330, 4782): "new"}
+    ages = []
+    monkeypatch.setattr(er, "es_index", lambda key, max_age_days=None: ages.append(max_age_days) or (stale if max_age_days is None else fresh))
+
+    def tile(key, e, n, url, log=None):
+        if url == "old":
+            raise urllib.error.HTTPError(url, 404, "Not Found", {}, None)
+        return tmp_path / f"{e}_{n}"
+
+    monkeypatch.setattr(er, "_es_tile", tile)
+    monkeypatch.setattr(er, "run_cmd", lambda cmd, log=None: None)
+    monkeypatch.setattr(er, "_gdal_tool", lambda name: name)
+    monkeypatch.setattr(er, "_buffered", lambda b, crs, m: (330100.0, 4781100.0, 330900.0, 4781900.0))
+    res = er.PROVIDERS["es_cl"]((0, 0, 1, 1), tmp_path)
+    assert ages == [None, 0] and res.dtm.name == "es_cl_dtm.vrt"
+    monkeypatch.setattr(er, "es_index", lambda key, max_age_days=None: stale)  # ani nový seznam nepomůže
+    with pytest.raises(er.ElevationUnavailable):
+        er.PROVIDERS["es_cl"]((0, 0, 1, 1), tmp_path)
 
 
 def test_castilla_tile_merges_parts(tmp_path, monkeypatch):
@@ -203,6 +248,7 @@ def test_castilla_profile_probe_and_licence_note():
     assert "es_cl" in er.PROVIDERS
     keys = {p.key: p for p in source_status.PROBES}
     assert keys["cl_elevation"].countries == ("ES-CL",) and keys["cl_elevation"].fatal
+    assert keys["cl_elevation"].urls == (reference_es.CL_BASE + "/",)  # výpis adresáře, ne list (listy se stěhují)
     assert "ES-CL" in keys["es_ortho"].countries
     assert data_notes.note_keys(cl) == ["noncommercial"]
     assert "IGCYL-NC" in data_notes.text_lines(cl, "cs")[0] and "IGCYL-NC" in data_notes.text_lines(cl, "en")[0]
