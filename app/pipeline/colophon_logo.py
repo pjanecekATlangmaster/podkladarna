@@ -15,7 +15,15 @@ from shapely.geometry.base import BaseGeometry
 
 TILE = (5.0, 5.0, 59.0, 59.0)
 TILE_RX = 10.0
-LOGO_SIZE_MM = 8.0  # výška dlaždice v mapě (dva řádky textu 8 pt ≈ 6 mm)
+LOGO_SIZE_MM = 12.0  # výška dlaždice v mapě (blok tiráže: název + čtyři řádky textu)
+# Blok tiráže (mm mapy): okraj, mezera logo–text, písmo názvu a řádků, řádkování.
+BOX_PAD_MM = 2.5
+BOX_GAP_MM = 3.0
+TITLE_MM = 4.2
+TEXT_MM = 2.5
+TITLE_STEP_MM = 5.6
+LINE_STEP_MM = 3.1
+BOX_FRAME_MM = 0.25
 
 _INNER = (5.0, 5.0, 0.84375)  # translate(5 5) scale(0.84375) vrstevnic a jezírka
 _NEEDLE_ROT = (25.0, 32.0, 34.0)
@@ -51,6 +59,7 @@ COLORS = (
     ("blue", "Logo – voda", 1, 0.2, 0, 0, 0, 0.64, 0.88),
     ("dark", "Logo – les tmavý", 0.75, 0, 0.9, 0.1, 0.25, 0.69, 0.28),
     ("light", "Logo – les světlý", 0.45, 0, 0.6, 0, 0.55, 0.83, 0.48),
+    ("paper", "Tiráž – pozadí", 0, 0, 0, 0, 1, 1, 1),
 )
 # (klíč symbolu, druh, barva, šířka čáry v jednotkách loga)
 SYMBOLS = (
@@ -63,7 +72,20 @@ SYMBOLS = (
     ("white", "area", "white", 0),
     ("outline", "line", "black", 1.2),
     ("frame", "line", "frame", 2.5),
+    ("paper", "area", "paper", 0),
+    ("box", "line", "frame", -BOX_FRAME_MM),  # záporná šířka = mm mapy
+    ("title", "text", "frame", TITLE_MM),
+    ("text", "text", "frame", TEXT_MM),
 )
+_NAMES = {
+    "light": "les světlý", "dark": "les tmavý", "blue": "voda", "brown": "vrstevnice", "red": "střelka červená",
+    "black": "střelka černá", "white": "střed střelky", "outline": "obrys středu", "frame": "rámeček loga",
+    "paper": "pozadí tiráže", "box": "rámeček tiráže", "title": "název mapy", "text": "text tiráže",
+}
+
+
+def symbol_keys() -> list[str]:
+    return [k for k, *_ in SYMBOLS]
 
 
 def _parse_path(d: str) -> list[list[tuple[float, float]]]:
@@ -208,7 +230,16 @@ def append_logo_colors_and_symbols(colors_xml: str, symbols_xml: str) -> tuple[s
     for j, (key, kind, color, width) in enumerate(SYMBOLS):
         sid = next_id + j
         sym_ids[key] = sid
-        name = f"Logo – {key}"
+        name = f"Tiráž – {_NAMES.get(key, key)}"
+        if kind == "text":
+            bold = ' bold="true"' if key == "title" else ""
+            sym_xml.append(
+                f'<symbol type="8" id="{sid}" code="990.{j + 1}" name="{name}"><text_symbol icon_text="A">'
+                f'<font family="Arial" size="{round(width * 1000)}"{bold}/>'
+                f'<text color="{prio[color]}" line_spacing="{LINE_STEP_MM / TEXT_MM:.3f}" paragraph_spacing="0" '
+                'character_spacing="0" kerning="true"/></text_symbol></symbol>'
+            )
+            continue
         if kind == "area":
             sym_xml.append(
                 f'<symbol type="4" id="{sid}" code="990.{j + 1}" name="{name}">'
@@ -217,7 +248,7 @@ def append_logo_colors_and_symbols(colors_xml: str, symbols_xml: str) -> tuple[s
         else:
             sym_xml.append(
                 f'<symbol type="2" id="{sid}" code="990.{j + 1}" name="{name}">'
-                f'<line_symbol color="{prio[color]}" line_width="{round(width * unit_um)}" minimum_length="0" '
+                f'<line_symbol color="{prio[color]}" line_width="{round(-width * 1000 if width < 0 else width * unit_um)}" minimum_length="0" '
                 'join_style="2" cap_style="1" start_offset="0" end_offset="0" segment_length="0" end_length="0" '
                 'show_at_least_one_symbol="true" minimum_mid_symbol_count="0" minimum_mid_symbol_count_when_closed="0" '
                 'dash_length="4000" break_length="1000" dashes_in_group="1" in_group_break_length="500" '
@@ -232,10 +263,63 @@ def append_logo_colors_and_symbols(colors_xml: str, symbols_xml: str) -> tuple[s
     return colors_xml, symbols_xml, sym_ids
 
 
+def _text_width_mm(text: str, em_mm: float, bold: bool = False) -> float:
+    """Odhad šířky textu (DejaVu Sans je o něco širší než Arial, blok raději větší)."""
+    try:
+        from PIL import ImageFont
+
+        font = ImageFont.truetype("DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf", 100)
+        return font.getlength(text) / 100.0 * em_mm
+    except Exception:
+        return len(text) * em_mm * (0.62 if bold else 0.56)
+
+
+def _text_xml(sym, x: float, y: float, text: str) -> str:
+    import html
+
+    body = html.escape(text, quote=False)
+    return (
+        f'<object type="4" symbol="{sym}" h_align="0" v_align="1">'
+        f'<coords count="1">{round(x)} {round(y)};</coords><text>{body}</text></object>'
+    )
+
+
+def _rect_coords(x0: float, y0: float, x1: float, y1: float) -> list[tuple[int, int]]:
+    return [(round(x0), round(y0)), (round(x1), round(y0)), (round(x1), round(y1)), (round(x0), round(y1))]
+
+
+def box_objects_xml(sym_ids: dict, x0: float, y0: float, *, title: str, lines: list[str]) -> tuple[str, int]:
+    """Blok tiráže s levým horním rohem v (x0, y0): pozadí, rámeček, logo, název a řádky textu."""
+    mm = 1000.0
+    text_x = BOX_PAD_MM + LOGO_SIZE_MM + BOX_GAP_MM
+    widths = [_text_width_mm(ln, TEXT_MM) for ln in lines]
+    if title:
+        widths.append(_text_width_mm(title, TITLE_MM, bold=True))
+    w = text_x + (max(widths) if widths else 0) + BOX_PAD_MM
+    text_top = BOX_PAD_MM + (TITLE_STEP_MM if title else 0)
+    h = max(2 * BOX_PAD_MM + LOGO_SIZE_MM, text_top + len(lines) * LINE_STEP_MM + BOX_PAD_MM - 0.4)
+    rect = _rect_coords(x0, y0, x0 + w * mm, y0 + h * mm)
+    objs = [
+        f'<object type="1" symbol="{sym_ids["paper"]}"><coords count="5">'
+        + ";".join(f"{a} {b}" for a, b in rect) + f";{rect[0][0]} {rect[0][1]} 18;</coords>"
+        '<pattern rotation="0"><coord x="0" y="0"/></pattern></object>',
+        f'<object type="1" symbol="{sym_ids["box"]}"><coords count="5">'
+        + ";".join(f"{a} {b}" for a, b in rect) + f";{rect[0][0]} {rect[0][1]} 18;</coords>"
+        '<pattern rotation="0"><coord x="0" y="0"/></pattern></object>',
+    ]
+    logo_xml, n_logo = logo_objects_xml(sym_ids, x0 + BOX_PAD_MM * mm, y0 + BOX_PAD_MM * mm)
+    objs.append(logo_xml)
+    if title:
+        objs.append(_text_xml(sym_ids["title"], x0 + text_x * mm, y0 + BOX_PAD_MM * mm, title))
+    if lines:
+        objs.append(_text_xml(sym_ids["text"], x0 + text_x * mm, y0 + text_top * mm, "\n".join(lines)))
+    return "\n".join(objs), 2 + n_logo + (1 if title else 0) + (1 if lines else 0)
+
+
 def logo_objects_xml(sym_ids: dict[str, int], x0: float, y0: float) -> tuple[str, int]:
     """Objekty loga s levým horním rohem dlaždice v (x0, y0) souřadnic mapy (1/1000 mm, y dolů)."""
     unit_um = LOGO_SIZE_MM * 1000.0 / (TILE[3] - TILE[1])
-    area_keys = {k for k, kind, _c, _w in SYMBOLS if kind == "area"}
+    area_keys = {k for k, kind, _c, _w in SYMBOLS if kind == "area"} - {"paper"}
     objs = []
     for key, pts in logo_shapes():
         mapped = [(round(x0 + (px - TILE[0]) * unit_um), round(y0 + (py - TILE[1]) * unit_um)) for px, py in pts]

@@ -7,6 +7,9 @@
 # Nadpis začíná „Verze X.Y – “ (anglicky „Version X.Y – “). PR s viditelnou změnou pro uživatele přidá záznam
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
+  - date: "2026-12-06"
+    title: "Verze 4.46 – tiráž v .omap je bílý box s černým rámečkem pod celou kresbou: logo, název mapy, typ mapy, měřítko, ekvidistance, mapová specifikace, odkaz na web podkladu a zdroje dat; kresba se nemění"
+    title_en: "Version 4.46 – the credits in the .omap are a white box with a black frame below the whole drawing: logo, map name, map type, scale, contour interval, map specification, base map website and data credits; drawing is unchanged"
   - date: "2026-12-05"
     title: "Verze 4.46 – nové logo a tiráž v .omap: pod výřezem je logo, odkaz na web podkladu a povinné zdroje dat (v Česku „© ČÚZK · © OpenStreetMap“) v samostatné části mapy, kterou stačí přetáhnout do rámečku nebo smazat; celá reference s verzí je i v Poznámkách mapy; kresba se nemění"
     title_en: "Version 4.46 – new logo and a credits block in the .omap: below the map area there is the logo, a link to the base map website and the required data credits in a separate map part you can drag into your frame or delete; the full reference with version is also in the map notes; drawing is unchanged"
