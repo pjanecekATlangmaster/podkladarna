@@ -8,6 +8,10 @@
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
   - date: "2026-12-06"
+    scope: intl
+    title: "Verze 4.46 – oprava zeleně ve vzrostlém lese mimo Česko: pojistka pro nízké středomořské lesy ubírala zeleň i vysokým lesům (Baskicko, Belgie, USA), teď platí jen pro opravdu nízký les"
+    title_en: "Version 4.46 – green in tall forest outside Czechia fixed: the safeguard for low Mediterranean forest also removed green from tall forests (Basque Country, Belgium, USA); it now applies only to genuinely low forest"
+  - date: "2026-12-06"
     title: "Verze 4.46 – tiráž v .omap je bílý box s černým rámečkem pod celou kresbou: logo, název mapy, typ mapy, měřítko, ekvidistance, mapová specifikace, odkaz na web podkladu a zdroje dat; kresba se nemění"
     title_en: "Version 4.46 – the credits in the .omap are a white box with a black frame below the whole drawing: logo, map name, map type, scale, contour interval, map specification, base map website and data credits; drawing is unchanged"
   - date: "2026-12-05"
