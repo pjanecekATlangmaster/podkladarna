@@ -23,6 +23,9 @@ def _scene(kind: str):
     if kind == "low_pines":
         # nízké borovice: koruny 7 m v pruzích mezi korunami 12 m (Mira) – v pásmu 1–8 m, ale nejsou podrost
         chm[:] = np.where((np.indices((200, 200))[0] % 5 < 2), 7.0, 12.0)
+    if kind == "young_tall":
+        # vzrostlý les se střídáním korun 6 a 14 m (Biskajsko, medián nad LOW_FOREST_TALL_MEDIAN_M): pojistka nízkého lesa ne
+        chm[:] = np.where((np.indices((200, 200))[0] % 5 < 2), 6.0, 14.0)
     if kind == "rough_all":
         # celý výřez drsný (koruny 14–26 m bez nízkého patra): zrnitost by zazelenala celý les → pojistka understory
         chm[:] = np.where((np.indices((200, 200))[0] % 5 < 2), 14.0, 26.0)
@@ -57,7 +60,7 @@ def _scene(kind: str):
         ("under", T.LIGHT, "understory", 0.45),  # PT: mlází 4 m pod korunami 22 m zůstává podrostem
         ("low_pines", T.LIGHT, "understory", None),  # bez stropu by koruny 7 m byly „nízké patro“
         ("low_pines", T.WHITE, "understory", 0.45),
-        ("low_pines", T.WHITE, "laser", None),  # garigue: mladý porost zazelená celý nízký les → pojistka s prahy PT  # PT: strop 0,45 × okolní koruny → bílý les
+        ("low_pines", T.WHITE, "laser", None),  # garigue: mladý porost zazelená celý nízký les → pojistka s prahy PT
     ],
 )
 def test_texture_green(kind, expect, mode, ratio):
@@ -68,3 +71,12 @@ def test_texture_green(kind, expect, mode, ratio):
     if kind == "field_bushes":
         assert not np.any(out == T.WHITE)  # zahozený keř dřív zůstal bílou tečkou lesa
     assert set(shares) == {"406", "408", "410"}
+
+
+@pytest.mark.parametrize("kind, low", [("low_pines", True), ("young_tall", False)])
+def test_low_forest_guard_only_for_low_forest(kind, low):
+    """Pojistka nízkého lesa (garigue) jen při mediánu porostu do LOW_FOREST_TALL_MEDIAN_M, ne ve vzrostlém lese."""
+    chm, cl = _scene(kind)
+    info: dict = {}
+    T.add_texture_green(cl, chm, 1.0, info=info)
+    assert ("fallback_low" in info) is low
