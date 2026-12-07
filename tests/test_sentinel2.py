@@ -39,6 +39,16 @@ def test_pick_newest_clear(days, clear, expected):
     assert len(calls) == len(set(calls))
 
 
+def test_same_day_tiles_are_one_mosaic():
+    a = s2.Scene("A", date(2026, 11, 5), 12.0, {"scl": "a.tif"}, 0.0)
+    b = s2.Scene("B", date(2026, 11, 5), 3.0, {"scl": "b.tif"}, 0.0)
+    old = s2.Scene("C", date(2026, 10, 3), 0.0, {"scl": "c.tif"}, 0.0)
+    got = s2.day_mosaics([b, a, old])
+    assert [sc.item_id for sc in got] == ["B", "C"]
+    # nejméně zatažená dlaždice dne je hlavní a v mozaice poslední (překryje ostatní)
+    assert got[0].hrefs("scl") == ["a.tif", "b.tif"]
+
+
 def test_slots_last_half_year_by_three_months():
     assert s2.slot_ends(date(2026, 11, 5)) == [date(2026, 11, 5), date(2026, 8, 7), date(2026, 5, 9)]
 
@@ -48,6 +58,7 @@ def test_bad_share_counts_clouds_snow_and_nodata():
     assert s2.bad_share(bytes([4, 5, 4, 5])) == 0.0
     assert s2.bad_share(bytes([4, 8, 11, 0])) == 0.75
     assert s2.bad_share(b"") == 1.0
+    assert s2.snow_share(bytes([4, 11, 11, 8])) == 0.5
 
 
 def test_search_parses_stac_and_sorts_newest_first():
