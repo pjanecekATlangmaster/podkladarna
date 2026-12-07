@@ -131,11 +131,10 @@ DEFAULT_CONTOUR_BY_SCALE: dict[int, float] = {
     10000: 5.0,
     15000: 5.0,
 }
-# Ořez DXF/srazů z širšího LiDAR cropu: nechat kousek za hranicí, ať u kraje
-# nechybí stub symbolu. OSM/ZABAGED/AOPK se neořezávají – radši přesahují.
-CLIP_MARGIN_M = 25.0
-# Přesah vektorů (OSM/ZABAGED/AOPK) za AOI v auto .omap.
-VECTOR_CLIP_MARGIN_M = 1000.0
+# Kresba v .omap končí na vybraném obdélníku. Širší výřez (LiDAR, stažení vektorů)
+# zůstává jen pro výpočet u okraje; do mapy se z něj nic nedostane.
+CLIP_MARGIN_M = 0.0
+VECTOR_CLIP_MARGIN_M = 0.0
 # Tyto ZABAGED vegetační vrstvy se do auto .omap NEVKLÁDAJÍ – vegetace
 # jde z hustoty LiDAR / CHM; ZABAGED louky zůstanou ve ZIP zabaged/ ručně.
 _ZABAGED_UNDER_VEGETATION = frozenset(
@@ -455,7 +454,7 @@ def build_aoi_boundary_part(
     ref_y: float,
     grivation_deg: float,
 ) -> OomObjectPart | None:
-    """Fialový obdélník vybraného AOI (uvnitř = výběr, vně = přesah)."""
+    """Fialový obdélník vybraného AOI. Do mapy se už nevkládá; náhled starších souborů ho pořád hledá."""
     # 708 = Out-of-bounds boundary (purple) ve všech sadách (ISOM, ISSprOM, ISMTBOM 2022).
     code = "708"
     symbol_index = symbol_index_for_code(preset_id, scale, code)
@@ -830,7 +829,7 @@ def _oom_readme(meta: dict, *, sentinel_info: str = "", reference_dir: Path | No
         "   luk a pasek (žluté) z výšek a bez srázů, skal, balvanů a kupek z DEM (data OSM, ZABAGED a DTM\n"
         "   a vrstevnice zůstávají). Vynechané objekty najdete v plné verzi a v podkladech (DXF, SHP, PNG).\n"
         "   Výchozí pohled: jen vektory (vrstevnice, zeleň, ZABAGED, OSM budovy, srázy, …).\n"
-        "   Fialový obdélník = váš výřez; vně je jen přesah polohopisu.\n"
+        "   Kresba je oříznutá na vybraný výřez.\n"
         f"   Vrstevnice ({_c('101')}/{_c('102')}): Chaikin → DP simplify (~0,08 mm) → Bézier; zamčené (is_protected)\n"
         "   – odemkni v panelu symbolů; v OOM volitelně Převést na křivky.\n"
         f"{kp_steps}"
@@ -1039,11 +1038,9 @@ def _prepare_oom_map(
     ref_y = (ymin + ymax) / 2
     ref_lat, ref_lon = projected_to_wgs84(ref_x, ref_y)
     _, grivation = oom_north_angles(ref_x, ref_y)
-    # LiDAR běží na širším výřezu (CROP_BUFFER_M) – DXF srazy/kameny z okraje
-    # by jinak zaplavily mapu. Vektorové zdroje (OSM, ZABAGED, AOPK) necháme
-    # přesahovat za AOI (uživatel je případně ořízne v OOM), ale jen o
-    # VECTOR_CLIP_MARGIN_M: OSM vrací celé linie (VVN 155 km) → Mapper
-    # --full-map chtěl 367 000 × 141 000 px a export spadl na paměť.
+    # LiDAR i stažené vektory jsou širší než výběr (okraj výpočtu, celé linie OSM).
+    # Do mapy jde jen vybraný obdélník: dlouhá linie (VVN 155 km) by jinak
+    # nafoukla export Mapperu na stovky tisíc pixelů.
     aoi_bounds = crop_bounds_5514(west, south, east, north, buffer_m=0.0)
     dxf_clip_bounds = expand(aoi_bounds, CLIP_MARGIN_M)
     vector_clip_bounds = expand(aoi_bounds, VECTOR_CLIP_MARGIN_M)
@@ -1164,7 +1161,7 @@ def _prepare_oom_map(
             road_join_band=None if preset_id.startswith("sprint") else road_join_band,
             prefer_osm_wall_lines=load_osm_wall_lines(kp_cwd) or None,
             log=log,
-            # ortofoto k potvrzení ZABAGED Silnice neevidovaná jen pro mapu, ne pro vektorový přesah 1 km
+            # ortofoto k potvrzení ZABAGED Silnice neevidovaná jen ve vybraném výřezu
             ortho_bounds=expand(aoi_bounds, CLIP_MARGIN_M),
         ):
             if _COURTYARD_MARK in part.name:
@@ -1231,6 +1228,7 @@ def _prepare_oom_map(
                 ref_y=ref_y,
                 grivation_deg=grivation,
                 smooth_level=veg_smooth,
+                clip_bounds=aoi_bounds,
             )
         )
     object_parts.extend(
@@ -1245,6 +1243,7 @@ def _prepare_oom_map(
             formline=0,
             index_m=float(indexcontours_m) if indexcontours_m else None,
             formlines=contour_formlines,
+            clip_bounds=aoi_bounds,
             log=log,
         )
     )
@@ -1550,6 +1549,7 @@ def _prepare_oom_map(
             ref_x=ref_x,
             ref_y=ref_y,
             grivation_deg=grivation,
+            clip_bounds=aoi_bounds,
         )
         if open_paved_part is not None:
             object_parts = open_paved.trim_to_drawn(
@@ -1596,16 +1596,6 @@ def _prepare_oom_map(
     object_parts = bridge_edges(
         object_parts, kp_cwd, preset_id=preset_id, scale=scale, ref_x=ref_x, ref_y=ref_y, grivation_deg=grivation
     )
-    aoi_part = build_aoi_boundary_part(
-        bbox_wgs84,
-        preset_id=preset_id,
-        scale=scale,
-        ref_x=ref_x,
-        ref_y=ref_y,
-        grivation_deg=grivation,
-    )
-    if aoi_part:
-        object_parts.append(aoi_part)
     map_phase("zjednodušení a zápis mapy")
     # Zjednodušení tvaru jako Ctrl+M v Mapperu (0,1 mm mapy), až nad hotovými objekty.
     from app.pipeline.oom_simplify import SIMPLIFY_TOLERANCE_MM, simplify_object_parts
@@ -1663,7 +1653,7 @@ def _prepare_oom_map(
         if (waited := time.monotonic() - t_wait) >= 1.0:
             log(f"OOM: čekání na referenční podklady (šablony) {waited:.0f} s")
     templates = collect_oom_templates(kp_cwd, built_refs=built_refs)
-    # Tiráž (název, údaje mapy, odkaz na Podkladárnu / Omapic a zdroje) pod celou kresbou v samostatné části mapy.
+    # Tiráž (název, údaje mapy, odkaz na Podkladárnu / Omapic a zdroje) hned pod vybraným výřezem.
     colophon_parts: list[OomObjectPart] = []
     try:
         from app.pipeline import colophon

@@ -88,8 +88,8 @@ def test_omits_zabaged_meadows_from_auto_omap(tmp_path: Path):
     assert any("CHM" in n or "Otevřený" in n or "terén" in n for n in names)
 
 
-def test_vector_sources_clipped_near_aoi(tmp_path: Path):
-    """OSM/ZABAGED/AOPK do .omap jen ~1 km za AOI (VVN z OSM měla 155 km → Mapper OOM)."""
+def test_vector_sources_clipped_to_aoi(tmp_path: Path):
+    """Kresba v .omap končí na vybraném obdélníku (dřív přesah 1 km; VVN z OSM měla 155 km)."""
     from app.pipeline.package_oom import VECTOR_CLIP_MARGIN_M
     from app.pipeline.fetch_openzu import crop_bounds_5514
 
@@ -100,11 +100,11 @@ def test_vector_sources_clipped_near_aoi(tmp_path: Path):
     bbox = (14.4, 50.08, 14.42, 50.09)
     with (
         patch("app.pipeline.package_oom.build_zabaged_object_parts", return_value=[]) as zab,
-        patch("app.pipeline.package_oom.build_vegetation_parts", return_value=[]),
-        patch("app.pipeline.package_oom.build_gdal_contour_parts", return_value=[]),
+        patch("app.pipeline.package_oom.build_vegetation_parts", return_value=[]) as vege,
+        patch("app.pipeline.package_oom.build_gdal_contour_parts", return_value=[]) as contours,
         patch("app.pipeline.package_oom.build_osm_feature_parts", return_value=[]) as feat,
         patch("app.pipeline.package_oom.build_osm_path_parts", return_value=[]) as paths,
-        patch("app.pipeline.package_oom.build_aoi_boundary_part", return_value=None),
+        patch("app.pipeline.package_oom.build_aoi_boundary_part") as aoi,
         patch("app.pipeline.package_oom.write_oom_map", side_effect=lambda dest, **kw: dest),
     ):
         prepare_oom_map(
@@ -117,11 +117,12 @@ def test_vector_sources_clipped_near_aoi(tmp_path: Path):
             zabaged_clean=zabaged,
         )
     xmin, ymin, xmax, ymax = crop_bounds_5514(*bbox, buffer_m=0.0)
-    for mock in (zab, feat, paths):
+    for mock in (zab, feat, paths, vege, contours):
         cb = mock.call_args.kwargs["clip_bounds"]
         assert cb is not None
         assert abs(cb[0] - (xmin - VECTOR_CLIP_MARGIN_M)) < 1e-6
         assert abs(cb[3] - (ymax + VECTOR_CLIP_MARGIN_M)) < 1e-6
+    assert not aoi.called
 
 
 def test_certain_only_omits_vegetation_dxf_and_osm_fields(tmp_path: Path):

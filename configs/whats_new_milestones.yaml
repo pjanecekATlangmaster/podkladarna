@@ -7,6 +7,9 @@
 # Nadpis začíná „Verze X.Y – “ (anglicky „Version X.Y – “). PR s viditelnou změnou pro uživatele přidá záznam
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
+  - date: "2026-12-07"
+    title: "Verze 4.47 – mapa v .omap končí na vybraném výřezu: mimo obdélník se nic nekreslí, fialový rámeček zmizel a tiráž je hned pod výřezem"
+    title_en: "Version 4.47 – the .omap ends at the area you selected: nothing outside that rectangle is drawn, the purple frame is gone and the credits sit just below the area"
   - date: "2026-12-06"
     scope: intl
     title: "Verze 4.46 – oprava zeleně ve vzrostlém lese mimo Česko: pojistka pro nízké středomořské lesy ubírala zeleň i vysokým lesům (Baskicko, Belgie, USA), teď platí jen pro opravdu nízký les"

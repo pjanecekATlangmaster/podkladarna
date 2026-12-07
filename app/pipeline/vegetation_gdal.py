@@ -414,6 +414,7 @@ def build_vegetation_parts(
     ref_y: float,
     grivation_deg: float,
     smooth_level: int = 0,
+    clip_bounds=None,
 ) -> list[OomObjectPart]:
     """``smooth_level``: 0 = kostičky z rastru, 1–3 = stupeň vyhlazení (viz veg_smooth)."""
     shp = work_dir / "vegetation" / "vegetation.shp"
@@ -488,6 +489,7 @@ def build_vegetation_parts(
                     max_area_vertices=VEG_MAX_AREA_VERTICES,
                     max_area_m2=None if piece_code in _NO_AREA_SPLIT_CODES else VEG_MAX_AREA_M2,
                     area_as_curves=curves,
+                    clip_bounds=clip_bounds,
                 )
             )
 

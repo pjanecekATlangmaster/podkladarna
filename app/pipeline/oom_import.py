@@ -1158,8 +1158,8 @@ def _build_zabaged_object_parts(
     ortho_bounds: Bounds | None = None,
 ) -> list[OomObjectPart]:
     """``log``: zápis do logu jobu (souhrn potvrzení ZABAGED Silnice neevidovaná).
-    ``ortho_bounds``: obálka, pro kterou se načte ortofoto k potvrzení Silnice neevidovaná (výřez mapy s malým
-    okrajem); bez ní ``clip_bounds`` (vektorový výřez bývá o 1 km větší).
+    ``ortho_bounds``: obálka, pro kterou se načte ortofoto k potvrzení Silnice neevidovaná (vybraný výřez);
+    bez ní ``clip_bounds``.
     ``prefer_osm_wall_lines``: OSM zdi; ZABAGED Zed na téže čáře (do ``ZABAGED_WALL_MATCH_M``) se nekreslí.
     ``dtm_cover``: plochy chodníků a silnic z DTM (shapely); čáry cest ZABAGED se o ně ořežou.
     ``road_join_band`` (les / MTBO mixed): pás kresby OSM silnic; ulice s výplní, která na něm končí, se dotáhne do

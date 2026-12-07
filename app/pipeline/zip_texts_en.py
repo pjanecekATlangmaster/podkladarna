@@ -586,7 +586,7 @@ def oom_readme_en(
         "   from the DEM (map data and contours stay). Left-out objects are in the full version and in the\n"
         "   reference data (DXF, SHP, PNG).\n"
         "   Default view: vectors only (contours, vegetation, OSM buildings, cliffs, …).\n"
-        "   Purple rectangle = your area; outside it there is only an overlap of the map content.\n"
+        "   The drawing is clipped to the area you selected.\n"
         f"   Contours ({code('101')}/{code('102')}): Chaikin → DP simplify (~0.08 mm) → Bézier; locked (is_protected)\n"
         "   – unlock in the symbol panel; optionally Convert to curves in OOM.\n"
         f"{steps}"

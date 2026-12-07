@@ -700,7 +700,7 @@ def load_polygons(work_dir: Path) -> list:
 
 
 def build_open_paved_part(work_dir: Path, polygons: list, *, preset_id: str, scale: int, ref_x: float, ref_y: float,
-                          grivation_deg: float):
+                          grivation_deg: float, clip_bounds=None):
     """Část mapy 501.1 (výplň bez obrysu) z kusů ``prepare``; None, když nic nebo chybí symbol."""
     if not polygons:
         return None
@@ -718,7 +718,8 @@ def build_open_paved_part(work_dir: Path, polygons: list, *, preset_id: str, sca
         geom_parts, _ = _wkb_parts(poly.wkb)
         objects.extend(
             _geom_parts_to_objects(
-                geom_parts, sym, ref_x=ref_x, ref_y=ref_y, scale=scale, grivation_deg=grivation_deg, as_area=True
+                geom_parts, sym, ref_x=ref_x, ref_y=ref_y, scale=scale, grivation_deg=grivation_deg,
+                as_area=True, clip_bounds=clip_bounds,
             )
         )
     if not objects:
