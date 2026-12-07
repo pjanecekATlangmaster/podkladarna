@@ -1,16 +1,36 @@
-# Podkladárna
+# Podkladárna · Omapic
 
 Webová služba, která z otevřených dat vygeneruje podklad pro kreslení orientační mapy (sprint, les, MTBO).
-Výstupem je jeden ZIP pro [OpenOrienteering Mapper](https://www.openorienteering.org/apps/mapper/):
-`.omap` s vrstevnicemi, vegetací, srázy, cestami, budovami a dalšími objekty, georeferencované náhledy
-a podkladové vrstvy (ortofoto, stínování, OSM …).
+Na mapě vyberete výřez a měřítko, za chvíli stáhnete ZIP pro
+[OpenOrienteering Mapper](https://www.openorienteering.org/apps/mapper/) (a `.ocd` pro OCAD):
+mapu s vrstevnicemi, vegetací, srázy, cestami, budovami a dalšími objekty v sadě symbolů ISOM / ISSprOM /
+ISMTBOM, georeferencované náhledy a podkladové vrstvy (ortofoto, stínování reliéfu, OSM …).
 
-Česká verze se jmenuje **Podkladárna**, mezinárodní verze pro další země **Omapic**; jde o tentýž kód,
-jazyk a nabízené země určuje konfigurace domény.
+## Vyzkoušejte online
 
-> *English summary:* Podkladárna / Omapic generates orienteering base maps (sprint, forest, MTBO) for
-> OpenOrienteering Mapper from open LiDAR, OpenStreetMap and national topographic data. Maps you create
-> are licensed CC BY 4.0 – please credit the source printed in `ABOUT_OMAPIC.txt` of your ZIP.
+| Služba | Adresa | Pro koho |
+|---|---|---|
+| **Podkladárna** – česká verze | **<https://podkladarna.kibos.link>** | Česko, česky; LiDAR ČÚZK, ZABAGED®, RÚIAN a DTM krajů |
+| **Omapic** – mezinárodní verze | **<https://omapic.ulvi.app>** | další země Evropy (a USA), anglicky i česky; národní výškové modely a mapy, kde jsou volně dostupné |
+
+Obě služby běží z téhož kódu, jazyk a nabízené země určuje konfigurace domény. Server je sdílený,
+proto prosím začněte menším výřezem a jedním měřítkem. Hotové joby se drží omezenou dobu, ZIP si uložte u sebe.
+
+> *English:* **Omapic** (<https://omapic.ulvi.app>) generates orienteering base maps (sprint, forest, MTBO)
+> for OpenOrienteering Mapper and OCAD from open LiDAR, OpenStreetMap and national topographic data;
+> the Czech version is **Podkladárna** (<https://podkladarna.kibos.link>). Maps you create are licensed
+> CC BY 4.0 – please credit the source printed in the text file of your ZIP.
+
+## Co dostanete
+
+- `.omap` (OpenOrienteering Mapper) a stejnojmenný `.ocd` (OCAD) podle měřítka: sprint, les, MTBO.
+  Les a MTBO i ve verzi bez vegetace (`*_novege`) jen s jistými daty, do které mapař dokreslí zeleň sám.
+- Mapa je georeferencovaná v souřadnicovém systému země (Česko S-JTSK, EPSG:5514) včetně magnetické
+  deklinace a grivace, podklady tak v Mapperu i OCADu sedí bez lícování.
+- Podkladové vrstvy (ortofoto, stínování, katastr kde je dostupný), DXF srázů, vrstevnice a SHP z OSM.
+
+Výstup je *pracovní podklad*, ne hotová mapa: data nejsou dokonalá a vegetace je výška a hustota porostu
+z LiDARu, ne průběžnost. Kresbu doladí mapař v Mapperu a v terénu.
 
 ## Zdroje dat
 
@@ -22,23 +42,17 @@ jazyk a nabízené země určuje konfigurace domény.
 - Přehled zdrojů, licencí a stavu po zemích: **[docs/zdroje-dat.md](./docs/zdroje-dat.md)**
   (generováno z registru `configs/data_sources.yaml`), seznam zemí: `configs/countries.yaml`.
 
-Volně inspirováno [Karttapullautinem](https://github.com/karttapullautin/karttapullautin); pipeline jde vlastní
-cestou (vegetace z hustoty LiDAR odrazů, srázy a skály z DMR, vrstevnice GDAL). Vegetace je výška a hustota
-porostu, ne průběžnost – kresbu vegetace doladí mapař v terénu.
-
-Výstup je georeferencovaný v souřadnicovém systému země (Česko S-JTSK, EPSG:5514) včetně magnetické deklinace
-a grivace.
+Volně inspirováno [Karttapullautinem](https://github.com/karttapullautin/karttapullautin) a
+[mapant.net](https://mapant.net/); pipeline jde vlastní cestou (vegetace z hustoty LiDAR odrazů, srázy a skály
+z DMR, vrstevnice GDAL).
 
 ## Vstup a presety
 
-Výřez se vybírá na mapě. Výchozí stropy plochy: MTBO 25 km², les bez MTBO 15 km² (`FOREST_MAX_BBOX_AREA_KM2`),
-sprint 4 km² (`SPRINT_MAX_BBOX_AREA_KM2`).
+Výřez se vybírá na mapě. Výchozí stropy plochy: MTBO 25 km², les bez MTBO 15 km², sprint 4 km².
 
 - Sprint 1:4000 · 2 m / 2,5 m
 - Lesní 1:7500 / 1:10 000 · 5 m
 - MTBO 1:10 000 / 1:15 000 · 5 m
-
-Stažená data (LiDAR, polohopis, OSM) se ukládají do sdílené cache v datové složce, ne do jednotlivých jobů.
 
 ## Sady symbolů
 
@@ -47,40 +61,18 @@ z oficiálních OCAD sad, MTBO **ISMTBOM 2022**; české i anglické názvy symb
 (`configs/oom/`, generuje `scripts/build_symbol_sets.py`). Postup přegenerování: **[DEV.md](./DEV.md)**,
 původ a licence: **[LICENSES.md](./LICENSES.md)**.
 
-## Spuštění v Dockeru
+## Vlastní provoz
 
-Docker image obsahuje PDAL, GDAL a OpenOrienteering Mapper CLI.
-
-```bash
-cp .env.example .env      # upravte podle sebe (SMTP, PUBLIC_BASE_URL, …)
-docker compose up -d --build
-```
-
-Otevřete http://localhost:8672. Data a cache jsou ve složce `./data` (v kontejneru `/data`).
-
-Důležité proměnné (vzor a popis v `.env.example`):
-
-- `PUBLIC_BASE_URL` – veřejná adresa instance (odkazy v e-mailech),
-- `SMTP_*`, `FEEDBACK_TO` – e-mail pro soukromé joby a zpětnou vazbu (bez SMTP běží jen veřejné joby),
-- `SITES`, `LANGS` – domény, jazyk a nabízené země (bez nastavení jen čeština a Česko),
-- `COUNTRIES_BETA` – zpřístupní země ve stavu beta,
-- `API_CLIENT_KEY` – klíč pro přístup přes API (hlavička `X-Api-Key`).
-
-Provoz se dvěma instancemi (ostrá a testovací) popisuje **[DEPLOY.md](./DEPLOY.md)**
-(`docker-compose.nas-ab.yml`, `update-nas-ab.sh`).
-
-## Lokální vývoj (bez Dockeru)
-
-Vyžaduje Python 3, PDAL a GDAL v `PATH` (na Windows proj.db z QGIS, viz DEV.md).
+Pro běžné použití stačí webové služby výše. Kdo chce službu provozovat sám nebo na ní vyvíjet, může ji
+spustit lokálně z Docker image (obsahuje PDAL, GDAL i OpenOrienteering Mapper CLI):
 
 ```bash
-export PODKLADARNA_DATA=./data
-pip install -r requirements.txt -r requirements-dev.txt
-uvicorn app.main:app --reload --app-dir .
-python -m pytest tests/ -q
+cp .env.example .env
+docker compose up -d --build   # pak http://localhost:8672
 ```
 
-Podrobný vývojový postup, testy a e2e: **[DEV.md](./DEV.md)**.
+Konfigurace je popsaná v `.env.example`, vývoj a testy v **[DEV.md](./DEV.md)**, provoz se dvěma
+instancemi v **[DEPLOY.md](./DEPLOY.md)**.
 
 ## Licence a uvedení zdroje
 
@@ -92,7 +84,7 @@ nebo sdílení mapy **uveďte zdroj** – přesný řádek je v textovém soubor
 (Mapa → Poznámky) i na stránce `/licence`:
 
 - Česko: `Podklad: Podkladárna · ČÚZK · OSM, [rok]`
-- další země (Omapic): `Base map: Omapic · <národní zdroje> · OSM, [year]`
+- další země (Omapic): `Base map: Omapic (omapic.ulvi.app) · <národní zdroje> · OSM, [year]`
 
 `[rok]` je rok aktuálnosti použitých dat; nevíte-li ho, stačí rok vytvoření mapy. Použitá data mají
 vlastní licence (ČÚZK CC BY 4.0, OpenStreetMap ODbL, národní poskytovatelé podle země), přehled je
