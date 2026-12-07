@@ -347,7 +347,7 @@ Bez CLI: Pillow georef cílí **300 DPI papíru** (`map_per_px = 25400/DPI`), ne
 
 Na Linuxu CLI build defaultně nastaví `QT_QPA_PLATFORM=offscreen`. **Docker image** Mapper CLI už obsahuje (`/opt/mapper/bin/Mapper`, pin `mfbehrens/oo-mapper` `cli` @ `6dc1fd72`) a nastaví `PODKLADARNA_MAPPER` + `PODKLADARNA_MAPPER_EXPORT` + `PODKLADARNA_MAPPER_CONVERT` — viz `DEPLOY.md` / `Dockerfile`. Windows tip (`:8672`) bez CLI buildu dál padá na Pillow georef @ 300 DPI-eq (floor 4800) a bez `.ocd`; Docker změna je pro budoucí NAS/ostrý image, ne nutně lokální tip.
 
-Vestavěný Pillow kreslí zjednodušenou symboliku. Orientace: nižší map Y nahoru. Web ořez kolem AOI (708 / 705).
+Vestavěný Pillow kreslí zjednodušenou symboliku. Orientace: nižší map Y nahoru. Nové mapy jsou oříznuté na vybraný výřez, webový náhled bere rozsah kresby. Starší soubory s fialovým rámem (708 / 705) se oříznou podle něj.
 
 ```powershell
 python scripts/oom_export_png.py C:\cesta\Mapa-mtbo.omap -o preview.png

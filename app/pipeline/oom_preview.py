@@ -2,8 +2,9 @@
 
 1. **Web (náhled jobu / klik)** – preferuje **OpenOrienteering Mapper CLI**
    @ nižší DPI (cap ≤50 Mpx IHDR před ``Image.open``; georef PNG se
-   reuse jen když IHDR vejde) → PNG, pak **ořez AOI (708/705) + undo
-   grivace** → **JPEG ≤1600**. Pillow XML fallback pod timeoutem – selhání
+   reuse jen když IHDR vejde) → PNG, pak **ořez na výřez + undo
+   grivace** → **JPEG ≤1600**. Nová mapa je oříznutá na výběr, náhled bere rozsah
+   kresby; starší soubor s fialovým rámem (708/705) se ořízne podle něj. Pillow XML fallback pod timeoutem – selhání
    / hang náhledu **neblokuje** ZIP/OCD.
 
 2. **Georef ZIP** (GeoTIFF) – preferuje **Mapper CLI**
@@ -20,7 +21,7 @@ Materiálový OOM ZIP georef rastr **neobsahuje**, dokud uživatel nezapne
 do hlavního ZIPu i do ``podkladarna_georef_previews.zip`` / API.
 
 Orientace: OOM mapové souřadnice už mají ``scale(s, −s)`` → nižší map Y
-nahoru. Webový ořez: fialový AOI rám (708 / MTBO 705), sever sítě nahoru.
+nahoru. Webový ořez: rozsah kresby, u starších map fialový AOI rám (708 / MTBO 705); sever sítě nahoru.
 
 Webový náhled default zapnutý; vypnout ``oom_preview=0`` /
 ``PODKLADARNA_OOM_PREVIEW=0``. Georef: ``output_georef=1``.
@@ -774,7 +775,7 @@ def prepare_mapper_web_preview(
     """Mapper ``--full-map`` PNG → webový PNG: ořez AOI + zrušení deklinace.
 
     Mapper export drží grivaci a celý mapový bbox. Web potřebuje stejný
-    výřez jako Pillow: fialový rám 708/705 a sever sítě nahoru. Affine
+    výřez jako Pillow: rozsah kresby, u starších map fialový rám 708/705, a sever sítě nahoru. Affine
     warp mapuje cílový (grid-north) pixel → nativní (s grivací) → vzorek
     ze zdrojového PNG.
     """
