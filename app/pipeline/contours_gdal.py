@@ -1216,6 +1216,7 @@ def build_gdal_contour_parts(
     index_m: float | None = None,
     scalefactor: float | None = None,
     formlines: str = FORMLINE_MODE_DEFAULT,
+    clip_bounds=None,
     log=None,
 ) -> list[OomObjectPart]:
     del formline
@@ -1264,6 +1265,7 @@ def build_gdal_contour_parts(
         ref_x=ref_x,
         ref_y=ref_y,
         grivation_deg=grivation_deg,
+        clip_bounds=clip_bounds,
         log=log,
     )
     for code, smoothed in smoothed_by_key:
@@ -1288,6 +1290,7 @@ def build_gdal_contour_parts(
                 grivation_deg=grivation_deg,
                 # Křivky až po DP: handly jen na zjednodušených uzlech (ne Chaikin densita).
                 as_curves=True,
+                clip_bounds=clip_bounds,
             )
         )
 
@@ -1317,6 +1320,7 @@ def build_gdal_contour_parts(
                     scale=scale,
                     grivation_deg=grivation_deg,
                     as_curves=True,
+                    clip_bounds=clip_bounds,
                 )
             )
 
@@ -1335,6 +1339,7 @@ def build_gdal_contour_parts(
         ref_x=ref_x,
         ref_y=ref_y,
         grivation_deg=grivation_deg,
+        clip_bounds=clip_bounds,
         log=log,
     )
 
@@ -1559,6 +1564,7 @@ def _min_size_ring_objects(
     ref_x: float,
     ref_y: float,
     grivation_deg: float,
+    clip_bounds=None,
     log=None,
 ) -> tuple[list[tuple[str, list]], list[str]]:
     """Malé uzavřené kroužky 101 / 102 → bodová značka minimální velikosti (contour_shapes).
@@ -1581,6 +1587,7 @@ def _min_size_ring_objects(
     if not sym:
         return smoothed_by_key, []
     elev_of = {id(pts): elev for code, elev, pts in entry.get("rings", []) if code in sym}
+    from app.pipeline.geom_clip import point_inside
     from app.pipeline.oom_import import projected_to_map_coord
 
     def to_map(x: float, y: float) -> tuple[int, int]:
@@ -1611,6 +1618,8 @@ def _min_size_ring_objects(
                 return False
         depression = cs.is_depression(dem, pts, elev)
         x, y, dx, dy = axis
+        if clip_bounds is not None and not point_inside(x, y, clip_bounds):
+            return False
         mx, my = to_map(x, y)
         rot = cs.ocad_rotation(to_map, x, y, dx, dy)
         objects.append(
@@ -1685,6 +1694,7 @@ def _slope_line_objects(
     ref_x: float,
     ref_y: float,
     grivation_deg: float,
+    clip_bounds=None,
     log=None,
 ) -> list[str]:
     """Spádnice 101.1 / 103.1 na uzavřených vrstevnicích prohlubní (contour_shapes)."""
@@ -1701,6 +1711,7 @@ def _slope_line_objects(
     dem = cs.load_dem(work_dir / "contours")
     if dem is None:
         return []
+    from app.pipeline.geom_clip import point_inside
     from app.pipeline.oom_import import projected_to_map_coord
 
     def to_map(x: float, y: float) -> tuple[int, int]:
@@ -1716,6 +1727,8 @@ def _slope_line_objects(
             continue
         n_dep += 1
         for x, y, dx, dy in cs.slope_ticks(pts, scale=scale):
+            if clip_bounds is not None and not point_inside(x, y, clip_bounds):
+                continue
             mx, my = to_map(x, y)
             rot = cs.ocad_rotation(to_map, x, y, dx, dy)
             out.append(

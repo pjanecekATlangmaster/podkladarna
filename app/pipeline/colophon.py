@@ -1,8 +1,8 @@
 """Tiráž mapy v .omap: odkaz na Podkladárnu / Omapic a povinné zdroje dat (Petr 2026-12-05).
 
 Hotové OB mapy mají tiráž v rámečku (název, měřítko, ekvidistance, specifikace, „Mapové podklady: …“). Náš .omap
-rámeček nemá, proto blok s černým rámečkem a bílým pozadím (Petr 2026-12-06) leží pod celou kresbou (i přesahem
-vektorů až 1 km za výřez) v samostatné části mapy; mapař ho přetáhne do svého rámečku nebo část smaže.
+rámeček nemá, proto blok s černým rámečkem a bílým pozadím (Petr 2026-12-06) leží hned pod vybraným výřezem
+v samostatné části mapy; mapař ho přetáhne do svého rámečku nebo část smaže.
 Logo, texty, rámeček a pozadí mají vlastní barvy a symboly 990.x na konci sady (colophon_logo). Kresba se nemění.
 
 Podkladárna delší s odkazem na web, zdroje nejkratší („© ČÚZK · © OpenStreetMap“, CC BY 4.0 a ODbL je

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 import zipfile
 from pathlib import Path
 
@@ -340,7 +341,8 @@ def test_build_oom_zip_layout(tmp_path: Path):
     assert "OCD12" in readme
     assert "cesty_zabaged/cesty_osm" not in readme
     assert "kombinace" not in readme
-    assert "Fialový obdélník" in readme or "fialový" in readme.lower()
+    assert "Fialový obdélník" not in readme
+    assert "oříznutá na vybraný výřez" in readme
     assert "github.com/pjanecekATlangmaster/podkladarna/issues" in readme
     assert oom_readme(meta).startswith("Podkladárna")
 
@@ -470,10 +472,31 @@ def test_prepare_oom_map_minimal(tmp_path):
     assert f'<ref_point x="{(xmin + xmax) / 2:.6f}" y="{(ymin + ymax) / 2:.6f}"/>' in xml
     assert '<symbols count="' in xml
     assert '<line_symbol' in xml
-    # Hlavní část + tiráž pod výřezem (colophon).
+    # Hlavní část + tiráž hned pod výřezem; fialový rám 708 v mapě není.
     assert 'parts count="2"' in xml
     assert '<part name="Tiráž (Podkladárna)">' in xml
     assert 'first_front_template="0"' in xml
+    import xml.etree.ElementTree as ET
+
+    from app.pipeline import colophon
+    from app.pipeline.oom_coords import projected_to_map_coord
+    from app.pipeline.oom_georef import oom_north_angles
+    from app.pipeline.oom_preview import aoi_frame_bbox
+
+    root = ET.fromstring(xml)
+    assert aoi_frame_bbox(root) is None
+    ref_x, ref_y = (xmin + xmax) / 2, (ymin + ymax) / 2
+    _, grivation = oom_north_angles(ref_x, ref_y)
+    ax0, ay0, ax1, ay1 = crop_bounds_5514(14.4, 50.08, 14.42, 50.09, buffer_m=0.0)
+    bottom = max(
+        projected_to_map_coord(x, y, ref_x=ref_x, ref_y=ref_y, scale=4000, grivation_deg=grivation)[1]
+        for x, y in ((ax0, ay0), (ax1, ay0), (ax1, ay1), (ax0, ay1))
+    )
+    ns = {"m": "http://openorienteering.org/apps/mapper/xml/v2"}
+    credit = root.find('.//m:part[@name="Tiráž (Podkladárna)"]', ns)
+    coords = "".join(el.text or "" for el in credit.iter() if el.tag.endswith("coords"))
+    ys = [int(b) for _a, b in re.findall(r"(-?\d+) (-?\d+)(?: \d+)?;", coords)]
+    assert abs(min(ys) - (bottom + colophon.GAP_MM * 1000)) < 2
 
 
 def test_prepare_oom_map_vector_only_without_png_templates(tmp_path):
