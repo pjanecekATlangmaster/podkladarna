@@ -2,7 +2,7 @@
   "_comment": "Zdrojový katalog (čeština). Nový text = klíč v cs.json i en.json se stejnými {proměnnými}. HTML stránek: {{t:klic}}, app.js: t('klic').",
   "web.lang.name": "Česky",
   "web.lang.switch": "Jazyk",
-  "web.tagline": "Z LiDARu, DTM kraje, OSM a ZABAGEDu podklad pro OpenOrienteering Mapper",
+  "web.tagline": "Pracovní podklad orientační mapy pro OpenOrienteering Mapper a OCAD.",
   "web.footer.source_code": "zdrojový kód",
   "web.footer.issues": "připomínky (Issues)",
   "web.footer.licence": "licence (kód MIT · výstup CC BY 4.0, uveďte Podkladárnu)",
