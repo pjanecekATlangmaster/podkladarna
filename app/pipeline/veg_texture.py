@@ -61,6 +61,10 @@ LOW_FOREST_GREENED_MAX = 0.75
 LOW_FOREST_MIN = 0.10
 LOW_FOREST_SHARE = 0.25
 LOW_FOREST_RATIO = 0.45
+# Pojistka jen pro opravdu nízký les (Livelox 2026-12-06): medián CHM porostu nad hranicí bílého lesa do
+# ``LOW_FOREST_TALL_MEDIAN_M``. Vzrostlý les (Biskajsko 13,6 m, Hoge Vijvers 14,2, Georgie 18,3, Soignes 23,7) pojistka
+# zbavila zeleně (v lese 26 → 5 % / mapař 50 %, 27 → 12 / 46, 15 → 5 / 11, 7 → 4 / 32); garigue Aude 6–12 m, La Breña 7,3.
+LOW_FOREST_TALL_MEDIAN_M = 12.0
 OPEN_WINDOW_M = 15.0  # keř vypadlý z masky zeleně: v otevřeném okolí (louka 401 / 403) → otevřený terén, ne bílý les
 
 WHITE, LIGHT, MID, DENSE = 0, 2, 3, 4  # třídy rastru porostu (vegetation_density / vegetation_chm)
@@ -198,7 +202,10 @@ def add_texture_green(classified, chm, cell_m: float, mode: str = "laser", info:
     n_tall = int(np.count_nonzero(tall))
     if n_tall >= LOW_FOREST_MIN * tall.size:
         greened = float(np.count_nonzero(tall & np.isin(out, (LIGHT, MID, DENSE)))) / n_tall
-        if greened > LOW_FOREST_GREENED_MAX:
+        tall_h = np.asarray(chm)[tall]
+        tall_h = tall_h[np.isfinite(tall_h)]
+        low = tall_h.size > 0 and float(np.median(tall_h)) <= LOW_FOREST_TALL_MEDIAN_M
+        if greened > LOW_FOREST_GREENED_MAX and low:
             if info is not None:
                 info["fallback_low"] = greened
             return add_texture_green(classified, chm, cell_m, mode="understory",

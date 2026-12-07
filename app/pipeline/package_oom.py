@@ -1663,6 +1663,36 @@ def _prepare_oom_map(
         if (waited := time.monotonic() - t_wait) >= 1.0:
             log(f"OOM: čekání na referenční podklady (šablony) {waited:.0f} s")
     templates = collect_oom_templates(kp_cwd, built_refs=built_refs)
+    # Tiráž (název, údaje mapy, odkaz na Podkladárnu / Omapic a zdroje) pod celou kresbou v samostatné části mapy.
+    colophon_parts: list[OomObjectPart] = []
+    try:
+        from app.pipeline import colophon
+        from app.pipeline.country_profile import process_lang
+        from app.pipeline.oom_symbols import symbol_set_path
+
+        lang_c = process_lang()
+        xmin_c, ymin_c, xmax_c, ymax_c = crop_bounds_5514(*bbox_wgs84, buffer_m=0.0)
+        corners = [
+            projected_to_map_coord(x, y, ref_x=ref_x, ref_y=ref_y, scale=scale, grivation_deg=grivation)
+            for x, y in ((xmin_c, ymin_c), (xmax_c, ymin_c), (xmax_c, ymax_c), (xmin_c, ymax_c))
+        ]
+        extent = colophon.drawing_extent(object_parts)
+        part = colophon.build_colophon_part(
+            corners,
+            preset_id=preset_id,
+            scale=scale,
+            lang=lang_c,
+            title=map_name,
+            info_line=colophon.map_info_line(
+                lang=lang_c, preset_id=preset_id, scale=scale, contour_interval_m=contour_interval_m,
+                symbol_set=symbol_set_path(preset_id, scale).name,
+            ),
+            below_y=extent[3] if extent else None,
+        )
+        if part:
+            colophon_parts.append(part)
+    except Exception as exc:
+        log_issue(log, f"OOM: tiráž přeskočena ({exc})")
     # Prázdné šablony jsou OK: bez referenčních PNG je výchozí pohled
     # jen vektorová mapa (vegetace/vrstevnice/OSM/ZABAGED objekty).
     written = write_oom_map(
@@ -1675,6 +1705,7 @@ def _prepare_oom_map(
         ref_lon=ref_lon,
         templates=templates,
         object_parts=object_parts or None,
+        hidden_object_parts=colophon_parts or None,
         preset_id=preset_id,
     )
     # Les a MTBO: čistá verze (bez zeleně, drobných luk a objektů z DEM) z týchž hotových objektů.
@@ -1707,6 +1738,7 @@ def _prepare_oom_map(
                 ref_lon=ref_lon,
                 templates=templates,
                 object_parts=clean_parts or None,
+                hidden_object_parts=colophon_parts or None,
                 preset_id=preset_id,
             )
             if log:
