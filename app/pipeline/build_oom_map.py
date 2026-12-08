@@ -56,7 +56,7 @@ def _data_notes(lang: str, sprint: bool) -> str:
 
 
 def _made_with_note(lang: str) -> str:
-    """Celá reference: tiráž (web, zdroje), verze a den vytvoření; tiráž leží v horním rohu výřezu."""
+    """Celá reference: tiráž (web, zdroje), verze a den vytvoření; tiráž leží nad kresbou."""
     from datetime import date
 
     from app.pipeline.colophon import process_colophon_lines
@@ -64,8 +64,8 @@ def _made_with_note(lang: str) -> str:
 
     lines = " / ".join(process_colophon_lines())
     if lang == "en":
-        return html.escape(f"{lines} (version {APP_VERSION}, {date.today().isoformat()}; credits block in the top corner of the area)")
-    return html.escape(f"{lines} (verze {APP_VERSION}, {date.today().day}. {date.today().month}. {date.today().year}; tiráž je v horním rohu výřezu)")
+        return html.escape(f"{lines} (version {APP_VERSION}, {date.today().isoformat()}; credits sit above the drawing)")
+    return html.escape(f"{lines} (verze {APP_VERSION}, {date.today().day}. {date.today().month}. {date.today().year}; tiráž je nad kresbou)")
 
 
 def _notes(lang: str, safe_name: str, c101: str, c102: str, *, sprint: bool = False) -> str:

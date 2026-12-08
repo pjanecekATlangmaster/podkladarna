@@ -495,12 +495,21 @@ def test_prepare_oom_map_minimal(tmp_path):
     credit = root.find('.//m:part[@name="Tiráž (Podkladárna)"]', ns)
     coords = "".join(el.text or "" for el in credit.iter() if el.tag.endswith("coords"))
     pairs = [(int(a), int(b)) for a, b in re.findall(r"(-?\d+) (-?\d+)(?: \d+)?;", coords)]
+    from shapely.geometry import Polygon, box
+
     from app.pipeline.colophon import INSET_MM
 
     inset = round(INSET_MM * 1000)
     assert pairs
-    assert min(x for x, _y in pairs) == min(p[0] for p in aoi) + inset
-    assert min(y for _x, y in pairs) == min(p[1] for p in aoi) + inset
+    assert abs(min(x for x, _y in pairs) - (min(p[0] for p in aoi) + inset)) <= 1
+    assert min(y for _x, y in pairs) <= min(p[1] for p in aoi) + inset
+    block = box(
+        min(x for x, _y in pairs),
+        min(y for _x, y in pairs),
+        max(x for x, _y in pairs),
+        max(y for _x, y in pairs),
+    )
+    assert not Polygon(aoi).intersects(block)
 
 
 def test_prepare_oom_map_vector_only_without_png_templates(tmp_path):

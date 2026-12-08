@@ -8,8 +8,8 @@
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
   - date: "2026-12-08"
-    title: "Verze 4.48 – tiráž je v horním rohu vybraného výřezu na bílém podkladu a mapu nezvětšuje; plochy jako louka se na hraně výřezu oříznou rovně"
-    title_en: "Version 4.48 – the credits sit in the top corner of the area you selected, on a white background, and do not enlarge the map; areas such as open land are clipped straight to the edge"
+    title: "Verze 4.48 – tiráž je vlevo nahoře na bílém podkladu, u malého výřezu nad mapou; plochy jako louka se na hraně výřezu oříznou rovně"
+    title_en: "Version 4.48 – the credits sit at the top left on a white background, and above the map when the area is small; areas such as open land are clipped straight to the edge"
   - date: "2026-12-07"
     title: "Verze 4.47 – mapa v .omap končí na vybraném výřezu: mimo obdélník se nic nekreslí, fialový rámeček zmizel a tiráž je hned pod výřezem"
     title_en: "Version 4.47 – the .omap ends at the area you selected: nothing outside that rectangle is drawn, the purple frame is gone and the credits sit just below the area"

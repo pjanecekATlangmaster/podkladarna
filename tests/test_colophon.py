@@ -84,22 +84,26 @@ def _box_pairs(xml: str) -> list[tuple[int, int]]:
     return [(int(a), int(b)) for a, b in re.findall(r"(-?\d+) (-?\d+)(?: \d+)?;", xml)]
 
 
-def _at_top_corner(corners, pairs, *, right: bool) -> None:
-    """Blok začíná v rohu opsaného obdélníku a ten obdélník nezvětší."""
+def _at_top_outside(corners, pairs, *, right: bool) -> None:
+    """Blok je vlevo nebo vpravo nahoře a celý mimo kresbu."""
+    from shapely.geometry import Polygon, box
+
     inset = round(colophon.INSET_MM * 1000)
     xs = [p[0] for p in corners]
     ys = [p[1] for p in corners]
     min_x = min(x for x, _y in pairs)
     min_y = min(y for _x, y in pairs)
     max_x = max(x for x, _y in pairs)
-    max_y = max(y for _x, y in pairs)
-    assert min_y == min(ys) + inset
-    assert min_x >= min(xs) - 1 and min_y >= min(ys) - 1
-    assert max_x <= max(xs) + 1 and max_y <= max(ys) + 1
     if right:
-        assert max_x == max(xs) - inset
+        assert abs(max_x - (max(xs) - inset)) <= 1
     else:
-        assert min_x == min(xs) + inset
+        assert abs(min_x - (min(xs) + inset)) <= 1
+    poly = Polygon(corners)
+    if not poly.is_valid:
+        poly = poly.buffer(0)
+    assert not poly.intersects(box(min_x, min_y, max_x, max_y))
+    # V klínu, nebo výš nad mapou. Dolů do kresby se neposouvá.
+    assert min_y <= min(ys) + inset
 
 
 @pytest.mark.parametrize("preset,scale", [("forest_10k", 10000), ("sprint_4k", 4000), ("mtbo_10k", 10000)])
@@ -113,21 +117,26 @@ def test_colophon_box_inside_top_corner(preset, scale):
     part = colophon.build_colophon_part(corners, grivation_deg=4.0, **kw)
     assert part is not None and part.name == colophon.PART_NAME_CS
     pairs = _box_pairs(part.objects_xml)
-    _at_top_corner(corners, pairs, right=False)
+    _at_top_outside(corners, pairs, right=False)
+    # Malý rovný výřez nemá bílý klín, tiráž je celá nad ním.
+    assert max(y for _x, y in pairs) < min(p[1] for p in corners)
 
     right = colophon.build_colophon_part(corners, grivation_deg=-4.0, **kw)
-    _at_top_corner(corners, _box_pairs(right.objects_xml), right=True)
+    _at_top_outside(corners, _box_pairs(right.objects_xml), right=True)
 
-    # Nakloněný výřez: roh obdélníku je mimo kresbu, tiráž tam zůstane.
+    # Velký nakloněný výřez: klín stačí, tiráž zůstane v obdélníku mapy.
     import math
 
-    g = math.radians(20)
+    big = [(-400_000, 250_000), (400_000, 250_000), (400_000, -250_000), (-400_000, -250_000)]
+    g = math.radians(8)
     rotated = [
         (round(x * math.cos(g) - y * math.sin(g)), round(x * math.sin(g) + y * math.cos(g)))
-        for x, y in corners
+        for x, y in big
     ]
     tilted = colophon.build_colophon_part(rotated, grivation_deg=4.0, **kw)
-    _at_top_corner(rotated, _box_pairs(tilted.objects_xml), right=False)
+    tilted_pairs = _box_pairs(tilted.objects_xml)
+    _at_top_outside(rotated, tilted_pairs, right=False)
+    assert min(y for _x, y in tilted_pairs) >= min(p[1] for p in rotated)
 
     xml = build_oom_map_xml(
         map_name="t", scale=scale, ref_x=0, ref_y=0, ref_lat=50, ref_lon=14, declination=0, grivation=0,

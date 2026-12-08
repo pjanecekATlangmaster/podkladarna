@@ -1,9 +1,9 @@
 """Tiráž mapy v .omap: odkaz na Podkladárnu / Omapic a povinné zdroje dat (Petr 2026-12-05).
 
 Hotové OB mapy mají tiráž v rámečku (název, měřítko, ekvidistance, specifikace, „Mapové podklady: …“). Náš .omap
-rámeček nemá, proto blok s černým rámečkem a bílým pozadím leží vlevo nahoře v obdélníku mapy
-(při záporné deklinaci vpravo). U nakloněné kresby je to bílý roh nad mapou, ne přes ni, a obdélník
-mapy se nezvětší. Mapař ho přetáhne do svého rámečku nebo část smaže.
+rámeček nemá, proto blok s černým rámečkem a bílým pozadím leží vlevo nahoře
+(při záporné deklinaci vpravo). Na nakloněné kresbě je v bílém klínu nad mapou. Když se tam
+nevejde, posune se výš, pořád mimo kresbu. Mapař ho přetáhne do svého rámečku nebo část smaže.
 Logo, texty, rámeček a pozadí mají vlastní barvy a symboly 990.x na konci sady (colophon_logo). Kresba se nemění.
 
 Podkladárna delší s odkazem na web, zdroje nejkratší („© ČÚZK · © OpenStreetMap“, CC BY 4.0 a ODbL je
@@ -128,21 +128,32 @@ def drawing_extent(parts) -> tuple[int, int, int, int] | None:
 def _place_top(
     corners: list[tuple[int, int]],
     width: float,
+    height: float,
     *,
     right: bool,
 ) -> tuple[float, float]:
-    """Levý horní roh bloku v rohu opsaného obdélníku výřezu.
+    """Levý horní roh bloku nad kresbou.
 
     y mapy roste dolů, takže nahoře je nejmenší y. ``right`` (záporná deklinace)
-    dává pravý horní roh. Blok se neposouvá do nakloněné kresby.
+    dává pravý roh. Nejdřív bílý klín opsaného obdélníku. Když blok zasahuje do
+    výřezu, posune se výš, aby zůstal celý mimo kresbu.
     """
+    from shapely.geometry import Polygon, box
+
     xs = [p[0] for p in corners]
     ys = [p[1] for p in corners]
     inset = INSET_MM * 1000.0
+    x = max(xs) - width - inset if right else min(xs) + inset
     y = min(ys) + inset
-    if right:
-        return max(xs) - width - inset, y
-    return min(xs) + inset, y
+    poly = Polygon(corners)
+    if not poly.is_valid:
+        poly = poly.buffer(0)
+    if poly.is_empty or not poly.intersects(box(x, y, x + width, y + height)):
+        return x, y
+    strip = box(x, min(ys) - 1.0, x + width, max(ys) + 1.0)
+    hit = poly.intersection(strip)
+    top = min(ys) if hit.is_empty else float(hit.bounds[1])
+    return x, top - inset - height
 
 
 def build_colophon_part(
@@ -156,11 +167,11 @@ def build_colophon_part(
     info_line: str = "",
     grivation_deg: float = 0.0,
 ) -> OomObjectPart | None:
-    """Blok tiráže vlevo nahoře v obdélníku mapy, s bílým pozadím.
+    """Blok tiráže vlevo nahoře, s bílým pozadím a celý mimo kresbu.
 
     ``aoi_corners_map`` = rohy výřezu v souřadnicích mapy (y dolů). Při záporné
     deklinaci (``grivation_deg`` < 0) je blok vpravo nahoře. Na nakloněné kresbě
-    sedí v bílém rohu nad mapou a obdélník mapy nezvětší.
+    sedí v bílém klínu; u malého výřezu, kam se nevejde, je nad mapou.
     """
     del preset_id, scale  # symboly i rozměry jsou v mm mapy, na sadě nezávisí
     from app.pipeline import colophon_logo
@@ -171,8 +182,10 @@ def build_colophon_part(
     if not lines:
         return None
     small = [ln for ln in [info_line, *lines] if ln]
-    width_mm, _height_mm = colophon_logo.block_size_mm(title.strip(), small)
-    x, y = _place_top(aoi_corners_map, width_mm * 1000.0, right=grivation_deg < 0)
+    width_mm, height_mm = colophon_logo.block_size_mm(title.strip(), small)
+    x, y = _place_top(
+        aoi_corners_map, width_mm * 1000.0, height_mm * 1000.0, right=grivation_deg < 0
+    )
     keys = {k: f"{LOGO_SYMBOL_PREFIX}{k}" for k in colophon_logo.symbol_keys()}
     objects_xml, count = colophon_logo.box_objects_xml(keys, x, y, title=title.strip(), lines=small)
     return OomObjectPart(
