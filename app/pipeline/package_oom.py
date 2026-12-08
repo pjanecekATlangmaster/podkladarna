@@ -1653,7 +1653,7 @@ def _prepare_oom_map(
         if (waited := time.monotonic() - t_wait) >= 1.0:
             log(f"OOM: čekání na referenční podklady (šablony) {waited:.0f} s")
     templates = collect_oom_templates(kp_cwd, built_refs=built_refs)
-    # Tiráž (název, údaje mapy, odkaz na Podkladárnu / Omapic a zdroje) hned pod vybraným výřezem.
+    # Tiráž (název, údaje mapy, odkaz a zdroje) v horním rohu výřezu, celá uvnitř mapy.
     colophon_parts: list[OomObjectPart] = []
     try:
         from app.pipeline import colophon
@@ -1666,7 +1666,6 @@ def _prepare_oom_map(
             projected_to_map_coord(x, y, ref_x=ref_x, ref_y=ref_y, scale=scale, grivation_deg=grivation)
             for x, y in ((xmin_c, ymin_c), (xmax_c, ymin_c), (xmax_c, ymax_c), (xmin_c, ymax_c))
         ]
-        extent = colophon.drawing_extent(object_parts)
         part = colophon.build_colophon_part(
             corners,
             preset_id=preset_id,
@@ -1677,7 +1676,7 @@ def _prepare_oom_map(
                 lang=lang_c, preset_id=preset_id, scale=scale, contour_interval_m=contour_interval_m,
                 symbol_set=symbol_set_path(preset_id, scale).name,
             ),
-            below_y=extent[3] if extent else None,
+            grivation_deg=grivation,
         )
         if part:
             colophon_parts.append(part)

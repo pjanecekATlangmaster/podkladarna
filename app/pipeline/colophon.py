@@ -1,8 +1,8 @@
 """Tiráž mapy v .omap: odkaz na Podkladárnu / Omapic a povinné zdroje dat (Petr 2026-12-05).
 
 Hotové OB mapy mají tiráž v rámečku (název, měřítko, ekvidistance, specifikace, „Mapové podklady: …“). Náš .omap
-rámeček nemá, proto blok s černým rámečkem a bílým pozadím (Petr 2026-12-06) leží hned pod vybraným výřezem
-v samostatné části mapy; mapař ho přetáhne do svého rámečku nebo část smaže.
+rámeček nemá, proto blok s černým rámečkem a bílým pozadím leží uvnitř vybraného výřezu v horním rohu
+(při záporné deklinaci vpravo), aby nezvětšil mapu. Mapař ho přetáhne do svého rámečku nebo část smaže.
 Logo, texty, rámeček a pozadí mají vlastní barvy a symboly 990.x na konci sady (colophon_logo). Kresba se nemění.
 
 Podkladárna delší s odkazem na web, zdroje nejkratší („© ČÚZK · © OpenStreetMap“, CC BY 4.0 a ODbL je
@@ -22,8 +22,8 @@ from app.pipeline.oom_import import OomObjectPart
 PART_NAME_CS = "Tiráž (Podkladárna)"
 PART_NAME_EN = "Credits (Omapic)"
 PART_NAMES = (PART_NAME_CS, PART_NAME_EN)
-# Odstup bloku pod nejnižším objektem kresby (mm mapy).
-GAP_MM = 5.0
+# Odsazení bloku od rohu výřezu (mm mapy). Blok leží celý uvnitř, mapu nezvětší.
+INSET_MM = 2.0
 CZ_WEB_HOST = "podkladarna.kibos.link"
 # Adresa mezinárodní domény běžícího jobu (i anglicky zadaného), nastavuje country_profile.set_process_country.
 JOB_SITE_URL_ENV = "PODKLADARNA_JOB_SITE_URL"
@@ -124,6 +124,43 @@ def drawing_extent(parts) -> tuple[int, int, int, int] | None:
     return box
 
 
+def _place_inside(
+    corners: list[tuple[int, int]],
+    width: float,
+    height: float,
+    *,
+    right: bool,
+) -> tuple[float, float]:
+    """Levý horní roh bloku tak, aby obdélník ``width``×``height`` ležel ve výřezu.
+
+    ``right``: blok co nejvíc vpravo (záporná deklinace). Jinak vlevo. Vždy co nejvýš.
+    """
+    from shapely.affinity import translate
+    from shapely.geometry import Polygon
+
+    poly = Polygon(corners)
+    if not poly.is_valid:
+        poly = poly.buffer(0)
+    inset = INSET_MM * 1000.0
+    shrunk = poly.buffer(-inset, join_style="mitre")
+    if not shrunk.is_empty:
+        poly = shrunk
+    feasible = poly
+    for dx, dy in ((width, 0.0), (0.0, height), (width, height)):
+        feasible = feasible.intersection(translate(poly, xoff=-dx, yoff=-dy))
+    if not feasible.is_empty and feasible.area > 0:
+        geoms = [feasible] if feasible.geom_type == "Polygon" else list(feasible.geoms)
+        pts = [c for g in geoms for c in g.exterior.coords]
+        if right:
+            return max(pts, key=lambda p: (p[0], -p[1]))[:2]
+        return min(pts, key=lambda p: (p[1], p[0]))[:2]
+    pts = list(Polygon(corners).exterior.coords)
+    if right:
+        x, y = max(pts, key=lambda p: (p[0], -p[1]))
+        return x - width, y
+    return min(pts, key=lambda p: (p[1], p[0]))[:2]
+
+
 def build_colophon_part(
     aoi_corners_map: list[tuple[int, int]],
     *,
@@ -133,12 +170,12 @@ def build_colophon_part(
     lang: str = "cs",
     title: str = "",
     info_line: str = "",
-    below_y: float | None = None,
+    grivation_deg: float = 0.0,
 ) -> OomObjectPart | None:
-    """Blok tiráže (rámeček, pozadí, logo, název, údaje mapy, podklad a zdroje) pod kresbou.
+    """Blok tiráže uvnitř výřezu, v horním rohu, s bílým pozadím nad kresbou.
 
-    ``aoi_corners_map`` = rohy výřezu v souřadnicích mapy (y dolů), blok začíná u jeho levého okraje;
-    ``below_y`` = nejnižší bod kresby (``drawing_extent``), blok leží o ``GAP_MM`` pod ním.
+    ``aoi_corners_map`` = rohy výřezu v souřadnicích mapy (y dolů). Při záporné
+    deklinaci (``grivation_deg`` < 0) je blok vpravo, jinak vlevo. Mapu nezvětší.
     """
     del preset_id, scale  # symboly i rozměry jsou v mm mapy, na sadě nezávisí
     from app.pipeline import colophon_logo
@@ -148,12 +185,11 @@ def build_colophon_part(
     lines = [ln for ln in (lines if lines is not None else process_colophon_lines()) if ln]
     if not lines:
         return None
-    x = min(c[0] for c in aoi_corners_map)
-    bottom = max(c[1] for c in aoi_corners_map)
-    if below_y is not None:
-        bottom = max(bottom, below_y)
-    y = bottom + GAP_MM * 1000.0
     small = [ln for ln in [info_line, *lines] if ln]
+    width_mm, height_mm = colophon_logo.block_size_mm(title.strip(), small)
+    x, y = _place_inside(
+        aoi_corners_map, width_mm * 1000.0, height_mm * 1000.0, right=grivation_deg < 0
+    )
     keys = {k: f"{LOGO_SYMBOL_PREFIX}{k}" for k in colophon_logo.symbol_keys()}
     objects_xml, count = colophon_logo.box_objects_xml(keys, x, y, title=title.strip(), lines=small)
     return OomObjectPart(

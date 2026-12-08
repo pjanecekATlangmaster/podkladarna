@@ -208,19 +208,39 @@ def logo_shapes() -> list[tuple[str, list[tuple[float, float]]]]:
 
 
 def append_logo_colors_and_symbols(colors_xml: str, symbols_xml: str) -> tuple[str, str, dict[str, int]]:
-    """Barvy loga na konec seznamu barev a symboly 990.x na konec sady; vrací {klíč: id symbolu}."""
+    """Barvy tiráže nad kresbu (nižší priority) a symboly 990.x na konec sady; vrací {klíč: id symbolu}."""
     m = re.search(r'<colors count="(\d+)"', colors_xml)
     n_colors = int(m.group(1)) if m else len(re.findall(r"<color\b", colors_xml))
+    # Nižší priority je v Mapperu nahoře. Barvy tiráže jdou před kresbu, bílé pozadí
+    # tak zakryje louku a text zůstane nad ním. Odkazy v sadě se posunou o stejný krok.
+    shift = len(COLORS)
+
+    def _shift_attr(xml: str, attrs: str) -> str:
+        def _bump(hit: re.Match[str]) -> str:
+            value = int(hit.group(2))
+            if value < 0:  # -1 = bez barvy, neposouvat
+                return hit.group(0)
+            return f'{hit.group(1)}="{value + shift}"'
+
+        return re.sub(rf'({attrs})="(-?\d+)"', _bump, xml)
+
+    colors_xml = _shift_attr(colors_xml, "priority")
+    symbols_xml = _shift_attr(symbols_xml, "outer_color|inner_color|color")
     prio: dict[str, int] = {}
     color_xml = []
     for i, (key, name, c, mg, yl, k, r, g, b) in enumerate(COLORS):
-        prio[key] = n_colors + i
+        prio[key] = i
         color_xml.append(
-            f'<color priority="{n_colors + i}" name="{name}" c="{c}" m="{mg}" y="{yl}" k="{k}" opacity="1">'
+            f'<color priority="{i}" name="{name}" c="{c}" m="{mg}" y="{yl}" k="{k}" opacity="1">'
             f'<cmyk method="custom"/><rgb method="custom" r="{r}" g="{g}" b="{b}"/></color>'
         )
+    colors_xml = re.sub(
+        r'(<colors count="\d+"[^>]*>)',
+        lambda hit: hit.group(1) + "\n" + "\n".join(color_xml),
+        colors_xml,
+        count=1,
+    )
     colors_xml = re.sub(r'<colors count="\d+"', f'<colors count="{n_colors + len(COLORS)}"', colors_xml, count=1)
-    colors_xml = colors_xml.replace("</colors>", "\n".join(color_xml) + "\n</colors>", 1)
 
     ids = [int(v) for v in re.findall(r'<symbol\b[^>]*?\sid="(\d+)"', symbols_xml)]
     next_id = (max(ids) + 1) if ids else 0
@@ -288,9 +308,8 @@ def _rect_coords(x0: float, y0: float, x1: float, y1: float) -> list[tuple[int, 
     return [(round(x0), round(y0)), (round(x1), round(y0)), (round(x1), round(y1)), (round(x0), round(y1))]
 
 
-def box_objects_xml(sym_ids: dict, x0: float, y0: float, *, title: str, lines: list[str]) -> tuple[str, int]:
-    """Blok tiráže s levým horním rohem v (x0, y0): pozadí, rámeček, logo, název a řádky textu."""
-    mm = 1000.0
+def block_size_mm(title: str, lines: list[str]) -> tuple[float, float]:
+    """Šířka a výška bloku tiráže v mm mapy."""
     text_x = BOX_PAD_MM + LOGO_SIZE_MM + BOX_GAP_MM
     widths = [_text_width_mm(ln, TEXT_MM) for ln in lines]
     if title:
@@ -298,6 +317,15 @@ def box_objects_xml(sym_ids: dict, x0: float, y0: float, *, title: str, lines: l
     w = text_x + (max(widths) if widths else 0) + BOX_PAD_MM
     text_top = BOX_PAD_MM + (TITLE_STEP_MM if title else 0)
     h = max(2 * BOX_PAD_MM + LOGO_SIZE_MM, text_top + len(lines) * LINE_STEP_MM + BOX_PAD_MM - 0.4)
+    return w, h
+
+
+def box_objects_xml(sym_ids: dict, x0: float, y0: float, *, title: str, lines: list[str]) -> tuple[str, int]:
+    """Blok tiráže s levým horním rohem v (x0, y0): pozadí, rámeček, logo, název a řádky textu."""
+    mm = 1000.0
+    w, h = block_size_mm(title, lines)
+    text_x = BOX_PAD_MM + LOGO_SIZE_MM + BOX_GAP_MM
+    text_top = BOX_PAD_MM + (TITLE_STEP_MM if title else 0)
     rect = _rect_coords(x0, y0, x0 + w * mm, y0 + h * mm)
     objs = [
         f'<object type="1" symbol="{sym_ids["paper"]}"><coords count="5">'
