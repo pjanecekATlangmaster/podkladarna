@@ -472,7 +472,7 @@ def test_prepare_oom_map_minimal(tmp_path):
     assert f'<ref_point x="{(xmin + xmax) / 2:.6f}" y="{(ymin + ymax) / 2:.6f}"/>' in xml
     assert '<symbols count="' in xml
     assert '<line_symbol' in xml
-    # Hlavní část + tiráž v horním rohu výřezu; fialový rám 708 v mapě není.
+    # Hlavní část + tiráž vlevo nahoře v obdélníku mapy; fialový rám 708 v mapě není.
     assert 'parts count="2"' in xml
     assert '<part name="Tiráž (Podkladárna)">' in xml
     assert 'first_front_template="0"' in xml
@@ -495,11 +495,12 @@ def test_prepare_oom_map_minimal(tmp_path):
     credit = root.find('.//m:part[@name="Tiráž (Podkladárna)"]', ns)
     coords = "".join(el.text or "" for el in credit.iter() if el.tag.endswith("coords"))
     pairs = [(int(a), int(b)) for a, b in re.findall(r"(-?\d+) (-?\d+)(?: \d+)?;", coords)]
-    from shapely.geometry import Point, Polygon
+    from app.pipeline.colophon import INSET_MM
 
-    poly = Polygon(aoi).buffer(1)
-    assert pairs and all(poly.covers(Point(x, y)) for x, y in pairs)
-    assert min(y for _x, y in pairs) < sum(p[1] for p in aoi) / len(aoi)
+    inset = round(INSET_MM * 1000)
+    assert pairs
+    assert min(x for x, _y in pairs) == min(p[0] for p in aoi) + inset
+    assert min(y for _x, y in pairs) == min(p[1] for p in aoi) + inset
 
 
 def test_prepare_oom_map_vector_only_without_png_templates(tmp_path):

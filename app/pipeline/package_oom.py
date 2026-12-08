@@ -1653,7 +1653,7 @@ def _prepare_oom_map(
         if (waited := time.monotonic() - t_wait) >= 1.0:
             log(f"OOM: čekání na referenční podklady (šablony) {waited:.0f} s")
     templates = collect_oom_templates(kp_cwd, built_refs=built_refs)
-    # Tiráž (název, údaje mapy, odkaz a zdroje) v horním rohu výřezu, celá uvnitř mapy.
+    # Tiráž (název, údaje mapy, odkaz a zdroje) vlevo nahoře v obdélníku mapy.
     colophon_parts: list[OomObjectPart] = []
     try:
         from app.pipeline import colophon

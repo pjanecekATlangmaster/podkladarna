@@ -84,16 +84,27 @@ def _box_pairs(xml: str) -> list[tuple[int, int]]:
     return [(int(a), int(b)) for a, b in re.findall(r"(-?\d+) (-?\d+)(?: \d+)?;", xml)]
 
 
-def _inside(corners, pairs) -> bool:
-    from shapely.geometry import Point, Polygon
-
-    poly = Polygon(corners).buffer(1)
-    return all(poly.covers(Point(x, y)) for x, y in pairs)
+def _at_top_corner(corners, pairs, *, right: bool) -> None:
+    """Blok začíná v rohu opsaného obdélníku a ten obdélník nezvětší."""
+    inset = round(colophon.INSET_MM * 1000)
+    xs = [p[0] for p in corners]
+    ys = [p[1] for p in corners]
+    min_x = min(x for x, _y in pairs)
+    min_y = min(y for _x, y in pairs)
+    max_x = max(x for x, _y in pairs)
+    max_y = max(y for _x, y in pairs)
+    assert min_y == min(ys) + inset
+    assert min_x >= min(xs) - 1 and min_y >= min(ys) - 1
+    assert max_x <= max(xs) + 1 and max_y <= max(ys) + 1
+    if right:
+        assert max_x == max(xs) - inset
+    else:
+        assert min_x == min(xs) + inset
 
 
 @pytest.mark.parametrize("preset,scale", [("forest_10k", 10000), ("sprint_4k", 4000), ("mtbo_10k", 10000)])
 def test_colophon_box_inside_top_corner(preset, scale):
-    # y dolů: horní hrana je y = -40 000.
+    # y dolů: horní hrana je y = -50 000.
     corners = [(-80_000, 50_000), (80_000, 50_000), (80_000, -50_000), (-80_000, -50_000)]
     kw = dict(
         preset_id=preset, scale=scale, title="Harrachov", info_line="Les · 1 : 10 000",
@@ -102,14 +113,21 @@ def test_colophon_box_inside_top_corner(preset, scale):
     part = colophon.build_colophon_part(corners, grivation_deg=4.0, **kw)
     assert part is not None and part.name == colophon.PART_NAME_CS
     pairs = _box_pairs(part.objects_xml)
-    assert _inside(corners, pairs)
-    assert min(y for _x, y in pairs) < 0  # horní polovina
-    assert min(x for x, _y in pairs) < 0  # vlevo
+    _at_top_corner(corners, pairs, right=False)
 
     right = colophon.build_colophon_part(corners, grivation_deg=-4.0, **kw)
-    right_pairs = _box_pairs(right.objects_xml)
-    assert _inside(corners, right_pairs)
-    assert min(x for x, _y in right_pairs) > 0  # záporná deklinace: vpravo nahoře
+    _at_top_corner(corners, _box_pairs(right.objects_xml), right=True)
+
+    # Nakloněný výřez: roh obdélníku je mimo kresbu, tiráž tam zůstane.
+    import math
+
+    g = math.radians(20)
+    rotated = [
+        (round(x * math.cos(g) - y * math.sin(g)), round(x * math.sin(g) + y * math.cos(g)))
+        for x, y in corners
+    ]
+    tilted = colophon.build_colophon_part(rotated, grivation_deg=4.0, **kw)
+    _at_top_corner(rotated, _box_pairs(tilted.objects_xml), right=False)
 
     xml = build_oom_map_xml(
         map_name="t", scale=scale, ref_x=0, ref_y=0, ref_lat=50, ref_lon=14, declination=0, grivation=0,
