@@ -21,8 +21,8 @@ from app.pipeline.oom_preview import (
 )
 from app.pipeline.package_oom import prepare_oom_map
 
-# Střed výřezu je mapové (0, 0). ±5 mm vrstevnice je uvnitř i malého smoke výřezu.
-_MARK_HALF_MU = 5000
+# Střed výřezu je mapové (0, 0). Čtverec ±15 mm dá při 150 DPI přes 50 px na obě strany.
+_MARK_HALF_MU = 15000
 
 
 def mark_empty_map_xml(xml: str) -> str:
@@ -30,7 +30,8 @@ def mark_empty_map_xml(xml: str) -> str:
 
     Fialový rám 708 se už nekreslí a export Mapperu ho dřív jediný vyplňoval.
     Bez čáry ``--full-map`` skončí „map has no content in the selected print area“
-    a Docker image se neodešle. Do hlavní části proto jde krátká vrstevnice.
+    a Docker image se neodešle. Do hlavní části proto jde čtverec vrstevnice
+    (vodorovná čára dala PNG 60×1 a neprošla kontrolou výšky).
     """
     needle = '<objects count="0"/>'
     if needle not in xml:
@@ -42,10 +43,11 @@ def mark_empty_map_xml(xml: str) -> str:
     if symbol is None:
         raise RuntimeError("mapper_smoke: symbol 101.0 nemá id")
     half = _MARK_HALF_MU
+    ring = f"-{half} -{half};{half} -{half};{half} {half};-{half} {half};-{half} -{half};"
     marked = (
         '<objects count="1">\n'
         f'                    <object type="1" symbol="{symbol.group(1)}">\n'
-        f'                        <coords count="2">-{half} 0;{half} 0;</coords>\n'
+        f'                        <coords count="5">{ring}</coords>\n'
         '                        <pattern rotation="0"><coord x="0" y="0"/></pattern>\n'
         '                    </object>\n'
         '                </objects>'

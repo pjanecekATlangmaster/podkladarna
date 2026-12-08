@@ -16,7 +16,7 @@ def test_mark_empty_map_inserts_contour_through_origin():
     out = mark_empty_map_xml(_EMPTY)
     assert '<objects count="1">' in out
     assert 'symbol="4"' in out
-    assert "-5000 0;5000 0;" in out
+    assert "-15000 -15000;15000 -15000;15000 15000;-15000 15000;-15000 -15000;" in out
     assert '<objects count="0"/>' not in out
 
 
