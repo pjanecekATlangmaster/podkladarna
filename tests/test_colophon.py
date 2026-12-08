@@ -94,6 +94,7 @@ def _at_top_outside(corners, pairs, *, right: bool) -> None:
     min_x = min(x for x, _y in pairs)
     min_y = min(y for _x, y in pairs)
     max_x = max(x for x, _y in pairs)
+    max_y = max(y for _x, y in pairs)
     if right:
         assert abs(max_x - (max(xs) - inset)) <= 1
     else:
