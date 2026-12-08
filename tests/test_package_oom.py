@@ -472,13 +472,12 @@ def test_prepare_oom_map_minimal(tmp_path):
     assert f'<ref_point x="{(xmin + xmax) / 2:.6f}" y="{(ymin + ymax) / 2:.6f}"/>' in xml
     assert '<symbols count="' in xml
     assert '<line_symbol' in xml
-    # Hlavní část + tiráž hned pod výřezem; fialový rám 708 v mapě není.
+    # Hlavní část + tiráž v horním rohu výřezu; fialový rám 708 v mapě není.
     assert 'parts count="2"' in xml
     assert '<part name="Tiráž (Podkladárna)">' in xml
     assert 'first_front_template="0"' in xml
     import xml.etree.ElementTree as ET
 
-    from app.pipeline import colophon
     from app.pipeline.oom_coords import projected_to_map_coord
     from app.pipeline.oom_georef import oom_north_angles
     from app.pipeline.oom_preview import aoi_frame_bbox
@@ -488,15 +487,19 @@ def test_prepare_oom_map_minimal(tmp_path):
     ref_x, ref_y = (xmin + xmax) / 2, (ymin + ymax) / 2
     _, grivation = oom_north_angles(ref_x, ref_y)
     ax0, ay0, ax1, ay1 = crop_bounds_5514(14.4, 50.08, 14.42, 50.09, buffer_m=0.0)
-    bottom = max(
-        projected_to_map_coord(x, y, ref_x=ref_x, ref_y=ref_y, scale=4000, grivation_deg=grivation)[1]
+    aoi = [
+        projected_to_map_coord(x, y, ref_x=ref_x, ref_y=ref_y, scale=4000, grivation_deg=grivation)
         for x, y in ((ax0, ay0), (ax1, ay0), (ax1, ay1), (ax0, ay1))
-    )
+    ]
     ns = {"m": "http://openorienteering.org/apps/mapper/xml/v2"}
     credit = root.find('.//m:part[@name="Tiráž (Podkladárna)"]', ns)
     coords = "".join(el.text or "" for el in credit.iter() if el.tag.endswith("coords"))
-    ys = [int(b) for _a, b in re.findall(r"(-?\d+) (-?\d+)(?: \d+)?;", coords)]
-    assert abs(min(ys) - (bottom + colophon.GAP_MM * 1000)) < 2
+    pairs = [(int(a), int(b)) for a, b in re.findall(r"(-?\d+) (-?\d+)(?: \d+)?;", coords)]
+    from shapely.geometry import Point, Polygon
+
+    poly = Polygon(aoi).buffer(1)
+    assert pairs and all(poly.covers(Point(x, y)) for x, y in pairs)
+    assert min(y for _x, y in pairs) < sum(p[1] for p in aoi) / len(aoi)
 
 
 def test_prepare_oom_map_vector_only_without_png_templates(tmp_path):

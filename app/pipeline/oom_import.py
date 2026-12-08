@@ -16,7 +16,7 @@ from app.pipeline.fetch_zabaged import (
     MAX_OSTATNI_PLOCHA_M2,
     ostatni_plocha_too_large,
 )
-from app.pipeline.geom_clip import Bounds, clip_polyline, clip_ring, point_inside
+from app.pipeline.geom_clip import Bounds, clip_polyline, clip_ring, pin_clip_edges, point_inside
 from app.pipeline.cliff_merge import (
     filter_by_dense_contours,
     filter_cliffs_crossing_buildings,
@@ -389,12 +389,17 @@ def _geom_parts_to_objects(
             pieces = [proj]
         elif closed_shape:
             ring = clip_ring(proj, clip_bounds)
+            if len(ring) >= 3:
+                ring = pin_clip_edges(ring, clip_bounds)
             pieces = [ring] if len(ring) >= 3 else []
-            holes = [
-                clipped
-                for clipped in (clip_ring(hole, clip_bounds) for hole in holes)
-                if len(clipped) >= 3
-            ]
+            clipped_holes = []
+            for hole in holes:
+                clipped = clip_ring(hole, clip_bounds)
+                if len(clipped) >= 3:
+                    clipped = pin_clip_edges(clipped, clip_bounds)
+                if len(clipped) >= 3:
+                    clipped_holes.append(clipped)
+            holes = clipped_holes
         else:
             pieces = clip_polyline(proj, clip_bounds)
 

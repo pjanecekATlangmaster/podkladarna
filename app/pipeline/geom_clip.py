@@ -131,3 +131,55 @@ def _clip_segment(a: _Point, b: _Point, bounds: Bounds) -> tuple[_Point, _Point]
 
 def _same(a: _Point, b: _Point) -> bool:
     return abs(a[0] - b[0]) < 1e-9 and abs(a[1] - b[1]) < 1e-9
+
+
+def _bounds_sides(p: _Point, bounds: Bounds, eps: float = 1e-4) -> int:
+    xmin, ymin, xmax, ymax = bounds
+    sides = 0
+    if abs(p[0] - xmin) <= eps:
+        sides |= 1
+    if abs(p[0] - xmax) <= eps:
+        sides |= 2
+    if abs(p[1] - ymin) <= eps:
+        sides |= 4
+    if abs(p[1] - ymax) <= eps:
+        sides |= 8
+    return sides
+
+
+def pin_clip_edges(pts: list[_Point], bounds: Bounds, pin_m: float = 0.25) -> list[_Point]:
+    """Na dlouhou hranu ořezu dá body těsně u rohů.
+
+    Převod plochy na křivky dává táhlu délku podle sousedního úseku. Hrana
+    výřezu bývá stovky metrů, takže roh louky se zaoblí daleko ven z obdélníku.
+    Body kousek od rohu drží táhlo na hraně a řez zůstane rovný.
+    """
+    if len(pts) < 2:
+        return list(pts)
+    closed = _same(pts[0], pts[-1])
+    ring = list(pts[:-1] if closed else pts)
+    if len(ring) < 2:
+        return list(pts)
+    n = len(ring)
+    extra: dict[int, list[_Point]] = {}
+    for i in range(n):
+        a = ring[i]
+        b = ring[(i + 1) % n]
+        if not (_bounds_sides(a, bounds) & _bounds_sides(b, bounds)):
+            continue
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        dist = (dx * dx + dy * dy) ** 0.5
+        if dist <= pin_m * 2.5:
+            continue
+        t = pin_m / dist
+        extra.setdefault(i, []).append((a[0] + dx * t, a[1] + dy * t))
+        extra[i].append((a[0] + dx * (1.0 - t), a[1] + dy * (1.0 - t)))
+    if not extra:
+        return list(pts)
+    out: list[_Point] = []
+    for i, p in enumerate(ring):
+        out.append(p)
+        out.extend(extra.get(i, ()))
+    if closed:
+        out.append(out[0])
+    return out

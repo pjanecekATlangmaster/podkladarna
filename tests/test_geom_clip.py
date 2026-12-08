@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import re
+
 import pytest
 
 from app.pipeline.geom_clip import (
     clip_polyline,
     clip_ring,
     expand,
+    pin_clip_edges,
     point_inside,
 )
 
@@ -82,6 +85,29 @@ def test_closed_ring_input_is_not_duplicated():
     got = clip_ring(ring, BOX)
     assert _area(got) == pytest.approx(900.0)
     assert got[0] != got[-1]
+
+
+def test_pin_keeps_long_clip_edge_handles_short():
+    ring = [(-50.0, -50.0), (150.0, -50.0), (150.0, 150.0), (-50.0, 150.0)]
+    pinned = pin_clip_edges(clip_ring(ring, BOX), BOX, pin_m=0.25)
+    # Na každé straně obdélníku přibudou dva body těsně u rohů.
+    assert len(pinned) == 4 + 8
+
+
+def test_clipped_meadow_curves_stay_inside_box():
+    from app.pipeline.oom_import import _geom_parts_to_objects
+
+    parts = [("line", [(-100.0, -100.0), (100.0, -100.0), (100.0, 100.0), (-100.0, 100.0)], True)]
+    xml = "\n".join(
+        _geom_parts_to_objects(
+            parts, 1, ref_x=0.0, ref_y=0.0, scale=1000, grivation_deg=0.0,
+            as_area=True, area_as_curves=True, clip_bounds=(-10.0, -10.0, 10.0, 10.0),
+        )
+    )
+    coords = [(int(a), int(b)) for a, b in re.findall(r"(-?\d+) (-?\d+)", xml)]
+    # 1 m = 1000 jednotek mapy; ořez ±10 m. Bez pinu táhlo vybočí o metry, s pinem jen o centimetry.
+    assert coords and all(abs(x) <= 10_300 and abs(y) <= 10_300 for x, y in coords)
+    assert any(abs(x) >= 9_900 and abs(y) >= 9_900 for x, y in coords)
 
 
 def test_degenerate_inputs_do_not_crash():
