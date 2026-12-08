@@ -212,7 +212,9 @@ def append_logo_colors_and_symbols(colors_xml: str, symbols_xml: str) -> tuple[s
     m = re.search(r'<colors count="(\d+)"', colors_xml)
     n_colors = int(m.group(1)) if m else len(re.findall(r"<color\b", colors_xml))
     # Nižší priority je v Mapperu nahoře. Barvy tiráže jdou před kresbu, bílé pozadí
-    # tak zakryje louku a text zůstane nad ním. Odkazy v sadě se posunou o stejný krok.
+    # tak zakryje louku a text zůstane nad ním. Odkazy v sadě i spotcolor v definicích
+    # barev jsou indexy do seznamu, takže se posunou o stejný krok. Bez toho by
+    # žlutá louka (PMS136) mířila na bílou a v náhledu zbyla jen černá kresba.
     shift = len(COLORS)
 
     def _shift_attr(xml: str, attrs: str) -> str:
@@ -224,7 +226,7 @@ def append_logo_colors_and_symbols(colors_xml: str, symbols_xml: str) -> tuple[s
 
         return re.sub(rf'({attrs})="(-?\d+)"', _bump, xml)
 
-    colors_xml = _shift_attr(colors_xml, "priority")
+    colors_xml = _shift_attr(colors_xml, "priority|spotcolor")
     symbols_xml = _shift_attr(symbols_xml, "outer_color|inner_color|color")
     prio: dict[str, int] = {}
     color_xml = []

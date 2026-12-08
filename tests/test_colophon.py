@@ -43,6 +43,35 @@ def test_map_info_line(lang, preset, scale, interval, symbol_set, expected):
     ) == expected
 
 
+def _spot_name(colors: list[ET.Element], color: ET.Element) -> str:
+    comp = color.find("spotcolors/component")
+    assert comp is not None
+    return colors[int(comp.get("spotcolor"))].get("name")
+
+
+def test_colophon_keeps_meadow_and_black_spot_colors():
+    """Barvy tiráže se vkládají na začátek seznamu. Louka i černá jsou příměs spot barvy,
+    odkaz musí pořád mířit na PMS žlutou a procesní černou, ne na barvu, která tam
+    seděla před vložením."""
+    from app.pipeline.colophon_logo import append_logo_colors_and_symbols
+    from app.pipeline.oom_symbols import colors_and_symbols_xml, symbol_set_path
+
+    colors_xml, symbols_xml = colors_and_symbols_xml(symbol_set_path("forest_10k", 10000))
+    before = list(ET.fromstring(colors_xml))
+    yellow_spot = _spot_name(before, next(c for c in before if c.get("name") == "Yellow"))
+    black_spot = _spot_name(before, next(c for c in before if c.get("name") == "Black"))
+
+    new_colors, new_symbols, _ids = append_logo_colors_and_symbols(colors_xml, symbols_xml)
+    after = list(ET.fromstring(new_colors))
+    assert _spot_name(after, next(c for c in after if c.get("name") == "Yellow")) == yellow_spot
+    assert _spot_name(after, next(c for c in after if c.get("name") == "Black")) == black_spot
+
+    meadow = next(s for s in ET.fromstring(new_symbols) if s.get("code") == "401.0")
+    index = int(meadow.find("area_symbol").get("inner_color"))
+    assert after[index].get("name") == "Yellow"
+    assert int(after[index].get("priority")) == index
+
+
 def test_drawing_extent():
     parts = [
         OomObjectPart(name="a", objects_xml='<coords count="2">-5 10;20 30 18;</coords>', count=1),
