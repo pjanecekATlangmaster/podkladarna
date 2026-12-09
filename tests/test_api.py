@@ -918,12 +918,18 @@ def test_copy_reusable_lidar_pair_skips_kp_merged(data_dir):
         ("4000", "2.5", None, "14.40,50.08,14.43,50.10", "max 4 km² (např. 2 × 2 km)"),  # sprint ~4,8 km²
         ("10000", "5", "les", "14.40,50.08,14.45,50.11", None),  # les ~11,9 km² pod limitem 15 km²
         ("10000", "5", "les", "14.40,50.08,14.456,50.116", "do 15 km²"),  # les ~16 km² nad limitem
-        ("10000", "5", "les,mtbo", "14.40,50.08,14.456,50.116", None),  # s MTBO dál do 25 km²
+        ("15000", "5", "les", "14.40,50.08,14.456,50.116", "do 15 km²"),
+        ("7500", "5", "les,mtbo", "14.40,50.08,14.456,50.116", "do 15 km²"),  # 1:7500 vždy 15 km²
+        ("7500", "5", "mtbo", "14.40,50.08,14.456,50.116", "do 15 km²"),
+        ("10000", "5", "les,mtbo", "14.40,50.08,14.456,50.116", None),  # ~16 km², MTBO do 20
+        ("10000", "5", "mtbo", "14.40,50.08,14.456,50.116", None),
         ("15000", "5", "mtbo", "14.40,50.08,14.456,50.116", None),
+        ("10000", "5", "les,mtbo", "14.40,50.08,14.470,50.122", "20 km²"),  # ~23 km² nad 20
+        ("15000", "5", "mtbo", "14.40,50.08,14.470,50.122", "20 km²"),
     ],
 )
 def test_create_job_area_limit_by_type(client, monkeypatch, scale, contour, types, bbox, err):
-    """Sprint do SPRINT_MAX_BBOX_AREA_KM2, les bez MTBO do FOREST_MAX_BBOX_AREA_KM2, MTBO do MAX_BBOX_AREA_KM2."""
+    """Sprint 4 km², 1:7500 vždy 15 km², les bez MTBO 15 km², MTBO v 1:10 000 a 1:15 000 20 km²."""
     from app import main
 
     monkeypatch.setattr(main, "query_sm5_sheets", lambda *a, **k: [{"mapnom": "PRAH77", "name": "Praha 7-7"}])

@@ -8,7 +8,7 @@ from app.tool_env import apply_local_gis_env
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_DIR = APP_ROOT / "configs"
-APP_VERSION = "4.48.3"
+APP_VERSION = "4.48.4"
 
 # Product defaults for NAS Docker when compose injects empty SMTP_HOST= /
 # PUBLIC_BASE_URL= and host .env never got the SMTP lines. Not secrets.
@@ -106,8 +106,11 @@ JOB_TIMEOUT_MINUTES = int(os.environ.get("JOB_TIMEOUT_MINUTES", "90"))
 # sprint na větším území nikdo nepostaví a kresba z DTM je pomalá (~2 min/km² skládání .omap).
 SPRINT_MAX_BBOX_AREA_KM2 = float(os.environ.get("SPRINT_MAX_BBOX_AREA_KM2", "4"))
 # Strop pro les bez MTBO (1:7500 – 1:15000), km². Petr 2026-11-05: omezit, aby se negenerovaly zbytečně velké
-# mapy; 15 km² pokryje A4 v 1:15 000 (~13 km²). Job s MTBO má dál obecný MAX_BBOX_AREA_KM2 (25 km²).
+# mapy; 15 km² pokryje A4 v 1:15 000 (~13 km²). Od 4.48.4 platí 15 km² i v 1:7500 s MTBO.
 FOREST_MAX_BBOX_AREA_KM2 = float(os.environ.get("FOREST_MAX_BBOX_AREA_KM2", "15"))
+# MTBO v 1:10 000 a 1:15 000 (i spolu s lesem), km². Petr 2026-12-09: dřív obecných 25 km².
+# 1:7500 bere vždy FOREST_MAX_BBOX_AREA_KM2. Strop pořád nejvýš MAX_BBOX_AREA_KM2.
+MTBO_MAX_BBOX_AREA_KM2 = float(os.environ.get("MTBO_MAX_BBOX_AREA_KM2", "20"))
 # Jak dlouho nejvýš job čeká na sdílený slot (druhá instance má vlastní limit jobu).
 SHARED_SLOT_WAIT_MINUTES = int(os.environ.get("SHARED_SLOT_WAIT_MINUTES", str(JOB_TIMEOUT_MINUTES + 15)))
 # Od kdy formulář varuje, že odhad doby běhu jobu se blíží limitu (5/6 limitu, pro 90 min → 75 min).

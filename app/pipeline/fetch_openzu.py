@@ -41,10 +41,10 @@ USER_AGENT = "Podkladarna/1.2 (+https://podkladarna.kibos.link)"
 # WGS obálka je vůči mřížce SM5 (2,5 × 2 km v S-JTSK) pootočená o ~7–10°,
 # takže 25 km² podle polohy protne až ~18 listů; 20 = rezerva, ne hlavní limit.
 MAX_SHEETS = 20
-# Plocha výřezu (km²) – např. 5×5, 7×3,5; ne tvrdý strop na jednu stranu. 25 km² (3.2.2): les + MTBO
-# s DTM se do limitu jobu (JOB_TIMEOUT_MINUTES) vejde do ~25 km². Od 3.15.0 je 25 km² jen pro job s MTBO;
-# sprint má settings.SPRINT_MAX_BBOX_AREA_KM2 (4 km², ``sprint_max_area_km2``) a les bez MTBO
-# settings.FOREST_MAX_BBOX_AREA_KM2 (15 km², ``forest_max_area_km2``).
+# Plocha výřezu (km²) – např. 5×5, 7×3,5; ne tvrdý strop na jednu stranu. 25 km² (3.2.2) je absolutní
+# strop. Od 4.48.4: 1:7500 vždy settings.FOREST_MAX_BBOX_AREA_KM2 (15 km²), les bez MTBO taky 15 km²,
+# MTBO v 1:10 000 a 1:15 000 settings.MTBO_MAX_BBOX_AREA_KM2 (20 km²). Sprint má
+# settings.SPRINT_MAX_BBOX_AREA_KM2 (4 km²).
 MAX_BBOX_AREA_KM2 = 25.0
 # Zpětná kompatibilita / odkaz v textech („cca 5 km“).
 MAX_BBOX_KM = 5.0
@@ -181,8 +181,33 @@ def sprint_max_area_km2() -> float:
 
 
 def forest_max_area_km2() -> float:
-    """Strop plochy výřezu pro les bez MTBO, nejvýš obecný limit."""
+    """Strop plochy výřezu pro les bez MTBO a pro celé 1:7500, nejvýš obecný limit."""
     return min(float(settings.FOREST_MAX_BBOX_AREA_KM2), MAX_BBOX_AREA_KM2)
+
+
+def mtbo_max_area_km2() -> float:
+    """Strop MTBO v 1:10 000 a 1:15 000 (i spolu s lesem), nejvýš obecný limit."""
+    return min(float(settings.MTBO_MAX_BBOX_AREA_KM2), MAX_BBOX_AREA_KM2)
+
+
+def selection_max_area_km2(
+    scale: int, map_types: list[str] | None = None, preset_id: str = ""
+) -> float:
+    """Strop plochy podle měřítka a typů map.
+
+    Sprint 4 km². 1:7500 vždy 15 km². Les bez MTBO 15 km². MTBO v 1:10 000 a 1:15 000 20 km².
+    """
+    scale = int(scale)
+    # U 1:15000 je kmenový preset mtbo_*, i když uživatel chce jen les. Rozhodují typy mapy.
+    if map_types is None:
+        has_mtbo = str(preset_id).startswith("mtbo")
+    else:
+        has_mtbo = "mtbo" in map_types
+    if scale <= 5000 or str(preset_id).startswith("sprint"):
+        return sprint_max_area_km2()
+    if scale == 7500 or not has_mtbo:
+        return forest_max_area_km2()
+    return mtbo_max_area_km2()
 
 
 def sprint_area_hint(area_km2: float, width_km: float, height_km: float) -> Msg:
@@ -206,7 +231,19 @@ def forest_area_hint(area_km2: float, width_km: float, height_km: float) -> Msg:
         width=float(width_km),
         height=float(height_km),
         area=float(area_km2),
-        mtbo_max=float(MAX_BBOX_AREA_KM2),
+        mtbo_max=float(mtbo_max_area_km2()),
+    )
+
+
+def mtbo_area_hint(area_km2: float, width_km: float, height_km: float, scale: int) -> Msg:
+    """Hláška pro MTBO v 1:10 000 / 1:15 000 nad limitem (jako str česky)."""
+    return Msg(
+        "api.hint.mtbo_area",
+        scale=int(scale),
+        max=float(mtbo_max_area_km2()),
+        width=float(width_km),
+        height=float(height_km),
+        area=float(area_km2),
     )
 
 

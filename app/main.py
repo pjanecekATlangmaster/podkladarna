@@ -52,8 +52,11 @@ from app.pipeline.fetch_openzu import (
     estimate_minutes,
     forest_area_hint,
     forest_max_area_km2,
+    mtbo_area_hint,
+    mtbo_max_area_km2,
     parse_bbox,
     query_sm5_sheets,
+    selection_max_area_km2,
     sprint_area_hint,
     sprint_max_area_km2,
 )
@@ -928,6 +931,7 @@ def _sheets_payload(bbox: str, request: Request, country: str = "") -> dict:
             "max_area_km2": MAX_BBOX_AREA_KM2,
             "sprint_max_area_km2": sprint_max_area_km2(),
             "forest_max_area_km2": forest_max_area_km2(),
+            "mtbo_max_area_km2": mtbo_max_area_km2(),
             "too_large": True,
             "too_large_reason": "size",
             "estimate_minutes": None,
@@ -946,6 +950,7 @@ def _sheets_payload(bbox: str, request: Request, country: str = "") -> dict:
                 max=float(MAX_BBOX_AREA_KM2),
                 side=float(MAX_BBOX_KM),
                 forest_max=float(forest_max_area_km2()),
+                mtbo_max=float(mtbo_max_area_km2()),
                 sprint_max=float(sprint_max_area_km2()),
             ),
         }
@@ -963,6 +968,7 @@ def _sheets_payload(bbox: str, request: Request, country: str = "") -> dict:
             "max_area_km2": MAX_BBOX_AREA_KM2,
             "sprint_max_area_km2": sprint_max_area_km2(),
             "forest_max_area_km2": forest_max_area_km2(),
+            "mtbo_max_area_km2": mtbo_max_area_km2(),
             "too_large": True,
             "too_large_reason": "elevation",
             "elevation_share": (probe.get("elevation") or {}).get("share"),
@@ -1055,6 +1061,7 @@ def _sheets_payload(bbox: str, request: Request, country: str = "") -> dict:
         else None,
         # Les bez MTBO má strop FOREST_MAX_BBOX_AREA_KM2; GUI hlášku použije, když není zaškrtnuté MTBO.
         "forest_max_area_km2": forest_max_area_km2(),
+        "mtbo_max_area_km2": mtbo_max_area_km2(),
         "forest_hint": forest_area_hint(area_km2, width_km, height_km)
         if area_km2 > forest_max_area_km2() + 1e-6
         else None,
@@ -1729,17 +1736,23 @@ async def api_create_job(request: Request):
                 max=float(MAX_BBOX_AREA_KM2),
             ),
         )
-    # Sprint (1:4000) jen pro menší území – kontrola na serveru, GUI jde obejít.
-    is_sprint = int(resolved["map_scale"]) <= 5000 or str(preset_id).startswith("sprint")
-    if is_sprint:
-        area = bbox_area_km2(*bbox)
-        if area > sprint_max_area_km2() + 1e-6:
+    # Strop podle měřítka: sprint 4 km², 1:7500 vždy 15 km², les bez MTBO 15 km²,
+    # MTBO v 1:10 000 a 1:15 000 20 km². Kontrola na serveru, GUI jde obejít.
+    scale = int(resolved["map_scale"])
+    is_sprint = scale <= 5000 or str(preset_id).startswith("sprint")
+    has_mtbo = (
+        str(preset_id).startswith("mtbo")
+        if map_types is None
+        else "mtbo" in map_types
+    )
+    area = bbox_area_km2(*bbox)
+    cap = selection_max_area_km2(scale, map_types, preset_id)
+    if area > cap + 1e-6:
+        if is_sprint:
             raise HTTPException(400, sprint_area_hint(area, width_km, height_km))
-    elif "mtbo" not in (map_types or []) and not str(preset_id).startswith("mtbo"):
-        # Les bez MTBO: menší strop (MTBO dál do MAX_BBOX_AREA_KM2).
-        area = bbox_area_km2(*bbox)
-        if area > forest_max_area_km2() + 1e-6:
+        if scale == 7500 or not has_mtbo:
             raise HTTPException(400, forest_area_hint(area, width_km, height_km))
+        raise HTTPException(400, mtbo_area_hint(area, width_km, height_km, scale))
     # Listy SM5: preferuj výsledek z /api/sheets (UI už ověřilo) – ušetří další ArcGIS call.
     sheets: list[dict] = []
     sheets_raw = _form_str(form, "sm5_sheets").strip()
