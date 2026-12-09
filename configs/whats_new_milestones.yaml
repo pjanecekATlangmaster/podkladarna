@@ -7,6 +7,9 @@
 # Nadpis začíná „Verze X.Y – “ (anglicky „Version X.Y – “). PR s viditelnou změnou pro uživatele přidá záznam
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
+  - date: "2026-12-09"
+    title: "Verze 4.48 – menší největší výřez: v 1:7500 nejvýš 15 km² i s MTBO, v 1:10 000 a 1:15 000 jde MTBO do 20 km²; samotný les zůstává na 15 km²"
+    title_en: "Version 4.48 – a smaller maximum area: at 1:7500 at most 15 km² even with MTBO, and at 1:10 000 and 1:15 000 MTBO goes up to 20 km²; forest alone stays at 15 km²"
   - date: "2026-12-08"
     title: "Verze 4.48 – tiráž je vlevo nahoře na bílém podkladu, u malého výřezu nad mapou; plochy jako louka se na hraně výřezu oříznou rovně"
     title_en: "Version 4.48 – the credits sit at the top left on a white background, and above the map when the area is small; areas such as open land are clipped straight to the edge"

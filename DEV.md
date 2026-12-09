@@ -294,7 +294,7 @@ Nasazení je A/B (podrobně `DEPLOY.md` §9):
 - `veg_smooth` (0–3, výchozí 1): tvar hranic porostů 401–410 v lese a MTBO (`app/pipeline/job_options.py`, `app/pipeline/veg_smooth.py`);
   0 = kostičky 1:1 z rastru, 1 = hladký obrys bez posunu hranice (do ~1,5 m), 2 / 3 navíc zalijí zátoky a ustřihnou výběžky do 6 / 12 m. Sprint beze změny.
 - `dtm` (`auto` / `1` / `0`, výchozí `auto`): zdroj kresby; `auto` = sprint z DTM, les a MTBO z OSM + ZABAGED, `1` = DTM všude, kde je k dispozici, `0` = jen OSM + ZABAGED (viz „Volba zdroje kresby“ výše).
-- Velikost výběru: nejvýš 25 km² (`MAX_BBOX_AREA_KM2` v `app/pipeline/fetch_openzu.py`, od 3.2.2; `MAX_BBOX_KM = 5` jen jako odkaz v textech).
+- Velikost výběru: absolutně nejvýš 25 km² (`MAX_BBOX_AREA_KM2` v `app/pipeline/fetch_openzu.py`). Podle mapy: sprint 4 km², 1:7500 vždy 15 km², les bez MTBO 15 km², MTBO v 1:10 000 a 1:15 000 20 km² (`selection_max_area_km2`). `MAX_BBOX_KM = 5` je jen odkaz v textech.
 - Časový limit jobu: `JOB_TIMEOUT_MINUTES` (výchozí 90, `app/settings.py`); další limity (`SHARED_SLOT_WAIT_MINUTES`, limity na IP, `JOB_RETENTION_HOURS`) viz `DEPLOY.md` §6.
 
 ---

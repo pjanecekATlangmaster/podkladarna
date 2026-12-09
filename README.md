@@ -48,7 +48,7 @@ z DMR, vrstevnice GDAL).
 
 ## Vstup a presety
 
-Výřez se vybírá na mapě. Výchozí stropy plochy: MTBO 25 km², les bez MTBO 15 km², sprint 4 km².
+Výřez se vybírá na mapě. Výchozí stropy plochy: v 1:7500 vždy 15 km², les bez MTBO 15 km², MTBO v 1:10 000 a 1:15 000 20 km², sprint 4 km². Absolutní strop je 25 km².
 
 - Sprint 1:4000 · 2 m / 2,5 m
 - Lesní 1:7500 / 1:10 000 · 5 m

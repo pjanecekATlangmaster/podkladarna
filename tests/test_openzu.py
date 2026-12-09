@@ -178,10 +178,12 @@ def test_api_sheets(client, monkeypatch):
     # Sprint má strop 4 km², les bez MTBO 15 km²; malý výřez hlášky nemá, ~16 km² obě (MTBO ho dál smí).
     assert body["sprint_max_area_km2"] == 4
     assert body["forest_max_area_km2"] == 15
+    assert body["mtbo_max_area_km2"] == 20
     assert body["sprint_hint"] is None and body["forest_hint"] is None
     big = client.get("/api/sheets", params={"bbox": "14.40,50.08,14.456,50.116"}).json()
     assert big["too_large"] is False and "max 4 km²" in big["sprint_hint"]
     assert "do 15 km²" in big["forest_hint"]
+    assert "do 20 km²" in big["forest_hint"]
     assert body["max_km"] == 5.0
     assert body["max_area_km2"] == 25.0
     assert body["max_sheets"] == 20

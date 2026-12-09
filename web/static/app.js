@@ -121,8 +121,10 @@ let bboxFirstCorner = null;
 let bboxMaxAreaKm2 = 25;
 // Sprint (1:4000) má přísnější strop plochy (server: SPRINT_MAX_BBOX_AREA_KM2, vrací /api/sheets).
 let sprintMaxAreaKm2 = 4;
-// Les bez MTBO má také menší strop (server: FOREST_MAX_BBOX_AREA_KM2); MTBO jde do bboxMaxAreaKm2.
+// Les bez MTBO má také menší strop (server: FOREST_MAX_BBOX_AREA_KM2).
+// 1:7500 bere vždy tento strop. MTBO v 1:10 000 a 1:15 000 má vlastní (server: MTBO_MAX_BBOX_AREA_KM2).
 let forestMaxAreaKm2 = 15;
+let mtboMaxAreaKm2 = 20;
 let sheetsLookupSeq = 0;
 let bboxAllowed = false;
 const USER_SOURCE_KINDS = ["dtm", "dsm"];
@@ -2102,8 +2104,8 @@ document.getElementById("job-form").addEventListener("submit", async (e) => {
     showFormError(
       (lastSheets && lastSheets.hint) ||
         (lastSheets && isSprintSelected() && lastSheets.sprint_hint) ||
-        (lastSheets && isForestOnlySelected() && lastSheets.forest_hint) ||
-        t("web.js.form.err_bbox_big", { mtbo: bboxMaxAreaKm2, forest: forestMaxAreaKm2, sprint: sprintMaxAreaKm2 })
+        (lastSheets && (isForestOnlySelected() || Number(form.map_scale.value) === 7500) && lastSheets.forest_hint) ||
+        t("web.js.form.err_bbox_big", { mtbo: mtboMaxAreaKm2, forest: forestMaxAreaKm2, sprint: sprintMaxAreaKm2 })
     );
     document.getElementById("bbox-map")?.scrollIntoView({ behavior: "smooth", block: "center" });
     return;
@@ -2822,10 +2824,20 @@ function isForestOnlySelected() {
   return !isSprintSelected() && !selectedMapTypes().includes("mtbo");
 }
 
+function currentScale() {
+  const scale = document.getElementById("map_scale");
+  return scale && scale.value ? Number(scale.value) : NaN;
+}
+
+/** Strop, který by dalo zaškrtnutí MTBO na zvoleném měřítku (v 1:7500 stejný jako les). */
+function mtboOfferKm2() {
+  return currentScale() === 7500 ? forestMaxAreaKm2 : mtboMaxAreaKm2;
+}
+
 function currentMaxAreaKm2() {
   if (isSprintSelected()) return Math.min(sprintMaxAreaKm2, bboxMaxAreaKm2);
-  if (isForestOnlySelected()) return Math.min(forestMaxAreaKm2, bboxMaxAreaKm2);
-  return bboxMaxAreaKm2;
+  if (currentScale() === 7500 || isForestOnlySelected()) return Math.min(forestMaxAreaKm2, bboxMaxAreaKm2);
+  return Math.min(mtboMaxAreaKm2, bboxMaxAreaKm2);
 }
 
 function updateBboxDraft(b, skip) {
@@ -3057,8 +3069,12 @@ function refreshBboxBadge() {
     setBboxBadge("err", t("web.js.bbox.too_large_sprint", { area, limit: formatNumCz(sprintMaxAreaKm2) }));
     return;
   }
-  if (isForestOnlySelected() && data.forest_hint) {
-    setBboxBadge("err", t("web.js.bbox.too_large_forest", { area, limit: formatNumCz(forestMaxAreaKm2), mtbo: formatNumCz(bboxMaxAreaKm2) }));
+  if ((isForestOnlySelected() || currentScale() === 7500) && data.forest_hint) {
+    setBboxBadge("err", t("web.js.bbox.too_large_forest", { area, limit: formatNumCz(forestMaxAreaKm2), mtbo: formatNumCz(mtboOfferKm2()) }));
+    return;
+  }
+  if (Number(data.area_km2) > currentMaxAreaKm2() + 1e-6) {
+    setBboxBadge("err", t("web.js.bbox.draft_too_large", { area, limit: formatNumCz(currentMaxAreaKm2()) }));
     return;
   }
   const limit = currentMaxAreaKm2();
@@ -3377,11 +3393,19 @@ function updateSubmitButtonLabel() {
 function applySheetsLimit() {
   const data = lastSheets;
   if (!data || data.too_large || (!data.count && data.needs_sheets !== false)) return;
-  const hint = isSprintSelected() ? data.sprint_hint : isForestOnlySelected() ? data.forest_hint : null;
-  if (hint) {
+  const over = Number(data.area_km2) > currentMaxAreaKm2() + 1e-6;
+  const hint = isSprintSelected()
+    ? data.sprint_hint
+    : (isForestOnlySelected() || currentScale() === 7500) && over
+      ? data.forest_hint
+      : null;
+  if (over) {
     bboxAllowed = false;
     styleBboxRect(true);
-    setSheetInfo(hint, "warn");
+    setSheetInfo(
+      hint || t("web.js.bbox.draft_too_large", { area: formatAreaKm2(data.area_km2), limit: formatNumCz(currentMaxAreaKm2()) }),
+      "warn"
+    );
   } else {
     bboxAllowed = true;
     styleBboxRect(false);
@@ -3421,12 +3445,13 @@ async function lookupSheets() {
     if (data.max_area_km2) bboxMaxAreaKm2 = data.max_area_km2;
     if (data.sprint_max_area_km2) sprintMaxAreaKm2 = data.sprint_max_area_km2;
     if (data.forest_max_area_km2) forestMaxAreaKm2 = data.forest_max_area_km2;
+    if (data.mtbo_max_area_km2) mtboMaxAreaKm2 = data.mtbo_max_area_km2;
     if (data.too_large) {
       styleBboxRect(true);
       setSheetInfo(
         data.hint ||
           t("web.js.bbox.too_large_hint", {
-            mtbo: data.max_area_km2 || 25,
+            mtbo: data.mtbo_max_area_km2 || mtboMaxAreaKm2,
             forest: data.forest_max_area_km2 || 15,
             sprint: data.sprint_max_area_km2 || 4,
           }),

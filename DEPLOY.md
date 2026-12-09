@@ -300,7 +300,7 @@ Limity a časové limity (env proměnné s výchozími hodnotami z `app/settings
 | `JOB_RETENTION_HOURS` | 48 | jak dlouho se drží hotové joby |
 | `JOB_TRIM_AFTER_MINUTES` | 180 | po tolika minutách od doběhnutí jobu se smažou mezivýsledky (`work/` kromě souhrnů a náhledu, rozbalené kopie v `output/`); ZIP, náhled a log zůstávají do `JOB_RETENTION_HOURS`; 0 = nemazat |
 
-Velikost výběru je omezena na 25 km² (`MAX_BBOX_AREA_KM2` v `app/pipeline/fetch_openzu.py`, od 3.2.2).
+Velikost výběru je absolutně nejvýš 25 km² (`MAX_BBOX_AREA_KM2`). Podle mapy: sprint 4 km², 1:7500 vždy 15 km², les bez MTBO 15 km², MTBO v 1:10 000 a 1:15 000 20 km² (`MTBO_MAX_BBOX_AREA_KM2`).
 
 ---
 
