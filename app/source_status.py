@@ -48,6 +48,7 @@ from app.pipeline.bgt_nl import BGT_API
 from app.pipeline.reference_at import AT_BASEMAP_PROBE, AT_BEV_PROBE, AT_FMZK_PROBE, AT_LB_PROBE
 from app.pipeline.reference_de import DE_BE_DGM_PROBE, DE_BE_DOP_PROBE, DE_BE_SB_PROBE
 from app.pipeline.bdtopo_fr import probe_url as bdtopo_probe_url
+from app.pipeline.catastro_es import probe_url as catastro_probe_url
 from app.pipeline.reference_fr import FR_LIDAR_PROBE, FR_ORTHO_PROBE, FR_PDV_PROBE
 from app.pipeline.reference_ee import EE_ELEVATION_PROBE, EE_ETAK_PROBE, EE_ORTHO_PROBE
 from app.pipeline.zbgis_sk import DATASETS as SK_ZBGIS_DATASETS
@@ -609,6 +610,14 @@ PROBES: tuple[Probe, ...] = (
         (ES_ORTHO_PROBE,),
         "Šablona ortofota bude chybět.",
         countries=("ES-NC", "ES-PV", "ES-AN", "ES-CT", "ES-VC", "ES-CL"),
+    ),
+    Probe(
+        "es_catastro",
+        "Catastro (DG Catastro) – budovy ve Španělsku",
+        (catastro_probe_url(),),
+        "Budovy se nakreslí jen z OSM.",
+        needs="dtm",
+        countries=("ES-AN", "ES-CT", "ES-VC", "ES-CL"),
     ),
     Probe(
         "be_grb",

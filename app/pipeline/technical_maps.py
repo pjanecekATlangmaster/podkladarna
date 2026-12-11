@@ -131,6 +131,14 @@ FOREIGN: dict[str, TechnicalMap] = {
         content="budovy, uliční prostor, vozovky, chodníky, parkoviště, schody, trávníky (Helsinky, Espoo)",
         module="app.pipeline.ylre_fi",
     ),
+    "es_catastro": TechnicalMap(
+        key="es_catastro",
+        short="Catastro",
+        step="data Catastro",
+        background="Data Catastro (DG Catastro)",
+        content="budovy",
+        module="app.pipeline.catastro_es",
+    ),
     "us_city": TechnicalMap(
         key="us_city",
         short="Planimetrics",

@@ -2114,6 +2114,31 @@ sources:
     ne WCS: https://pnoa.ign.es/web/portal/pnoa-lidar/productos-a-descarga'
   - 'opencode: Catastro zákaz hromadného stahování patří jinému poskytovateli: https://www.catastro.hacienda.gob.es/es-ES/wms.html'
 
+- id: es_catastro
+  countries: [ES-AN, ES-CT, ES-VC, ES-CL]
+  kinds: [technical_map, buildings]
+  name: Catastro INSPIRE Buildings (BU) – obrysy budov, WFS GetBuildingByBBox po dlaždicích výřezu
+  provider: Dirección General del Catastro
+  url: https://ovc.catastro.meh.es/INSPIRE/wfsBU.aspx
+  info: https://www.catastro.hacienda.gob.es/webinspire/index.html
+  role: kresba
+  status: used
+  code: app/pipeline/catastro_es.py
+  provider_key: es_catastro
+  probe: es_catastro
+  license:
+    class: public
+    name: CC BY 4.0 (katalog CODSI ES_SDGC_BU)
+    url: https://www.idee.es/csw-codsi-idee/srv/api/records/ES_SDGC_BU
+    attribution: © Dirección General del Catastro, INSPIRE Buildings (CC BY 4.0)
+  access: free
+  checked: "Claude 2026-12-11: z cloudu Claude server Catastra neodpovídá (400 / reset spojení); dotaz ověřen z PC v Česku – viz PR"
+  issues:
+    - "Celé Španělsko kromě Navarry a Baskicka (vlastní katastry) – tam technická mapa zůstává none."
+    - "WFS není na hromadné stahování (na to je ATOM po obcích); ptáme se jen na výřez jobu po dlaždicích 500 m, nejvýš 64."
+    - "Web Catastra odkazuje i na vlastní licenci užití; katalog INSPIRE uvádí CC BY 4.0."
+    - "Bere se jen Building (stav functional nebo bez hodnoty); silnice, chodníky a ploty kreslí OSM."
+
 - id: si_arso
   countries:
   - SI

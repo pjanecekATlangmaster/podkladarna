@@ -413,6 +413,12 @@ RULES: tuple[tuple[str, str], ...] = (
     ("ZBGIS: {zbu} budov a {zr} úseků silnic ({zt} s)", "ZBGIS: {zbu} buildings and {zr} road sections ({zt} s)"),
     ("BD TOPO: {fbu} budov a {fr} úseků silnic ({fm} MB, {ft} s)",
      "BD TOPO: {fbu} buildings and {fr} road sections ({fm} MB, {ft} s)"),
+    ("Catastro: {ebu} budov ({em} MB, {et} s)", "Catastro: {ebu} buildings ({em} MB, {et} s)"),
+    ("Catastro: {efn} z {eft} dlaždic nedostupných ({efe|p}), jejich část z OSM",
+     "Catastro: {efn} of {eft} tiles unavailable ({efe}), their part from OSM"),
+    ("Catastro: ve výřezu nic, kresba z OSM.", "Catastro: nothing in the area, drawn from OSM."),
+    ("Catastro: výřez potřebuje {etn} dotazů (víc než {etm}), kresba z OSM",
+     "Catastro: the area needs {etn} queries (more than {etm}), drawn from OSM"),
     # --- hlavička jobu (main.py) ---
     ("Přijato: preset {p} · 1:{s} · ekvidistance {e} m · země {c|country} · mapy les + MTBO",
      "Accepted: preset {p} · 1:{s} · contour interval {e} m · country {c} · maps forest + MTBO"),
