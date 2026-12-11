@@ -417,8 +417,8 @@ RULES: tuple[tuple[str, str], ...] = (
     ("Catastro: {efn} z {eft} dlaždic nedostupných ({efe|p}), jejich část z OSM",
      "Catastro: {efn} of {eft} tiles unavailable ({efe}), their part from OSM"),
     ("Catastro: ve výřezu nic, kresba z OSM.", "Catastro: nothing in the area, drawn from OSM."),
-    ("Catastro: výřez potřebuje {etn} dotazů (víc než {etm}), kresba z OSM",
-     "Catastro: the area needs {etn} queries (more than {etm}), drawn from OSM"),
+    ("Catastro: výřez {etn} km² (víc než {etm} km²), budovy jen z OSM",
+     "Catastro: area {etn} km² (more than {etm} km²), buildings from OSM only"),
     # --- hlavička jobu (main.py) ---
     ("Přijato: preset {p} · 1:{s} · ekvidistance {e} m · země {c|country} · mapy les + MTBO",
      "Accepted: preset {p} · 1:{s} · contour interval {e} m · country {c} · maps forest + MTBO"),

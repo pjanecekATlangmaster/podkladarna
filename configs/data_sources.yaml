@@ -2117,7 +2117,7 @@ sources:
 - id: es_catastro
   countries: [ES-AN, ES-CT, ES-VC, ES-CL]
   kinds: [technical_map, buildings]
-  name: Catastro INSPIRE Buildings (BU) – obrysy budov, WFS GetBuildingByBBox po dlaždicích výřezu
+  name: Catastro INSPIRE Buildings (BU) – obrysy budov, WFS GetFeature bu:Building po dlaždicích výřezu
   provider: Dirección General del Catastro
   url: https://ovc.catastro.meh.es/INSPIRE/wfsBU.aspx
   info: https://www.catastro.hacienda.gob.es/webinspire/index.html
@@ -2135,7 +2135,7 @@ sources:
   checked: "Claude 2026-12-11: z cloudu Claude server Catastra neodpovídá (400 / reset spojení); dotaz ověřen z PC v Česku – viz PR"
   issues:
     - "Celé Španělsko kromě Navarry a Baskicka (vlastní katastry) – tam technická mapa zůstává none."
-    - "WFS není na hromadné stahování (na to je ATOM po obcích); ptáme se jen na výřez jobu po dlaždicích 500 m, nejvýš 64."
+    - "WFS není na hromadné stahování (na to je ATOM po obcích); ptáme se jen na výřez jobu po dlaždicích do 600 m, výřez nejvýš 6 km²."
     - "Web Catastra odkazuje i na vlastní licenci užití; katalog INSPIRE uvádí CC BY 4.0."
     - "Bere se jen Building (stav functional nebo bez hodnoty); silnice, chodníky a ploty kreslí OSM."
 

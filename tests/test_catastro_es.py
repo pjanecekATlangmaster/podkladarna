@@ -70,8 +70,8 @@ def test_fetch_tiles_and_dedups_shared_buildings():
         return _collection(_building("S", SQ), _building(f"T{x0}", [(x0 + a, b) for a, b in SQ]))
 
     feats, nbytes = catastro_es.fetch_buildings((216000.0, 4141600.0, 217200.0, 4142100.0), fetch=fake)
-    assert len(calls) == 3  # 1 200 × 500 m → 3 sloupce × 1 řada dlaždic do 500 m
-    assert len(feats) == 3 + 1 and nbytes > 0
+    assert len(calls) == 2  # 1 200 × 500 m → 2 sloupce × 1 řada dlaždic do 600 m
+    assert len(feats) == 2 + 1 and nbytes > 0
 
 
 def test_failed_tile_skipped_all_failed_raises():
@@ -83,22 +83,27 @@ def test_failed_tile_skipped_all_failed_raises():
 
     logs = []
     feats, _n = catastro_es.fetch_buildings((216000.0, 4141600.0, 217200.0, 4142100.0), fetch=flaky, log=logs.append)
-    assert len(feats) == 2 and "1 z 3 dlaždic" in logs[0]
+    assert len(feats) == 1 and "1 z 2 dlaždic" in logs[0]
     with pytest.raises(RuntimeError, match="žádná dlaždice"):
         catastro_es.fetch_buildings((0.0, 0.0, 1200.0, 500.0), fetch=lambda _u: (_ for _ in ()).throw(OSError("down")))
 
 
 def test_tiles_cover_bounds():
-    boxes = catastro_es.tiles((0.0, 0.0, 1200.0, 500.0))
-    assert len(boxes) == 3 and boxes[0] == (0.0, 0.0, 400.0, 500.0) and boxes[-1][2] == 1200.0
+    boxes = catastro_es.tiles((0.0, 0.0, 1300.0, 500.0))
+    assert len(boxes) == 3 and boxes[0][2] == pytest.approx(1300 / 3) and boxes[-1][2] == 1300.0
     assert all(b[2] - b[0] <= catastro_es.TILE_M and b[3] - b[1] <= catastro_es.TILE_M for b in boxes)
 
 
-def test_too_many_tiles_falls_back_to_osm(monkeypatch):
-    monkeypatch.setattr(catastro_es, "MAX_TILES", 2)
-    logs = []
-    feats, n = catastro_es.fetch_buildings((0.0, 0.0, 1200.0, 500.0), fetch=lambda _u: pytest.fail("bez dotazu"), log=logs.append)
-    assert feats == [] and n == 0 and "kresba z OSM" in logs[0]
+@pytest.mark.parametrize("side_m, fetched", [(2100.0, True), (2400.0, True), (2500.0, False)])  # limit 6 km² z plochy
+def test_area_limit(side_m, fetched):
+    logs, calls = [], []
+
+    def fake(url):
+        calls.append(url)
+        return _collection()
+
+    catastro_es.fetch_buildings((0.0, 0.0, side_m, side_m), fetch=fake, log=logs.append)
+    assert bool(calls) == fetched and (fetched or "budovy jen z OSM" in logs[0])
 
 
 @pytest.mark.parametrize("code, key", [("ES-AN", "es_catastro"), ("ES-CT", "es_catastro"), ("ES-VC", "es_catastro"),

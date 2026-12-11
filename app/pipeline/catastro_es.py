@@ -9,7 +9,7 @@ přes WFS INSPIRE (``GetFeature`` typu ``bu:Building`` s BBOX, GML 3.2 v ISO-885
 ``ES_SDGC_BU`` uvádí CC BY 4.0 DG Catastro). Stored query podle obálky služba nemá (jen podle parcely). Dotaz nad ~1 km²
 odmítne („Area of extension out of limits“) a 1 km² nestihne (HTTP 500 po ~110 s); 300 × 300 m trvá desítky sekund
 (sonda z PC 2026-12-11). WFS není na hromadné stahování, proto se ptá jen na výřez jobu po dlaždicích ``TILE_M``
-po ``WORKERS`` naráz a nejvýš ``MAX_TILES`` (větší výřez jen z OSM); dlaždice, která selže, se vynechá (doplní OSM). Bere se jen ``Building`` v provozu (``conditionOfConstruction`` functional nebo bez hodnoty);
+po ``WORKERS`` naráz a nejvýš do plochy ``MAX_AREA_KM2`` (větší výřez jen z OSM); dlaždice, která selže, se vynechá (doplní OSM). Bere se jen ``Building`` v provozu (``conditionOfConstruction`` functional nebo bez hodnoty);
 silnice, chodníky a ploty dál kreslí OSM.
 """
 
@@ -30,8 +30,8 @@ WFS_URL = "https://ovc.catastro.meh.es/INSPIRE/wfsBU.aspx"
 SOURCE_EPSG = 25830  # ETRS89 / UTM 30N; služba přepočítá i pro Katalánsko (31N), os v pořadí východ, sever
 SOURCE_CRS = f"EPSG:{SOURCE_EPSG}"
 SOURCE_LABEL = "Catastro (DG Catastro)"
-TILE_M = 500.0
-MAX_TILES = 24  # 6 km²; dlaždice ~30–40 s, po dvou ~10 min
+TILE_M = 600.0  # 600 × 600 m za ~40 s, 1 km² služba nestihne (HTTP 500)
+MAX_AREA_KM2 = 6.0  # dlaždice ~30–40 s, po dvou ~10 min; limit z plochy, ne z počtu dlaždic (zaokrouhlení nahoru)
 WORKERS = 2
 HTTP_TIMEOUT_S = 120
 HTTP_RETRIES = 2
@@ -158,11 +158,12 @@ def fetch_buildings(
     log: LogFn | None = None,
 ) -> tuple[list[dict], int]:
     """Budovy v obálce UTM 30N po dlaždicích; budova přes hranici dlaždic jen jednou (podle ``gml:id``)."""
-    boxes = tiles(bounds)
-    if len(boxes) > MAX_TILES:
+    area_km2 = (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]) / 1e6
+    if area_km2 > MAX_AREA_KM2:
         if log:
-            log(f"Catastro: výřez potřebuje {len(boxes)} dotazů (víc než {MAX_TILES}), kresba z OSM")
+            log(f"Catastro: výřez {area_km2:.1f} km² (víc než {MAX_AREA_KM2:.0f} km²), budovy jen z OSM")
         return [], 0
+    boxes = tiles(bounds)
 
     failed: list[str] = []
 
