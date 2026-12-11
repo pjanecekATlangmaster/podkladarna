@@ -12,9 +12,10 @@ chodníky, náměstí, nábřeží a dvory vycházejí jako žlutá louka (Berl�
   trávu jako dlažbu, NDVI ji zamítne; samo NDVI nestačí (malé trávníky v centru Vídně mají 0,13).
 
 Od 4.50.0 (Petr 2026-12-11, Sanlúcar: „nehezké, divně ohraničené a tam, kde si jimi nejsem jist; nechat jen v zástavbě
-jako doplnění klínů“) se kreslí jen **pás ulice v zástavbě** (``wedges_in_built_up``): kus se ořízne na pás
-``STREET_HALF_M`` od osy OSM silnice nebo cesty, který leží do ``WEDGE_BUILT_M`` od budovy (OSM i technická mapa);
-zbytky pod ``MIN_AREA_M2`` pryč. Od 4.51.0 ořez místo výběru celých kusů: síť ulic a náměstí je v ortofotu jeden
+jako doplnění klínů“) se kreslí jen **pás ulice v zástavbě** (``wedges_in_built_up``): kus se ořízne na pás od osy
+OSM silnice nebo cesty (polovina šířky podle třídy, ``STREET_HALF_M``) a na OSM pěší plochy a náměstí. Pás se bere
+celý po úsecích ``STREET_PIECE_M``, v jejichž okolí (polovina pásu + ``WEDGE_BUILT_M``) je budova (OSM i technická
+mapa); zbytky pod ``MIN_AREA_M2`` pryč. Od 4.51.0 ořez místo výběru celých kusů: síť ulic a náměstí je v ortofotu jeden
 velký kus, výběr kusů do 1 500 m² ji zahodil celou a nechal odtržené úseky (Sanlúcar 307 → 86 kusů, Berlín 74 → 31).
 Pláně, sady, dvory a střechy daleko od ulice se nekreslí.
 
@@ -115,7 +116,11 @@ SIMPLIFY_M = 0.25
 CLIP_PAD_M = 0.5
 # Jen pás ulice v zástavbě (``wedges_in_built_up``); False = všechny potvrzené kusy jako do 4.49.
 WEDGES_ONLY = True
-STREET_HALF_M = 7.0  # od osy OSM silnice / cesty (vozovka, chodník, záliv)
+# Polovina pásu podle OSM highway (vozovka, chodníky, zálivy); ostatní ``STREET_HALF_DEFAULT_M``.
+STREET_HALF_M = {"motorway": 15.0, "trunk": 15.0, "primary": 12.0, "secondary": 12.0, "tertiary": 9.0,
+                 "footway": 3.0, "path": 3.0, "cycleway": 3.0, "steps": 3.0, "bridleway": 3.0, "track": 3.0}
+STREET_HALF_DEFAULT_M = 7.0
+STREET_PIECE_M = 50.0
 WEDGE_BUILT_M = 15.0
 # Pás OSM tratě (m od osy): štěrkové lože vypadá v ortofotu jako dlažba.
 RAIL_HALF_M = 3.0
@@ -521,7 +526,7 @@ def _prepare(work_dir: Path, shp: Path, bbox_wgs84, *, log=None) -> list:
     stamp = [_stamp(shp), _stamp(shp.with_suffix(".dbf")), _stamp(ortho), _stamp(ndvi_path),
              _stamp(work_dir / "osm_paths" / "features.geojson"), _stamp(work_dir / "osm_paths" / SAND_AREAS_NAME),
              _stamp(work_dir / "osm_paths" / NATURAL_COVER_NAME), _stamp(dtm_import.buildings_path(work_dir)),
-             _stamp(work_dir / "osm_paths" / "paths_osm.geojson"), WEDGES_ONLY, STREET_HALF_M, WEDGE_BUILT_M]
+             _stamp(work_dir / "osm_paths" / "paths_osm.geojson"), WEDGES_ONLY, sorted(STREET_HALF_M.items()), STREET_HALF_DEFAULT_M, STREET_PIECE_M, WEDGE_BUILT_M]
     res, meta_path = out / RESULT_NAME, out / RESULT_META_NAME
     if res.is_file() and _meta_matches(meta_path, {"stamp": stamp}):
         data = json.loads(res.read_text(encoding="utf-8"))
@@ -549,7 +554,7 @@ def _prepare(work_dir: Path, shp: Path, bbox_wgs84, *, log=None) -> list:
             found = len(polys)
             polys = wedges_in_built_up(polys, *_built_and_roads(work_dir))
             if log:
-                log(f"Zpevněné plochy z ortofota: jen klíny v zástavbě – {len(polys)} z {found} kusů")
+                log(f"Zpevněné plochy z ortofota: jen pás ulic v zástavbě – {len(polys)} kusů z {found}")
     elif log:
         log(f"Zpevněné plochy z ortofota: ortofoto pokrývá jen {valid.mean() * 100:.0f} % výřezu – beze změny")
     _write_result(out, polys, {"stamp": stamp})
@@ -633,14 +638,15 @@ def fit_to_open(polys: list, open_wkbs: list[bytes], exclude=None) -> list:
     return [g for g in getattr(merged, "geoms", [merged]) if isinstance(g, Polygon) and g.area >= MIN_AREA_M2]
 
 
-def _built_and_roads(work_dir: Path) -> tuple[list, list]:
-    """Budovy (OSM ``features.geojson`` + technická mapa) a osy OSM silnic a cest (``paths_osm.geojson``) v souřadnicích jobu."""
+def _built_and_roads(work_dir: Path) -> tuple[list, list, list]:
+    """Budovy (OSM ``features.geojson`` + technická mapa), osy OSM silnic a cest s polovinou pásu (``paths_osm.geojson``)
+    a OSM pěší plochy / náměstí (``pedestrian_area``) v souřadnicích jobu."""
     from shapely.geometry import Polygon, shape
 
     from app.pipeline import dtm_import
 
     osm_dir = Path(work_dir) / "osm_paths"
-    buildings, roads = [], []
+    buildings, roads, squares = [], [], []
 
     def _features(name: str) -> list:
         try:
@@ -650,9 +656,10 @@ def _built_and_roads(work_dir: Path) -> tuple[list, list]:
 
     for feat in _features("features.geojson"):
         geom = feat.get("geometry") or {}
-        if (feat.get("properties") or {}).get("kind") == "building" and geom.get("type") in ("Polygon", "MultiPolygon"):
+        kind = (feat.get("properties") or {}).get("kind")
+        if kind in ("building", "pedestrian_area") and geom.get("type") in ("Polygon", "MultiPolygon"):
             try:
-                buildings.append(shape(geom).buffer(0))
+                (buildings if kind == "building" else squares).append(shape(geom).buffer(0))
             except (ValueError, TypeError, AttributeError):
                 continue
     try:
@@ -665,33 +672,56 @@ def _built_and_roads(work_dir: Path) -> tuple[list, list]:
     for feat in _features("paths_osm.geojson"):
         geom = feat.get("geometry") or {}
         if geom.get("type") in ("LineString", "MultiLineString"):
+            half = STREET_HALF_M.get((feat.get("properties") or {}).get("highway"), STREET_HALF_DEFAULT_M)
             try:
-                roads.append(shape(geom))
+                roads.append((shape(geom), half))
             except (ValueError, TypeError, AttributeError):
                 continue
-    return [b for b in buildings if not b.is_empty], [r for r in roads if not r.is_empty]
+    return ([b for b in buildings if not b.is_empty], [r for r in roads if not r[0].is_empty],
+            [q for q in squares if not q.is_empty])
 
 
-def wedges_in_built_up(polys: list, buildings: list, roads: list) -> list:
-    """Jen pás ulice v zástavbě: kusy oříznuté na ``STREET_HALF_M`` od osy OSM silnice / cesty a ``WEDGE_BUILT_M``
-    od budovy; zbytky pod ``MIN_AREA_M2`` pryč."""
+def _street_pieces(line, step: float) -> list:
+    """Osu rozdělí na úseky nejvýš ``step`` metrů."""
+    from shapely.ops import substring
+
+    out = []
+    for part in getattr(line, "geoms", [line]):
+        length = part.length
+        if length <= step:
+            out.append(part)
+            continue
+        n = math.ceil(length / step)
+        out.extend(substring(part, length * k / n, length * (k + 1) / n) for k in range(n))
+    return out
+
+
+def wedges_in_built_up(polys: list, buildings: list, roads: list, squares: list = ()) -> list:
+    """Jen pás ulice v zástavbě: kusy oříznuté na pásy OSM silnic / cest (``roads`` = (osa, polovina pásu) nebo osa)
+    po úsecích ``STREET_PIECE_M`` s budovou do poloviny pásu + ``WEDGE_BUILT_M`` a na OSM pěší plochy / náměstí
+    v zástavbě; zbytky pod ``MIN_AREA_M2`` pryč."""
     if not polys or not buildings or not roads:
         return []
     import shapely
     from shapely.geometry import Polygon
 
-    extent = shapely.union_all(polys).envelope.buffer(max(STREET_HALF_M, WEDGE_BUILT_M))
+    roads = [r if isinstance(r, tuple) else (r, STREET_HALF_DEFAULT_M) for r in roads]
+    reach = max(h for _, h in roads) + WEDGE_BUILT_M
+    extent = shapely.union_all(polys).envelope.buffer(reach)
     b_tree = shapely.STRtree(buildings)
-    r_tree = shapely.STRtree(roads)
-    near_b = [buildings[i] for i in b_tree.query(extent)]
-    near_r = [roads[i] for i in r_tree.query(extent)]
-    if not near_b or not near_r:
+    bands = []
+    for line, half in roads:
+        if not line.intersects(extent):
+            continue
+        for piece in _street_pieces(line, STREET_PIECE_M):
+            if len(b_tree.query(piece, predicate="dwithin", distance=half + WEDGE_BUILT_M)):
+                bands.append(piece.buffer(half, quad_segs=4))
+    for sq in squares:
+        if sq.intersects(extent) and len(b_tree.query(sq, predicate="dwithin", distance=WEDGE_BUILT_M)):
+            bands.append(sq.buffer(CLIP_PAD_M))
+    if not bands:
         return []
-    street = shapely.union_all(shapely.buffer(near_r, STREET_HALF_M, quad_segs=4))
-    built = shapely.union_all(shapely.buffer(near_b, WEDGE_BUILT_M, quad_segs=4))
-    zone = shapely.intersection(street, built)
-    if zone.is_empty:
-        return []
+    zone = shapely.union_all(bands)
     shapely.prepare(zone)
     out = []
     for poly in polys:
