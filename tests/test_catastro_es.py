@@ -232,7 +232,8 @@ def test_fetch_atom_dedups_and_reprojects(cache):
     x, y = Transformer.from_crs("EPSG:4326", "EPSG:25829", always_xy=True).transform(-6.2009, 37.3845)
     shared = _env_building("shared", x, y)
     payloads = {
-        SANLUCAR: _zip_bytes(_collection(shared, _env_building("s1", x + 50, y), _env_building("ruin", x + 80, y, condition="ruin"))),
+        SANLUCAR: _zip_bytes(_collection(shared, _env_building("s1", x + 50, y), _env_building("ruin", x + 80, y, condition="ruin"),
+                                         _env_building("corner", 746700, 4140100))),  # roh obálky v UTM, mimo výřez v 5514
         OLIVARES: _zip_bytes(_collection(shared, _env_building("o1", x - 50, y))),
     }
     bounds = crop_bounds_5514(*BBOX, buffer_m=0)
@@ -240,8 +241,9 @@ def test_fetch_atom_dedups_and_reprojects(cache):
                                                        download=_fake_download(payloads, []))
     assert n == 2 and nbytes > 0 and len(feats) == 4  # sdílená budova jednou
     assert len(catastro_es.classify(feats)["buildings"]) == 3  # ruina ne
-    bx, by = feats[0]["geometry"]["coordinates"][0][0][0]
-    assert bounds[0] <= bx <= bounds[2] and bounds[1] <= by <= bounds[3]  # v EPSG:5514 uvnitř výřezu
+    for f in feats:  # v EPSG:5514 a jen budovy protínající výřez
+        bx, by = f["geometry"]["coordinates"][0][0][0]
+        assert bounds[0] - 100 <= bx <= bounds[2] + 100 and bounds[1] - 100 <= by <= bounds[3] + 100
     assert CRS_LABEL
 
 

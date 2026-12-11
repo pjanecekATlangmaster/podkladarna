@@ -228,6 +228,12 @@ def _intersects(a, b) -> bool:
     return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
 
 
+def _feature_box(feat: dict) -> tuple[float, float, float, float]:
+    pts = [p for poly in feat["geometry"]["coordinates"] for ring in poly for p in ring]
+    xs, ys = [p[0] for p in pts], [p[1] for p in pts]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
 def _quote_url(url: str) -> str:
     """Mezery a diakritika v cestě (názvy obcí) zakódované, schéma a host beze změny."""
     parts = urllib.parse.urlsplit(url)
@@ -439,6 +445,8 @@ def fetch_buildings_atom(
             raise RuntimeError(f"Catastro: neznámá zóna v ZIPu {zip_path.parent.name}")
         reproject_features({"b": batch}, f"EPSG:{epsg}", CRS_LABEL)
         for f in batch:
+            if not _intersects(_feature_box(f), bounds_5514):  # obálka v UTM je u natočeného Křováka větší (rohy)
+                continue
             key = f["properties"].get("id") or repr(f["geometry"]["coordinates"])
             if key not in seen:
                 seen.add(key)
@@ -531,7 +539,7 @@ def prepare(
     nbytes = 0
     try:
         buildings, nbytes, n_muni = fetch_buildings_atom((west, south, east, north), bounds, log=log)
-        how = f"ATOM, {n_muni} obcí"
+        how = f"ATOM, obce: {n_muni}"
     except Exception as exc:  # ATOM nedostupný: menší výřez ještě přes WFS
         if log:
             log(f"Catastro ATOM selhal ({type(exc).__name__}: {str(exc)[:160]}), zkouším WFS")

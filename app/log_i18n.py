@@ -854,7 +854,7 @@ _TAILS: dict[str, tuple[tuple[str, str], ...]] = {
                    ("zahrady (v BDOT10k nejsou) jako oliva", "gardens (not in BDOT10k) as olive"),
                    ("zahrady (v sadě nejsou) jako oliva", "gardens (not in the dataset) as olive"),
                    (" jako oliva", " as olive")),
-    "catastro_how": ((" obcí", " municipalities"),),
+    "catastro_how": (("obce:", "municipalities:"),),
     "playground": (("OSM bodů v hřištích", "OSM points in playgrounds"), ("soukromá vynechána", "private skipped"),
                    ("výška", "height"), ("ortofoto", "orthophoto"), ("slunce z výřezu", "sun from the area")),
 }
