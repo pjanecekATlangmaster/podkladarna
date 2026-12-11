@@ -17,7 +17,8 @@ OSM silnice nebo cesty (polovina šířky podle třídy, ``STREET_HALF_M``) a na
 celý po úsecích ``STREET_PIECE_M``, v jejichž okolí (polovina pásu + ``WEDGE_BUILT_M``) je budova (OSM i technická
 mapa), a úsek bez budov mezi dvěma ponechanými (most přes řeku v centru); zbytky pod ``MIN_AREA_M2`` pryč. Od 4.51.0 ořez místo výběru celých kusů: síť ulic a náměstí je v ortofotu jeden
 velký kus, výběr kusů do 1 500 m² ji zahodil celou a nechal odtržené úseky (Sanlúcar 307 → 86 kusů, Berlín 74 → 31).
-Pláně, sady, dvory a střechy daleko od ulice se nekreslí. Má-li výřez z technické mapy plochy chodníků a pěších
+Pláně, sady, dvory a střechy daleko od ulice se nekreslí. Obrys se před kreslením zgeneralizuje jako plocha z DTM
+(``smooth_pieces``: zálivy, díry od korun, výběžky a schody pixelů pod čitelnou mez). Má-li výřez z technické mapy plochy chodníků a pěších
 ploch (``has_technical_streets``; Berlín, Nizozemsko, Vídeň, ALKIS …), odhad z ortofota se nekreslí vůbec: tvar dá technická mapa,
 ortofoto by kreslilo zpevněnou plochu obrysem louky 401 (Petr 2026-12-11, Berlín Mitte).
 
@@ -124,6 +125,12 @@ STREET_HALF_M = {"motorway": 15.0, "trunk": 15.0, "primary": 12.0, "secondary": 
 STREET_HALF_DEFAULT_M = 7.0
 STREET_PIECE_M = 50.0
 WEDGE_BUILT_M = 15.0
+# Generalizace kusů v ``build_open_paved_part`` (mm mapy, ``smooth_pieces``); False = obrys z pixelů jako do 4.50.
+SMOOTH = True
+SMOOTH_CLOSE_MM = 0.5
+SMOOTH_OPEN_MM = 0.3
+SMOOTH_SIMPLIFY_MM = 0.12
+SMOOTH_MIN_HOLE_MM2 = 4.0
 # Pás OSM tratě (m od osy): štěrkové lože vypadá v ortofotu jako dlažba.
 RAIL_HALF_M = 3.0
 # Na předstažení z pozadí se sestavení mapy počká nejvýš tolik sekund, pak stahuje samo.
@@ -858,6 +865,8 @@ def build_open_paved_part(work_dir: Path, polygons: list, *, preset_id: str, sca
         sym = symbol_index_for_code(preset_id, scale, feature_oom_code("pedestrian_area", preset_id, "501"))
     if sym is None:
         return None
+    if SMOOTH:
+        polygons = smooth_pieces(polygons, scale, blockers=exclude_zone(work_dir))
     objects: list[str] = []
     for poly in polygons:
         geom_parts, _ = _wkb_parts(poly.wkb)
@@ -870,6 +879,34 @@ def build_open_paved_part(work_dir: Path, polygons: list, *, preset_id: str, sca
     if not objects:
         return None
     return OomObjectPart(name=PART_NAME, objects_xml="\n".join(objects), count=len(objects))
+
+
+def smooth_pieces(polys: list, scale: int, blockers=None) -> list:
+    """Kusy zgeneralizované jako plocha, ne jako porost (Petr 2026-12-11: „nemít zubaté zpevněné plochy“): zacelí
+    zálivy a škvíry do 2 × ``SMOOTH_CLOSE_MM`` (koruny stromů, schody pixelů), odřízne výběžky užší než
+    2 × ``SMOOTH_OPEN_MM``, zjednoduší obrys o ``SMOOTH_SIMPLIFY_MM`` a zaleje díry pod ``SMOOTH_MIN_HOLE_MM2`` (mm mapy).
+    Zacelení nezasáhne do ``blockers`` (``exclude_zone``: budovy, voda, tratě, přírodní kryt); ostré rohy (mitre)."""
+    if not polys or scale <= 0:
+        return list(polys or [])
+    import shapely
+    from shapely.geometry import Polygon
+
+    m = scale / 1000.0
+    c, o = SMOOTH_CLOSE_MM * m, SMOOTH_OPEN_MM * m
+    geom = shapely.union_all(polys)
+    closed = geom.buffer(c, join_style="mitre", mitre_limit=2.0).buffer(-c, join_style="mitre", mitre_limit=2.0)
+    if blockers is not None and not blockers.is_empty:
+        closed = shapely.union_all([geom, closed.difference(blockers)])
+    opened = closed.buffer(-o, join_style="mitre", mitre_limit=2.0).buffer(o, join_style="mitre", mitre_limit=2.0)
+    g = opened.intersection(closed).simplify(SMOOTH_SIMPLIFY_MM * m, preserve_topology=True)
+    if not g.is_valid:
+        g = g.buffer(0)
+    min_hole = SMOOTH_MIN_HOLE_MM2 * m * m
+    out = []
+    for p in getattr(g, "geoms", [g]):
+        if isinstance(p, Polygon) and p.area >= MIN_AREA_M2:
+            out.append(Polygon(p.exterior, [h for h in p.interiors if Polygon(h).area >= min_hole]))
+    return out
 
 
 PART_NAME = "Zpevněné plochy z ortofota (501)"

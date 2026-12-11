@@ -246,3 +246,14 @@ def test_has_technical_streets(tmp_path, files, expected):
     for name, data in files.items():
         (dtm / name).write_text(json.dumps(data), encoding="utf-8")
     assert open_paved.has_technical_streets(tmp_path) == expected
+
+
+def test_smooth_pieces_fills_crown_hole_and_cuts_spike():
+    # Sprint 1:4000: díra od koruny 5 × 5 m (25 m² < 64 m²) se zaleje, výběžek 0,8 m odřízne, schody pixelů zmizí.
+    base = Polygon([(0, 0), (40, 0), (40, 30), (0, 30)], [[(10, 10), (15, 10), (15, 15), (10, 15)]])
+    spike = Polygon([(40, 14), (52, 14), (52, 14.8), (40, 14.8)])
+    stairs = Polygon([(0, 30), (5, 30), (5, 30.5), (10, 30.5), (10, 30), (40, 30), (40, 29), (0, 29)])
+    out = open_paved.smooth_pieces([base, spike, stairs], 4000)
+    assert len(out) == 1 and not out[0].interiors
+    assert out[0].bounds[2] <= 40.5
+    assert len(out[0].exterior.coords) <= 8
