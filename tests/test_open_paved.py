@@ -207,17 +207,18 @@ def test_open_paved_ortho_source_per_country():
 
 
 @pytest.mark.parametrize(
-    ("piece", "kept"),
+    ("piece", "kept_range"),
     [
-        (Polygon([(0, 2), (20, 2), (20, 12), (0, 12)]), True),  # klín mezi ulicí (y=0) a domem (y≥14)
-        (Polygon([(0, 2), (60, 2), (60, 40), (0, 40)]), False),  # velká plocha 2 280 m²
-        (Polygon([(0, 30), (20, 30), (20, 40), (0, 40)]), False),  # za domem, bez silnice do 4 m
-        (Polygon([(200, 2), (220, 2), (220, 12), (200, 12)]), False),  # u silnice, ale bez budov (pole u cesty)
+        (Polygon([(0, 2), (20, 2), (20, 12), (0, 12)]), (95, 101)),  # klín mezi ulicí (y=0) a domem: pás do 7 m
+        (Polygon([(-100, -6), (150, -6), (150, 6), (-100, 6)]), (200, 400)),  # ulice 3 000 m²: jen úsek u domu
+        (Polygon([(0, 30), (20, 30), (20, 40), (0, 40)]), (0, 0)),  # za domem, dál než 7 m od silnice
+        (Polygon([(200, 2), (220, 2), (220, 6), (200, 6)]), (0, 0)),  # u silnice, ale bez budov (pole u cesty)
     ],
 )
-def test_wedges_in_built_up(piece, kept):
+def test_wedges_in_built_up(piece, kept_range):
     from shapely.geometry import LineString
 
     house = Polygon([(0, 14), (25, 14), (25, 26), (0, 26)])
     road = LineString([(-50, 0), (300, 0)])
-    assert bool(open_paved.wedges_in_built_up([piece], [house], [road])) == kept
+    kept = open_paved.wedges_in_built_up([piece], [house], [road])
+    assert kept_range[0] <= sum(p.area for p in kept) <= kept_range[1]

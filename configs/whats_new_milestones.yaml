@@ -9,8 +9,8 @@
 milestones:
   - date: "2026-12-11"
     scope: intl
-    title: "Verze 4.50 – sprint mimo Česko kreslí zpevněné plochy odhadnuté z leteckého snímku jen jako drobné klíny v zástavbě mezi ulicí a domy; nejisté velké plochy a plochy mimo zástavbu zůstávají otevřeným terénem"
-    title_en: "Version 4.50 – sprint maps outside Czechia draw paved areas estimated from aerial imagery only as small wedges in built-up areas between streets and houses; uncertain large areas and areas outside built-up land stay open land"
+    title: "Verze 4.51 – sprint mimo Česko kreslí zpevněné plochy odhadnuté z leteckého snímku jen v pásu ulic mezi domy; nejisté plochy dál od ulic a mimo zástavbu zůstávají otevřeným terénem"
+    title_en: "Version 4.51 – sprint maps outside Czechia draw paved areas estimated from aerial imagery only along streets between houses; uncertain areas away from streets and outside built-up land stay open land"
   - date: "2026-12-11"
     scope: intl
     title: "Verze 4.49 – Španělsko: budovy z katastru (Catastro) ve všech zapojených regionech kromě Navarry a Baskicka; města, kde OpenStreetMap budovy nemá, už nekreslí střechy jako zeleň a louku"

@@ -12,9 +12,11 @@ chodníky, náměstí, nábřeží a dvory vycházejí jako žlutá louka (Berl�
   trávu jako dlažbu, NDVI ji zamítne; samo NDVI nestačí (malé trávníky v centru Vídně mají 0,13).
 
 Od 4.50.0 (Petr 2026-12-11, Sanlúcar: „nehezké, divně ohraničené a tam, kde si jimi nejsem jist; nechat jen v zástavbě
-jako doplnění klínů“) se kreslí jen **klín v zástavbě** (``wedges_in_built_up``): kus nejvýš ``WEDGE_MAX_M2``, který se
-dotýká silnice nebo cesty z OSM (osa + ``WEDGE_ROAD_M``) a z aspoň ``WEDGE_BUILT_SHARE`` leží do ``WEDGE_BUILT_M``
-od budovy (OSM i technická mapa). Velké plochy, kusy mimo zástavbu a kusy bez napojení na komunikaci se nekreslí.
+jako doplnění klínů“) se kreslí jen **pás ulice v zástavbě** (``wedges_in_built_up``): kus se ořízne na pás
+``STREET_HALF_M`` od osy OSM silnice nebo cesty, který leží do ``WEDGE_BUILT_M`` od budovy (OSM i technická mapa);
+zbytky pod ``MIN_AREA_M2`` pryč. Od 4.51.0 ořez místo výběru celých kusů: síť ulic a náměstí je v ortofotu jeden
+velký kus, výběr kusů do 1 500 m² ji zahodil celou a nechal odtržené úseky (Sanlúcar 307 → 86 kusů, Berlín 74 → 31).
+Pláně, sady, dvory a střechy daleko od ulice se nekreslí.
 
 Kus se kreslí jako 501.1 (výplň bez obrysu) pod ostatní kresbou. Barva 501.1 je nad žlutou, 401 se proto nevyřezává
 a zůstává pod ní celá jako pod ulicemi z katastru v Česku (``street_parcels``): ořez by po vyhlazení porostu nechal
@@ -111,12 +113,10 @@ NDVI_MPP = 10.0
 # Výstupní plocha: obrys z pixelů se zjednoduší (m), rozšíří o CLIP_PAD_M a ořízne přesně obrysem 401.
 SIMPLIFY_M = 0.25
 CLIP_PAD_M = 0.5
-# Jen klíny v zástavbě (``wedges_in_built_up``); False = všechny potvrzené kusy jako do 4.49.
+# Jen pás ulice v zástavbě (``wedges_in_built_up``); False = všechny potvrzené kusy jako do 4.49.
 WEDGES_ONLY = True
-WEDGE_MAX_M2 = 1500.0
-WEDGE_ROAD_M = 4.0  # od osy OSM silnice / cesty (půlka vozovky + chodník)
+STREET_HALF_M = 7.0  # od osy OSM silnice / cesty (vozovka, chodník, záliv)
 WEDGE_BUILT_M = 15.0
-WEDGE_BUILT_SHARE = 0.6
 # Pás OSM tratě (m od osy): štěrkové lože vypadá v ortofotu jako dlažba.
 RAIL_HALF_M = 3.0
 # Na předstažení z pozadí se sestavení mapy počká nejvýš tolik sekund, pak stahuje samo.
@@ -521,7 +521,7 @@ def _prepare(work_dir: Path, shp: Path, bbox_wgs84, *, log=None) -> list:
     stamp = [_stamp(shp), _stamp(shp.with_suffix(".dbf")), _stamp(ortho), _stamp(ndvi_path),
              _stamp(work_dir / "osm_paths" / "features.geojson"), _stamp(work_dir / "osm_paths" / SAND_AREAS_NAME),
              _stamp(work_dir / "osm_paths" / NATURAL_COVER_NAME), _stamp(dtm_import.buildings_path(work_dir)),
-             _stamp(work_dir / "osm_paths" / "paths_osm.geojson"), WEDGES_ONLY]
+             _stamp(work_dir / "osm_paths" / "paths_osm.geojson"), WEDGES_ONLY, STREET_HALF_M, WEDGE_BUILT_M]
     res, meta_path = out / RESULT_NAME, out / RESULT_META_NAME
     if res.is_file() and _meta_matches(meta_path, {"stamp": stamp}):
         data = json.loads(res.read_text(encoding="utf-8"))
@@ -673,25 +673,34 @@ def _built_and_roads(work_dir: Path) -> tuple[list, list]:
 
 
 def wedges_in_built_up(polys: list, buildings: list, roads: list) -> list:
-    """Jen klíny v zástavbě: kus do ``WEDGE_MAX_M2``, u silnice / cesty a z ``WEDGE_BUILT_SHARE`` do ``WEDGE_BUILT_M`` od budovy."""
+    """Jen pás ulice v zástavbě: kusy oříznuté na ``STREET_HALF_M`` od osy OSM silnice / cesty a ``WEDGE_BUILT_M``
+    od budovy; zbytky pod ``MIN_AREA_M2`` pryč."""
     if not polys or not buildings or not roads:
         return []
     import shapely
+    from shapely.geometry import Polygon
 
+    extent = shapely.union_all(polys).envelope.buffer(max(STREET_HALF_M, WEDGE_BUILT_M))
     b_tree = shapely.STRtree(buildings)
     r_tree = shapely.STRtree(roads)
+    near_b = [buildings[i] for i in b_tree.query(extent)]
+    near_r = [roads[i] for i in r_tree.query(extent)]
+    if not near_b or not near_r:
+        return []
+    street = shapely.union_all(shapely.buffer(near_r, STREET_HALF_M, quad_segs=4))
+    built = shapely.union_all(shapely.buffer(near_b, WEDGE_BUILT_M, quad_segs=4))
+    zone = shapely.intersection(street, built)
+    if zone.is_empty:
+        return []
+    shapely.prepare(zone)
     out = []
     for poly in polys:
-        if poly.area > WEDGE_MAX_M2:
+        if not zone.intersects(poly):
             continue
-        if not len(r_tree.query(poly, predicate="dwithin", distance=WEDGE_ROAD_M)):
-            continue
-        near = b_tree.query(poly, predicate="dwithin", distance=WEDGE_BUILT_M)
-        if not len(near):
-            continue
-        zone = shapely.union_all([buildings[i] for i in near]).buffer(WEDGE_BUILT_M)
-        if poly.intersection(zone).area >= WEDGE_BUILT_SHARE * poly.area:
-            out.append(poly)
+        part = poly if zone.contains(poly) else poly.intersection(zone)
+        for g in getattr(part, "geoms", [part]):
+            if isinstance(g, Polygon) and g.area >= MIN_AREA_M2:
+                out.append(g)
     return out
 
 
