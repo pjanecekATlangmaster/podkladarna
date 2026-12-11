@@ -203,6 +203,7 @@ def aoi_cache_roots() -> list[tuple[Path, int]]:
         (root / "pl_bdot10k", PL_BDOT10K_CACHE_MAX_AGE_DAYS),  # BDOT10k, položka = okres (TERYT)
         (root / "de_leipzig", LEIPZIG_DSGK_CACHE_MAX_AGE_DAYS),  # Stadtgrundkarte Lipsko, položka = sada (dsgk)
         (root / "fi_mtk", settings.FI_MTK_CACHE_MAX_AGE_DAYS),  # Maastotietokanta, položka = ZIP poloviny listu
+        (root / "es_catastro", ES_CATASTRO_CACHE_MAX_AGE_DAYS),  # budovy Catastro, položka = ZIP obce (kód) nebo feedy
         # indexy dlaždic německých zemí (položka = soubor indexu); obnovují se po 7 / 30 dnech, nepoužívané se smažou
         (root / "de_meta4", DE_INDEX_CACHE_MAX_AGE_DAYS),
         *((root / f"{key}_index", DE_INDEX_CACHE_MAX_AGE_DAYS) for key in _zip_range_keys()),
@@ -210,6 +211,7 @@ def aoi_cache_roots() -> list[tuple[Path, int]]:
 
 
 LEIPZIG_DSGK_CACHE_MAX_AGE_DAYS = 90  # jako ZBGIS: nepoužitá stažená Stadtgrundkarte (~80 MB) se smaže
+ES_CATASTRO_CACHE_MAX_AGE_DAYS = 90  # jako ZBGIS: nepoužitý ZIP obce (jednotky až desítky MB) se smaže
 PL_BDOT10K_CACHE_MAX_AGE_DAYS = 90  # jako ZBGIS: nepoužitý okres BDOT10k (desítky MB) se smaže
 DE_INDEX_CACHE_MAX_AGE_DAYS = 60  # nad obnovu indexu (Metalink 7 dní, adresáře ZIPů 30 dní)
 

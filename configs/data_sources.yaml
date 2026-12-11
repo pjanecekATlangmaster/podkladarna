@@ -2114,6 +2114,32 @@ sources:
     ne WCS: https://pnoa.ign.es/web/portal/pnoa-lidar/productos-a-descarga'
   - 'opencode: Catastro zákaz hromadného stahování patří jinému poskytovateli: https://www.catastro.hacienda.gob.es/es-ES/wms.html'
 
+- id: es_catastro
+  countries: [ES-AN, ES-CT, ES-VC, ES-CL]
+  kinds: [technical_map, buildings]
+  name: Catastro INSPIRE Buildings (BU) – obrysy budov, ATOM po obcích (cache), záloha WFS GetFeature bu:Building po dlaždicích
+  provider: Dirección General del Catastro
+  url: https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml
+  info: https://www.catastro.hacienda.gob.es/webinspire/index.html
+  role: kresba
+  status: used
+  code: app/pipeline/catastro_es.py
+  provider_key: es_catastro
+  probe: es_catastro
+  license:
+    class: public
+    name: zdarma s uvedením DG Catastro jako autora a vlastníka (feed ATOM); CC BY 4.0 (katalog CODSI ES_SDGC_BU)
+    url: https://www.idee.es/csw-codsi-idee/srv/api/records/ES_SDGC_BU
+    attribution: © Dirección General del Catastro, INSPIRE Buildings
+  access: free
+  checked: "Claude 2026-12-11 z PC v Česku (z cloudu Claude reset spojení): ATOM feed 56 územních pracovišť s obálkou, feed provincie obce s obálkou; ZIP Sanlúcar 3,3 MB za 2 s, Sevilla 35 MB za 15 s; WFS výřez 1,6 km² 187 s"
+  issues:
+    - "Celé Španělsko kromě Navarry a Baskicka (vlastní katastry) – tam technická mapa zůstává none."
+    - "ATOM je na stahování určený (WFS ne): ZIPy obcí protínajících výřez do cache/es_catastro, ověření ETagem po 30 dnech, nepoužité se smažou po 90 dnech."
+    - "GML v ZIPu je v nativní zóně obce (Sanlúcar EPSG:25829), WFS v 25830; kód v URL je katastrální, ne INE (Sevilla 41900); neexistující soubor = 200 s HTML."
+    - "WFS jako záloha: limit dotazu ~1 km², dlaždice do 600 m po 20–40 s, jen výřez do 6 km²."
+    - "Bere se jen Building (stav functional, prázdný nebo „-“); silnice, chodníky a ploty kreslí OSM."
+
 - id: si_arso
   countries:
   - SI

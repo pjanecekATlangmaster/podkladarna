@@ -413,6 +413,15 @@ RULES: tuple[tuple[str, str], ...] = (
     ("ZBGIS: {zbu} budov a {zr} úseků silnic ({zt} s)", "ZBGIS: {zbu} buildings and {zr} road sections ({zt} s)"),
     ("BD TOPO: {fbu} budov a {fr} úseků silnic ({fm} MB, {ft} s)",
      "BD TOPO: {fbu} buildings and {fr} road sections ({fm} MB, {ft} s)"),
+    ("Catastro ({eh|catastro_how}): {ebu} budov ({em} MB staženo, {et} s)", "Catastro ({eh}): {ebu} buildings ({em} MB downloaded, {et} s)"),
+    ("Catastro ATOM selhal ({ee|p}), zkouším WFS", "Catastro ATOM failed ({ee}), trying WFS"),
+    ("Catastro {ec}: kontrola nového exportu selhala ({ex}), použita cache",
+     "Catastro {ec}: check for a new export failed ({ex}), cache used"),
+    ("Catastro: {efn} z {eft} dlaždic nedostupných ({efe|p}), jejich část z OSM",
+     "Catastro: {efn} of {eft} tiles unavailable ({efe}), their part from OSM"),
+    ("Catastro: ve výřezu nic, kresba z OSM.", "Catastro: nothing in the area, drawn from OSM."),
+    ("Catastro: výřez {etn} km² (víc než {etm} km²), budovy jen z OSM",
+     "Catastro: area {etn} km² (more than {etm} km²), buildings from OSM only"),
     # --- hlavička jobu (main.py) ---
     ("Přijato: preset {p} · 1:{s} · ekvidistance {e} m · země {c|country} · mapy les + MTBO",
      "Accepted: preset {p} · 1:{s} · contour interval {e} m · country {c} · maps forest + MTBO"),
@@ -845,6 +854,7 @@ _TAILS: dict[str, tuple[tuple[str, str], ...]] = {
                    ("zahrady (v BDOT10k nejsou) jako oliva", "gardens (not in BDOT10k) as olive"),
                    ("zahrady (v sadě nejsou) jako oliva", "gardens (not in the dataset) as olive"),
                    (" jako oliva", " as olive")),
+    "catastro_how": (("obce:", "municipalities:"),),
     "playground": (("OSM bodů v hřištích", "OSM points in playgrounds"), ("soukromá vynechána", "private skipped"),
                    ("výška", "height"), ("ortofoto", "orthophoto"), ("slunce z výřezu", "sun from the area")),
 }
