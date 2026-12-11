@@ -4,22 +4,35 @@ Petr 2026-12-11 (sprint Sanlúcar la Mayor, job ad988575f4bf): OSM má ve špan�
 (výřez 1,4 km² jen 69), bloky jsou přitom samé střechy. Porost mimo Česko je z rastru CHM (MDS − MDT), takže střechy
 vycházely jako zeleň, bílý les a 401 a detekce zpevněných ploch z ortofota (``open_paved``) dávala 501 na terasách.
 
-Dirección General del Catastro vede obrysy budov pro celé Španělsko kromě Navarry a Baskicka (vlastní katastry) a dává je
-přes WFS INSPIRE (``GetFeature`` typu ``bu:Building`` s BBOX, GML 3.2 v ISO-8859-1, bez klíče; katalog CODSI
-``ES_SDGC_BU`` uvádí CC BY 4.0 DG Catastro). Stored query podle obálky služba nemá (jen podle parcely). Dotaz nad ~1 km²
-odmítne („Area of extension out of limits“) a 1 km² nestihne (HTTP 500 po ~110 s); 300 × 300 m trvá desítky sekund
-(sonda z PC 2026-12-11). WFS není na hromadné stahování, proto se ptá jen na výřez jobu po dlaždicích ``TILE_M``
-po ``WORKERS`` naráz a nejvýš do plochy ``MAX_AREA_KM2`` (větší výřez jen z OSM); dlaždice, která selže, se vynechá (doplní OSM). Bere se jen ``Building`` v provozu (``conditionOfConstruction`` functional nebo bez hodnoty);
+Dirección General del Catastro vede obrysy budov pro celé Španělsko kromě Navarry a Baskicka (vlastní katastry). Feed
+ATOM k nim uvádí: „used free of charge in every instance, as long as the D. G. of the Cadastre (Ministry of Finance) is
+mentioned as author and owner“ (katalog CODSI ``ES_SDGC_BU``: CC BY 4.0).
+
+**Hlavně ATOM po obcích** (sonda z PC 2026-12-11; ATOM je na stahování určený, WFS ne): hlavní feed má územní
+pracoviště (provincie) s obálkou, feed provincie obce s obálkou a odkazem na ZIP. Stáhnou se ZIPy obcí, jejichž obálka
+protíná výřez (Sanlúcar 3,3 MB za 2 s, Sevilla 35 MB za 15 s), do cache ``cache/es_catastro/<kód>/``; jednou za
+``VERSION_CHECK_DAYS`` se hlavičkou (ETag, Last-Modified, velikost) ověří nový export. ``building.gml`` se čte proudově
+přímo ze ZIPu (Sevilla 277 MB) a bere se jen budova, jejíž ``gml:Envelope`` protíná výřez. GML je v nativní zóně UTM
+obce (Sanlúcar 25829), zóna se čte ze ``srsName``. Kód v URL je katastrální, ne INE, proto se URL bere vždy z feedu.
+Neexistující soubor vrací 200 s HTML: ZIP se pozná podpisem ``PK``.
+
+**Záloha WFS INSPIRE**, když ATOM selže (``GetFeature`` typu ``bu:Building`` s BBOX, GML 3.2). Dotaz nad ~1 km²
+služba odmítne a 300–600 m čtverec trvá 20–40 s, proto po dlaždicích ``TILE_M`` po ``WORKERS`` a jen do
+``MAX_AREA_KM2``. Bere se jen ``Building`` v provozu (``conditionOfConstruction`` functional, prázdný nebo „-“);
 silnice, chodníky a ploty dál kreslí OSM.
 """
 
 from __future__ import annotations
 
+import json
 import math
+import os
+import re
 import time
 import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Callable
@@ -37,9 +50,22 @@ HTTP_TIMEOUT_S = 120
 HTTP_RETRIES = 2
 MAX_RESPONSE_BYTES = 200_000_000
 
+ATOM_FEED_URL = "https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml"
+CACHE_SUBDIR = "es_catastro"
+FEEDS_DIR = "feeds"
+META_NAME = "meta.json"
+FEED_MAX_AGE_DAYS = 7  # export je jednou za měsíce (updated 2026-08-21), feed stačí obnovit týdně
+VERSION_CHECK_DAYS = 30
+MAX_MUNICIPALITIES = 16
+MAX_ZIP_BYTES = 300_000_000  # Sevilla 35 MB
+MAX_FEED_BYTES = 20_000_000
+CHUNK = 1 << 20
+
 GML = "{http://www.opengis.net/gml/3.2}"
+ATOM = "{http://www.w3.org/2005/Atom}"
+GEORSS = "{http://www.georss.org/georss}"
 BUILDING_TAG = "Building"
-IN_SERVICE = frozenset({"functional", ""})
+IN_SERVICE = frozenset({"functional", "", "-"})
 
 LogFn = Callable[[str], None]
 
@@ -59,9 +85,8 @@ def wfs_url(bounds: tuple[float, float, float, float]) -> str:
 
 
 def probe_url() -> str:
-    """Lehký dotaz pro stav zdrojů: 40 × 40 m u radnice v Seville (služba je pomalá i na malé obálky)."""
-    x, y = 235_200.0, 4_142_700.0
-    return wfs_url((x - 20, y - 20, x + 20, y + 20))
+    """Lehký dotaz pro stav zdrojů: hlavička hlavního feedu ATOM (WFS je pomalé i na malé obálky)."""
+    return ATOM_FEED_URL
 
 
 def tiles(bounds: tuple[float, float, float, float], tile_m: float = TILE_M) -> list[tuple[float, float, float, float]]:
@@ -117,37 +142,311 @@ def _polygon_rings(surface: ET.Element) -> list[list[list[float]]]:
     return rings
 
 
+def building_feature(el: ET.Element) -> dict | None:
+    """Jedna ``Building`` jako GeoJSON ``Feature`` (MultiPolygon ze všech ploch, ``condition``, ``id``)."""
+    gid = el.get(f"{GML}id") or ""
+    condition = ""
+    for child in el.iter():
+        if _local(child.tag) == "conditionOfConstruction":
+            condition = (child.text or "").strip()
+            break
+    polys = []
+    for surface in el.iter():
+        if surface.tag in (f"{GML}PolygonPatch", f"{GML}Polygon"):
+            rings = _polygon_rings(surface)
+            if rings:
+                polys.append(rings)
+    if not polys:
+        return None
+    return {
+        "type": "Feature",
+        "geometry": {"type": "MultiPolygon", "coordinates": polys},
+        "properties": {"condition": condition, "id": gid},
+    }
+
+
 def parse_buildings(raw: bytes) -> list[dict]:
-    """Budovy z odpovědi WFS jako GeoJSON ``Feature`` (MultiPolygon, ``condition``)."""
+    """Budovy z odpovědi WFS jako GeoJSON ``Feature``."""
     root = ET.fromstring(raw)
     if _local(root.tag) == "ExceptionReport":
         text = " ".join(t.strip() for t in root.itertext() if t.strip())
         raise RuntimeError(f"Catastro WFS: {text[:200]}")
-    feats: list[dict] = []
+    feats = []
     for el in root.iter():
-        if _local(el.tag) != BUILDING_TAG:
-            continue
-        gid = el.get(f"{GML}id") or ""
-        condition = ""
-        for child in el.iter():
-            if _local(child.tag) == "conditionOfConstruction":
-                condition = (child.text or "").strip()
-                break
-        polys = []
-        for surface in el.iter():
-            if surface.tag in (f"{GML}PolygonPatch", f"{GML}Polygon"):
-                rings = _polygon_rings(surface)
-                if rings:
-                    polys.append(rings)
-        if polys:
-            feats.append(
+        if _local(el.tag) == BUILDING_TAG:
+            feat = building_feature(el)
+            if feat:
+                feats.append(feat)
+    return feats
+
+
+# --- ATOM po obcích ---------------------------------------------------------------------------------------------
+
+
+def cache_root() -> Path:
+    from app import settings
+
+    return Path(settings.DOWNLOADS_DIR) / CACHE_SUBDIR
+
+
+def _georss_box(text: str | None) -> tuple[float, float, float, float] | None:
+    """Obálka (západ, jih, východ, sever) z ``georss:polygon`` (dvojice šířka délka)."""
+    vals = [float(v) for v in (text or "").split()]
+    if len(vals) < 4:
+        return None
+    lats, lons = vals[0::2], vals[1::2]
+    return (min(lons), min(lats), max(lons), max(lats))
+
+
+def parse_feed(raw: bytes) -> list[dict]:
+    """Položky feedu ATOM: ``title``, ``url`` (enclosure, jinak alternate / id), ``box`` WGS84, ``updated``."""
+    root = ET.fromstring(raw)
+    out = []
+    for entry in root.iter(f"{ATOM}entry"):
+        url = ""
+        for link in entry.findall(f"{ATOM}link"):
+            if link.get("rel") in ("enclosure", "alternate", None) and link.get("href"):
+                url = link.get("href") or ""
+                if link.get("rel") == "enclosure":
+                    break
+        if not url:
+            url = (entry.findtext(f"{ATOM}id") or "").strip()
+        box = _georss_box(entry.findtext(f"{GEORSS}polygon"))
+        if url and box:
+            out.append(
                 {
-                    "type": "Feature",
-                    "geometry": {"type": "MultiPolygon", "coordinates": polys},
-                    "properties": {"condition": condition, "id": gid},
+                    "title": (entry.findtext(f"{ATOM}title") or "").strip(),
+                    "url": url.strip().replace("http://", "https://", 1),
+                    "box": box,
+                    "updated": (entry.findtext(f"{ATOM}updated") or "").strip(),
                 }
             )
-    return feats
+    return out
+
+
+def _intersects(a, b) -> bool:
+    return a[0] <= b[2] and b[0] <= a[2] and a[1] <= b[3] and b[1] <= a[3]
+
+
+def _quote_url(url: str) -> str:
+    """Mezery a diakritika v cestě (názvy obcí) zakódované, schéma a host beze změny."""
+    parts = urllib.parse.urlsplit(url)
+    return urllib.parse.urlunsplit(parts._replace(path=urllib.parse.quote(parts.path, safe="/%")))
+
+
+def _cached_feed(url: str, *, fetch, now: float) -> bytes:
+    """Feed z cache ``feeds/`` (obnova po ``FEED_MAX_AGE_DAYS``; při výpadku i starší)."""
+    folder = cache_root() / FEEDS_DIR
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / (re.sub(r"[^A-Za-z0-9_.-]", "_", url.rsplit("/", 1)[-1]) or "feed.xml")
+    fresh = path.is_file() and now - path.stat().st_mtime < FEED_MAX_AGE_DAYS * 86400
+    if not fresh:
+        try:
+            raw = fetch(_quote_url(url))
+            if len(raw) > MAX_FEED_BYTES or b"<feed" not in raw[:4000]:
+                raise RuntimeError(f"Catastro ATOM: feed není ATOM ({len(raw)} B)")
+            tmp = path.with_suffix(".tmp")
+            tmp.write_bytes(raw)
+            os.replace(tmp, path)
+            return raw
+        except Exception:
+            if not path.is_file():
+                raise
+    os.utime(path)  # čas použití pro úklid cache
+    return path.read_bytes()
+
+
+def municipalities(bbox_wgs84, *, fetch=None, now: float | None = None) -> list[dict]:
+    """Obce (položky feedů provincií), jejichž obálka protíná výřez."""
+    fetch = fetch or _get
+    now = time.time() if now is None else now
+    out: list[dict] = []
+    seen: set[str] = set()
+    for province in parse_feed(_cached_feed(ATOM_FEED_URL, fetch=fetch, now=now)):
+        if not _intersects(province["box"], bbox_wgs84):
+            continue
+        for muni in parse_feed(_cached_feed(province["url"], fetch=fetch, now=now)):
+            if _intersects(muni["box"], bbox_wgs84) and muni["url"] not in seen and muni["url"].lower().endswith(".zip"):
+                seen.add(muni["url"])
+                out.append(muni)
+    return out
+
+
+def _muni_code(url: str) -> str:
+    m = re.search(r"A\.ES\.SDGC\.BU\.(\d+)\.zip$", url)
+    return m.group(1) if m else re.sub(r"[^A-Za-z0-9]", "_", url.rsplit("/", 1)[-1])
+
+
+def _read_meta(folder: Path) -> dict:
+    try:
+        return json.loads((folder / META_NAME).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_meta(folder: Path, meta: dict) -> None:
+    tmp = folder / (META_NAME + ".tmp")
+    tmp.write_text(json.dumps(meta), encoding="utf-8")
+    os.replace(tmp, folder / META_NAME)
+
+
+def _head(url: str) -> dict:
+    from app.pipeline.fetch_openzu import USER_AGENT
+
+    req = urllib.request.Request(_quote_url(url), method="HEAD", headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_S) as resp:
+        h = resp.headers
+        return {"etag": h.get("ETag") or "", "last_modified": h.get("Last-Modified") or "", "size": int(h.get("Content-Length") or 0)}
+
+
+def _download(url: str, dest: Path) -> int:
+    from app.pipeline.fetch_openzu import USER_AGENT
+
+    req = urllib.request.Request(_quote_url(url), headers={"User-Agent": USER_AGENT})
+    total = 0
+    with urllib.request.urlopen(req, timeout=HTTP_TIMEOUT_S) as resp, open(dest, "wb") as out:
+        while True:
+            chunk = resp.read(CHUNK)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > MAX_ZIP_BYTES:
+                raise RuntimeError(f"Catastro: ZIP obce větší než {MAX_ZIP_BYTES // 1_000_000} MB")
+            out.write(chunk)
+    return total
+
+
+def ensure_zip(url: str, *, head=_head, download=_download, now: float | None = None, log: LogFn | None = None) -> tuple[Path, int]:
+    """ZIP obce v cache (stáhne při první potřebě, po ``VERSION_CHECK_DAYS`` ověří nový export); vrátí (cesta, stažené B)."""
+    from app.slot_lock import file_lock
+
+    now = time.time() if now is None else now
+    folder = cache_root() / _muni_code(url)
+    folder.mkdir(parents=True, exist_ok=True)
+    zip_path = folder / "buildings.zip"
+    with file_lock(folder / ".lock"):
+        meta = _read_meta(folder) if zip_path.is_file() else {}
+        if meta and now - float(meta.get("checked") or 0) < VERSION_CHECK_DAYS * 86400:
+            _write_meta(folder, meta)  # čas použití pro úklid cache
+            return zip_path, 0
+        remote: dict = {}
+        if meta:
+            try:
+                remote = head(url)
+            except Exception as exc:  # server nedostupný: starší export je lepší než žádný
+                if log:
+                    log(f"Catastro {_muni_code(url)}: kontrola nového exportu selhala ({type(exc).__name__}), použita cache")
+                return zip_path, 0
+            key = "etag" if remote.get("etag") and meta.get("etag") else "last_modified"
+            same = remote.get("size") == meta.get("size") and bool(remote.get(key)) and remote.get(key) == meta.get(key)
+            if same:
+                _write_meta(folder, {**meta, "checked": now})
+                return zip_path, 0
+        part = folder / "buildings.zip.part"
+        try:
+            nbytes = download(url, part)
+            with open(part, "rb") as fh:
+                if fh.read(2) != b"PK":  # neexistující soubor = 200 s HTML stránkou
+                    raise RuntimeError(f"Catastro: {url.rsplit('/', 1)[-1]} není ZIP")
+            os.replace(part, zip_path)
+        finally:
+            part.unlink(missing_ok=True)
+        if not remote:
+            try:
+                remote = head(url)
+            except Exception:
+                remote = {"size": nbytes}
+        _write_meta(folder, {**remote, "size": nbytes, "checked": now, "url": url})
+        return zip_path, nbytes
+
+
+_EPSG_RE = re.compile(r"EPSG(?::\d*)?:+(\d{4,5})|EPSG/0/(\d{4,5})")
+
+
+def _epsg(srs_name: str | None) -> int | None:
+    m = _EPSG_RE.search(srs_name or "")
+    return int(m.group(1) or m.group(2)) if m else None
+
+
+def read_zip_buildings(zip_path: Path, box_for_epsg: Callable[[int], tuple[float, float, float, float]]) -> tuple[list[dict], int | None]:
+    """Budovy z ``*.building.gml`` v ZIPu, jejichž ``gml:Envelope`` protíná výřez; čte proudově (Sevilla 277 MB).
+
+    ``box_for_epsg(epsg)`` vrátí obálku výřezu v nativní zóně souboru (zóna z prvního ``srsName``)."""
+    with zipfile.ZipFile(zip_path) as zf:
+        member = next((n for n in zf.namelist() if n.lower().endswith(".building.gml")), None)
+        if member is None:
+            raise RuntimeError(f"Catastro: v {zip_path.parent.name} chybí building.gml")
+        feats: list[dict] = []
+        epsg: int | None = None
+        box = None
+        with zf.open(member) as src:
+            for _event, el in ET.iterparse(src, events=("end",)):
+                tag = _local(el.tag)
+                if tag == "Envelope" and epsg is None:
+                    epsg = _epsg(el.get("srsName"))
+                    if epsg:
+                        box = box_for_epsg(epsg)
+                if tag != BUILDING_TAG:
+                    continue
+                env = el.find(f".//{GML}Envelope")
+                keep = box is None
+                if env is not None and box is not None:
+                    try:
+                        lo = [float(v) for v in (env.findtext(f"{GML}lowerCorner") or "").split()]
+                        hi = [float(v) for v in (env.findtext(f"{GML}upperCorner") or "").split()]
+                        keep = _intersects((lo[0], lo[1], hi[0], hi[1]), box)
+                    except (ValueError, IndexError):
+                        keep = True
+                if keep:
+                    feat = building_feature(el)
+                    if feat:
+                        feats.append(feat)
+                el.clear()
+        return feats, epsg
+
+
+def fetch_buildings_atom(
+    bbox_wgs84,
+    bounds_5514,
+    *,
+    fetch=None,
+    head=_head,
+    download=_download,
+    log: LogFn | None = None,
+) -> tuple[list[dict], int, int]:
+    """Budovy výřezu ze ZIPů obcí v EPSG:5514; vrátí (budovy, stažené B, počet obcí)."""
+    from pyproj import Transformer
+
+    from app.pipeline.crs_5514 import CRS_LABEL
+    from app.pipeline.fmzk_at import reproject_features
+
+    munis = municipalities(bbox_wgs84, fetch=fetch)
+    if len(munis) > MAX_MUNICIPALITIES:
+        raise RuntimeError(f"Catastro ATOM: výřez zasahuje {len(munis)} obcí (víc než {MAX_MUNICIPALITIES})")
+    feats: list[dict] = []
+    seen: set[str] = set()
+    nbytes = 0
+    for muni in munis:
+        zip_path, n = ensure_zip(muni["url"], head=head, download=download, log=log)
+        nbytes += n
+
+        def box_for(epsg: int):
+            tr = Transformer.from_crs(CRS_LABEL, f"EPSG:{epsg}", always_xy=True)
+            return tr.transform_bounds(*bounds_5514, densify_pts=21)
+
+        batch, epsg = read_zip_buildings(zip_path, box_for)
+        if not epsg:
+            raise RuntimeError(f"Catastro: neznámá zóna v ZIPu {zip_path.parent.name}")
+        reproject_features({"b": batch}, f"EPSG:{epsg}", CRS_LABEL)
+        for f in batch:
+            key = f["properties"].get("id") or repr(f["geometry"]["coordinates"])
+            if key not in seen:
+                seen.add(key)
+                feats.append(f)
+    return feats, nbytes, len(munis)
+
+
+# --- WFS (záloha) -----------------------------------------------------------------------------------------------
 
 
 def fetch_buildings(
@@ -214,7 +513,7 @@ def prepare(
     bbox_wgs84: tuple[float, float, float, float],
     *,
     log: LogFn | None = None,
-    force: bool = False,  # noqa: ARG001 – stejný podpis jako příprava DTM (data se necachují mezi joby)
+    force: bool = False,  # noqa: ARG001 – stejný podpis jako příprava DTM
 ) -> Path | None:
     """Budovy Catastra pro výřez → soubory ``work_dir/dtm``; None, když ve výřezu nic není."""
     from pyproj import Transformer
@@ -226,21 +525,30 @@ def prepare(
 
     west, south, east, north = bbox_wgs84
     bounds = crop_bounds_5514(west, south, east, north, buffer_m=VECTOR_FETCH_BUFFER_M)
-    fetch_box = Transformer.from_crs(CRS_LABEL, SOURCE_CRS, always_xy=True).transform_bounds(*bounds, densify_pts=21)
     t0 = time.monotonic()
     build_stats.note_background("dtm", source="es_catastro")
-    buildings, nbytes = fetch_buildings(fetch_box, log=log)
-    data = {"buildings": buildings}
-    reproject_features(data, SOURCE_CRS, CRS_LABEL)
-    build_stats.note_bytes("es_catastro", nbytes, cached=False, key="catastro_es")
-    count = len(data["buildings"])
+    buildings: list[dict] = []
+    nbytes = 0
+    try:
+        buildings, nbytes, n_muni = fetch_buildings_atom((west, south, east, north), bounds, log=log)
+        how = f"ATOM, {n_muni} obcí"
+    except Exception as exc:  # ATOM nedostupný: menší výřez ještě přes WFS
+        if log:
+            log(f"Catastro ATOM selhal ({type(exc).__name__}: {str(exc)[:160]}), zkouším WFS")
+        fetch_box = Transformer.from_crs(CRS_LABEL, SOURCE_CRS, always_xy=True).transform_bounds(*bounds, densify_pts=21)
+        wfs, nbytes = fetch_buildings(fetch_box, log=log)
+        buildings = reproject_features({"b": wfs}, SOURCE_CRS, CRS_LABEL)["b"]
+        how = "WFS"
+    build_stats.note_bytes("es_catastro", nbytes, cached=nbytes == 0, key="catastro_es")
+    count = len(buildings)
     build_stats.note_background("dtm", packages=1, regions=["ES"], source="es_catastro", objects=count)
     if log:
-        log(f"Catastro: {count} budov ({nbytes / 1e6:.1f} MB, {time.monotonic() - t0:.0f} s)")
+        log(f"Catastro ({how}): {count} budov ({nbytes / 1e6:.1f} MB staženo, {time.monotonic() - t0:.0f} s)")
     if not count:
         if log:
             log("Catastro: ve výřezu nic, kresba z OSM.")
         return None
+    data = {"buildings": buildings}
     return write_dtm_files(
         work_dir, classify(data["buildings"]), bounds, log=log, source="es_catastro", label="Catastro",
         labels=LOG_LABELS, yard_label="zahrady (v sadě nejsou)",

@@ -115,3 +115,142 @@ def test_countries_technical_map(code, key):
     assert countries.load_countries()[code].technical_map == key
     if key == "es_catastro":
         assert technical_maps.foreign(key).prepare_fn() is catastro_es.prepare
+
+
+# --- ATOM po obcích ---
+
+def _feed(*entries):
+    body = "".join(
+        f"""<entry><title> {title}</title><link rel="enclosure" href="{url}" type="application/atom+xml"/><id>{url}</id>
+<updated>2026-08-21T00:00:00Z</updated><georss:polygon>{s} {w} {s} {e} {n} {e} {n} {w} {s} {w}</georss:polygon></entry>"""
+        for title, url, (w, s, e, n) in entries
+    )
+    return f"""<?xml version="1.0" encoding="utf-8"?><feed xmlns="http://www.w3.org/2005/Atom"
+ xmlns:georss="http://www.georss.org/georss">{body}</feed>""".encode()
+
+
+MAIN = "https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml"
+P41 = "http://www.catastro.hacienda.gob.es/INSPIRE/buildings/41/ES.SDGC.bu.atom_41.xml"
+SANLUCAR = "https://www.catastro.hacienda.gob.es/INSPIRE/Buildings/41/41087-SANLUCAR LA MAYOR/A.ES.SDGC.BU.41087.zip"
+OLIVARES = "https://www.catastro.hacienda.gob.es/INSPIRE/Buildings/41/41068-OLIVARES/A.ES.SDGC.BU.41068.zip"
+BBOX = (-6.2069, 37.3787, -6.1949, 37.3903)  # výřez jobu ad988575f4bf
+
+
+def _feeds(url):
+    if url == MAIN:
+        return _feed(("Territorial office 41 Sevilla", P41, (-6.6, 36.8, -4.6, 38.2)),
+                     ("Territorial office 02 Albacete", "https://x/02.xml", (-2.9, 38.0, -0.9, 39.4)))
+    if url.replace("http://", "https://") == P41.replace("http://", "https://"):
+        return _feed(("41087-SANLUCAR LA MAYOR buildings", SANLUCAR, (-6.30, 37.33, -6.17, 37.43)),
+                     ("41068-OLIVARES buildings", OLIVARES, (-6.20, 37.39, -6.13, 37.46)),
+                     ("41091-SEVILLA buildings", "https://x/A.ES.SDGC.BU.41900.zip", (-6.05, 37.30, -5.80, 37.45)))
+    raise AssertionError(url)
+
+
+@pytest.fixture
+def cache(tmp_path, monkeypatch):
+    from app import settings
+
+    monkeypatch.setattr(settings, "DOWNLOADS_DIR", str(tmp_path))
+    return tmp_path
+
+
+def test_municipalities_from_feeds(cache):
+    munis = catastro_es.municipalities(BBOX, fetch=_feeds)
+    assert [m["url"] for m in munis] == [SANLUCAR, OLIVARES]  # Sevilla a Albacete výřez neprotínají
+    calls = []
+    catastro_es.municipalities(BBOX, fetch=lambda u: calls.append(u) or _feeds(u))
+    assert calls == []  # feedy z cache
+
+
+def _zip_bytes(buildings_xml: bytes) -> bytes:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("A.ES.SDGC.BU.41087.building.gml", buildings_xml)
+        zf.writestr("A.ES.SDGC.BU.41087.buildingpart.gml", b"<x/>")
+    return buf.getvalue()
+
+
+def _env_building(gid, x, y, condition="functional", epsg=25829):
+    ring = [(x, y), (x + 10, y), (x + 10, y + 10), (x, y + 10), (x, y)]
+    member = _building(gid, ring, condition=condition)
+    env = (f'<gml:boundedBy><gml:Envelope srsName="urn:ogc:def:crs:EPSG::{epsg}"><gml:lowerCorner>{x} {y}</gml:lowerCorner>'
+           f"<gml:upperCorner>{x + 10} {y + 10}</gml:upperCorner></gml:Envelope></gml:boundedBy>")
+    return member.replace(f'gml:id="ES.SDGC.BU.{gid}">', f'gml:id="ES.SDGC.BU.{gid}">{env}', 1)
+
+
+def _fake_download(payloads, calls):
+    def download(url, dest):
+        calls.append(url)
+        data = payloads[url]
+        dest.write_bytes(data)
+        return len(data)
+
+    return download
+
+
+def test_ensure_zip_cache_and_new_export(cache):
+    data = _zip_bytes(_collection(_env_building("1", 747500, 4141000)))
+    calls, heads = [], []
+    remote = {"etag": '"a"', "last_modified": "Fri, 21 Aug 2026", "size": len(data)}
+    head = lambda u: heads.append(u) or dict(remote)  # noqa: E731
+    dl = _fake_download({SANLUCAR: data}, calls)
+    path, n = catastro_es.ensure_zip(SANLUCAR, head=head, download=dl, now=1000.0)
+    assert path.read_bytes() == data and n == len(data) and path.parent.name == "41087"
+    assert catastro_es.ensure_zip(SANLUCAR, head=head, download=dl, now=2000.0)[1] == 0 and len(calls) == 1  # do 30 dní bez dotazu
+    later = 1000.0 + 31 * 86400
+    assert catastro_es.ensure_zip(SANLUCAR, head=head, download=dl, now=later)[1] == 0 and len(calls) == 1  # stejný ETag
+    remote["etag"] = '"b"'
+    assert catastro_es.ensure_zip(SANLUCAR, head=head, download=dl, now=later + 31 * 86400)[1] == len(data) and len(calls) == 2
+
+
+def test_ensure_zip_rejects_html_page(cache):
+    dl = _fake_download({SANLUCAR: b"<!DOCTYPE html><html>Sede</html>"}, [])
+    with pytest.raises(RuntimeError, match="není ZIP"):
+        catastro_es.ensure_zip(SANLUCAR, head=lambda u: {}, download=dl)
+    assert not (cache / "es_catastro" / "41087" / "buildings.zip").exists()
+
+
+def test_read_zip_filters_by_envelope_and_zone(tmp_path):
+    zp = tmp_path / "b.zip"
+    zp.write_bytes(_zip_bytes(_collection(_env_building("in", 747500, 4141000), _env_building("out", 760000, 4141000))))
+    seen = []
+    feats, epsg = catastro_es.read_zip_buildings(zp, lambda e: seen.append(e) or (747000, 4140000, 748500, 4142000))
+    assert epsg == 25829 and seen == [25829] and [f["properties"]["id"] for f in feats] == ["ES.SDGC.BU.in"]
+
+
+def test_fetch_atom_dedups_and_reprojects(cache):
+    from pyproj import Transformer
+
+    from app.pipeline.crs_5514 import CRS_LABEL
+    from app.pipeline.fetch_openzu import crop_bounds_5514
+
+    # bod uprostřed výřezu v zóně 25829
+    x, y = Transformer.from_crs("EPSG:4326", "EPSG:25829", always_xy=True).transform(-6.2009, 37.3845)
+    shared = _env_building("shared", x, y)
+    payloads = {
+        SANLUCAR: _zip_bytes(_collection(shared, _env_building("s1", x + 50, y), _env_building("ruin", x + 80, y, condition="ruin"))),
+        OLIVARES: _zip_bytes(_collection(shared, _env_building("o1", x - 50, y))),
+    }
+    bounds = crop_bounds_5514(*BBOX, buffer_m=0)
+    feats, nbytes, n = catastro_es.fetch_buildings_atom(BBOX, bounds, fetch=_feeds, head=lambda u: {},
+                                                       download=_fake_download(payloads, []))
+    assert n == 2 and nbytes > 0 and len(feats) == 4  # sdílená budova jednou
+    assert len(catastro_es.classify(feats)["buildings"]) == 3  # ruina ne
+    bx, by = feats[0]["geometry"]["coordinates"][0][0][0]
+    assert bounds[0] <= bx <= bounds[2] and bounds[1] <= by <= bounds[3]  # v EPSG:5514 uvnitř výřezu
+    assert CRS_LABEL
+
+
+def test_prepare_falls_back_to_wfs(cache, tmp_path, monkeypatch):
+    def boom(*_a, **_k):
+        raise OSError("ATOM down")
+
+    monkeypatch.setattr(catastro_es, "fetch_buildings_atom", boom)
+    monkeypatch.setattr(catastro_es, "fetch_buildings", lambda box, log=None: ([], 0))
+    logs = []
+    assert catastro_es.prepare(tmp_path / "job", BBOX, log=logs.append) is None
+    assert any("zkouším WFS" in line for line in logs) and any("Catastro (WFS): 0 budov" in line for line in logs)

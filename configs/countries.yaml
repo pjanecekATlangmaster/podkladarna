@@ -473,7 +473,7 @@ ES-AN:
   green: understory         # zrnitost i výchozí pojistka zelenaly pobřežní borovice (Livelox 2026-11-22: La Breña 85 % zeleně v lese proti 15 % u mapaře, bílý les 0,3 %)
   green_share: 0.25         # přísnější práh podílu nízkého patra jako PT a NL (Petr 2026-11-22)
   green_low_ratio: 0.45     # nízké patro jen pod 0,45 × nejvyšší koruny v okně 15 m: koruny nízkých borovic nejsou podrost (jako PT)
-  technical_map: es_catastro  # budovy Catastro INSPIRE (WFS po dlaždicích výřezu); silnice, chodníky a ploty z OSM
+  technical_map: es_catastro  # budovy Catastro INSPIRE (ATOM po obcích, záloha WFS); silnice, chodníky a ploty z OSM
   cz_sources: false
   # Licence: CC BY 4.0 (REDIAM, Junta de Andalucía; podklad PNOA-LiDAR CC BY 4.0 scne.es); ortofoto PNOA CC BY 4.0 (IGN, scne.es).
   citation: "Base map: Omapic · Junta de Andalucía (REDIAM) · IGN · DG Catastro · OSM, [year]"
@@ -490,7 +490,7 @@ ES-CT:
   view: [40.52, 0.16, 42.86, 3.33]
   elevation: es_ct          # ICGC MET a MDS 1 m z LiDAR Territorial v3 (2021–23), okno z celokatalánských COG; výšky ortometrické
   elevation_years: "2021–2023"
-  technical_map: es_catastro  # budovy Catastro INSPIRE (WFS po dlaždicích výřezu); silnice, chodníky a ploty z OSM
+  technical_map: es_catastro  # budovy Catastro INSPIRE (ATOM po obcích, záloha WFS); silnice, chodníky a ploty z OSM
   cz_sources: false
   # Licence: CC BY 4.0 (ICGC); ortofoto PNOA CC BY 4.0 (IGN, scne.es).
   citation: "Base map: Omapic · ICGC · IGN · DG Catastro · OSM, [year]"
@@ -511,7 +511,7 @@ ES-VC:
   green: understory         # středomořské borovice jako Andalusie (řídké mračno PNOA); ověřit otočkou proti Liveloxu
   green_share: 0.25
   green_low_ratio: 0.45
-  technical_map: es_catastro  # budovy Catastro INSPIRE (WFS po dlaždicích výřezu); silnice, chodníky a ploty z OSM
+  technical_map: es_catastro  # budovy Catastro INSPIRE (ATOM po obcích, záloha WFS); silnice, chodníky a ploty z OSM
   cz_sources: false
   # Licence: CC BY 4.0 (podmínky ICV bod 3–4, citace „Producto año CC BY 4.0 © Institut Cartogràfic Valencià, Generalitat“, LiDAR PNOA „… www.scne.es“); ortofoto PNOA CC BY 4.0 (IGN, scne.es).
   citation: "Base map: Omapic · Institut Cartogràfic Valencià · IGN · DG Catastro · OSM, [year]"
@@ -529,7 +529,7 @@ ES-CL:
   elevation: es_cl          # ITACyL PNOA-LiDAR 2025 LAZ 1 km (~15 b/m²) → terén a povrch 1 m (cache es_cl); výšky ortometrické
   elevation_years: "2025"
   data_notes: [noncommercial]  # licence IGCYL-NC: jen nekomerční užití, podmínky předat dál (informační poznámka, Petr: projekt je nekomerční)
-  technical_map: es_catastro  # budovy Catastro INSPIRE (WFS po dlaždicích výřezu); silnice, chodníky a ploty z OSM
+  technical_map: es_catastro  # budovy Catastro INSPIRE (ATOM po obcích, záloha WFS); silnice, chodníky a ploty z OSM
   cz_sources: false
   # Licence: IGCYL-NC (https://ftp.itacyl.es/cartografia/LICENCIA-IGCYL-NC-2012.pdf, Decreto 27/2012) – nekomerční užití,
   # odvozeniny se smí šířit jen pod NC; citace „©Junta de Castilla y León“, u PNOA „PNOA©Instituto Geográfico Nacional-Junta

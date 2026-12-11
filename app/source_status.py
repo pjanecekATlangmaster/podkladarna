@@ -616,6 +616,7 @@ PROBES: tuple[Probe, ...] = (
         "Catastro (DG Catastro) – budovy ve Španělsku",
         (catastro_probe_url(),),
         "Budovy se nakreslí jen z OSM.",
+        method="HEAD",
         needs="dtm",
         countries=("ES-AN", "ES-CT", "ES-VC", "ES-CL"),
     ),
