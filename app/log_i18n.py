@@ -652,6 +652,8 @@ RULES: tuple[tuple[str, str], ...] = (
      "Paved areas from orthophoto ({x}): {n} areas after trimming to the drawing"),
     ("Zpevněné plochy z ortofota: bez ortofota země nebo letního snímku – beze změny",
      "Paved areas from orthophoto: no country orthophoto or summer image – unchanged"),
+    ("Zpevněné plochy z ortofota: jen klíny v zástavbě – {n} z {m} kusů",
+     "Paved areas from orthophoto: only wedges in built-up areas – {n} of {m} pieces"),
     ("Ulice z katastru ({x}): {n} ploch", "Streets from the cadastre ({x}): {n} areas"),
     ("Chodníky podél ulic z katastru ({x}): {n} nekresleno", "Sidewalks along cadastre streets ({x}): {n} not drawn"),
     ("Stromy na zpevněné ploše: bez ortofota přeskočeno", "Trees on paved areas: skipped without orthophoto"),

@@ -11,6 +11,11 @@ chodníky, náměstí, nábřeží a dvory vycházejí jako žlutá louka (Berl�
   ``SMALL_AREA_M2`` přísněji ``NDVI_MAX_SMALL``, 10m pixel ho míchá s okolím). Zimní ortofoto (Flandry) vidí hnědou
   trávu jako dlažbu, NDVI ji zamítne; samo NDVI nestačí (malé trávníky v centru Vídně mají 0,13).
 
+Od 4.50.0 (Petr 2026-12-11, Sanlúcar: „nehezké, divně ohraničené a tam, kde si jimi nejsem jist; nechat jen v zástavbě
+jako doplnění klínů“) se kreslí jen **klín v zástavbě** (``wedges_in_built_up``): kus nejvýš ``WEDGE_MAX_M2``, který se
+dotýká silnice nebo cesty z OSM (osa + ``WEDGE_ROAD_M``) a z aspoň ``WEDGE_BUILT_SHARE`` leží do ``WEDGE_BUILT_M``
+od budovy (OSM i technická mapa). Velké plochy, kusy mimo zástavbu a kusy bez napojení na komunikaci se nekreslí.
+
 Kus se kreslí jako 501.1 (výplň bez obrysu) pod ostatní kresbou. Barva 501.1 je nad žlutou, 401 se proto nevyřezává
 a zůstává pod ní celá jako pod ulicemi z katastru v Česku (``street_parcels``): ořez by po vyhlazení porostu nechal
 bílé proužky a rozdrobil 401 na tisíce kousků. Barva 501.1 je ale i nad olivou a zelenou, proto se od hotové části
@@ -106,6 +111,12 @@ NDVI_MPP = 10.0
 # Výstupní plocha: obrys z pixelů se zjednoduší (m), rozšíří o CLIP_PAD_M a ořízne přesně obrysem 401.
 SIMPLIFY_M = 0.25
 CLIP_PAD_M = 0.5
+# Jen klíny v zástavbě (``wedges_in_built_up``); False = všechny potvrzené kusy jako do 4.49.
+WEDGES_ONLY = True
+WEDGE_MAX_M2 = 1500.0
+WEDGE_ROAD_M = 4.0  # od osy OSM silnice / cesty (půlka vozovky + chodník)
+WEDGE_BUILT_M = 15.0
+WEDGE_BUILT_SHARE = 0.6
 # Pás OSM tratě (m od osy): štěrkové lože vypadá v ortofotu jako dlažba.
 RAIL_HALF_M = 3.0
 # Na předstažení z pozadí se sestavení mapy počká nejvýš tolik sekund, pak stahuje samo.
@@ -509,7 +520,8 @@ def _prepare(work_dir: Path, shp: Path, bbox_wgs84, *, log=None) -> list:
     ortho, ndvi_path, day = inputs
     stamp = [_stamp(shp), _stamp(shp.with_suffix(".dbf")), _stamp(ortho), _stamp(ndvi_path),
              _stamp(work_dir / "osm_paths" / "features.geojson"), _stamp(work_dir / "osm_paths" / SAND_AREAS_NAME),
-             _stamp(work_dir / "osm_paths" / NATURAL_COVER_NAME), _stamp(dtm_import.buildings_path(work_dir))]
+             _stamp(work_dir / "osm_paths" / NATURAL_COVER_NAME), _stamp(dtm_import.buildings_path(work_dir)),
+             _stamp(work_dir / "osm_paths" / "paths_osm.geojson"), WEDGES_ONLY]
     res, meta_path = out / RESULT_NAME, out / RESULT_META_NAME
     if res.is_file() and _meta_matches(meta_path, {"stamp": stamp}):
         data = json.loads(res.read_text(encoding="utf-8"))
@@ -533,6 +545,11 @@ def _prepare(work_dir: Path, shp: Path, bbox_wgs84, *, log=None) -> list:
                          resampleAlg="bilinear").ReadAsArray()
         mask = paved_mask(rgb, open401, ndvi, gt[1])
         polys = fit_to_open(_mask_to_polygons(mask, gt), open_wkbs, exclude)
+        if WEDGES_ONLY:
+            found = len(polys)
+            polys = wedges_in_built_up(polys, *_built_and_roads(work_dir))
+            if log:
+                log(f"Zpevněné plochy z ortofota: jen klíny v zástavbě – {len(polys)} z {found} kusů")
     elif log:
         log(f"Zpevněné plochy z ortofota: ortofoto pokrývá jen {valid.mean() * 100:.0f} % výřezu – beze změny")
     _write_result(out, polys, {"stamp": stamp})
@@ -614,6 +631,68 @@ def fit_to_open(polys: list, open_wkbs: list[bytes], exclude=None) -> list:
         return out
     merged = shapely.union_all(out + extra)
     return [g for g in getattr(merged, "geoms", [merged]) if isinstance(g, Polygon) and g.area >= MIN_AREA_M2]
+
+
+def _built_and_roads(work_dir: Path) -> tuple[list, list]:
+    """Budovy (OSM ``features.geojson`` + technická mapa) a osy OSM silnic a cest (``paths_osm.geojson``) v souřadnicích jobu."""
+    from shapely.geometry import Polygon, shape
+
+    from app.pipeline import dtm_import
+
+    osm_dir = Path(work_dir) / "osm_paths"
+    buildings, roads = [], []
+
+    def _features(name: str) -> list:
+        try:
+            return json.loads((osm_dir / name).read_text(encoding="utf-8")).get("features") or []
+        except (OSError, ValueError):
+            return []
+
+    for feat in _features("features.geojson"):
+        geom = feat.get("geometry") or {}
+        if (feat.get("properties") or {}).get("kind") == "building" and geom.get("type") in ("Polygon", "MultiPolygon"):
+            try:
+                buildings.append(shape(geom).buffer(0))
+            except (ValueError, TypeError, AttributeError):
+                continue
+    try:
+        building_rings = dtm_import._load_polygons_file(dtm_import.buildings_path(work_dir))
+    except Exception:  # budovy technické mapy jsou doplněk
+        building_rings = []
+    for rings in building_rings:
+        if rings and len(rings[0]) >= 4:
+            buildings.append(Polygon(rings[0], rings[1:]).buffer(0))
+    for feat in _features("paths_osm.geojson"):
+        geom = feat.get("geometry") or {}
+        if geom.get("type") in ("LineString", "MultiLineString"):
+            try:
+                roads.append(shape(geom))
+            except (ValueError, TypeError, AttributeError):
+                continue
+    return [b for b in buildings if not b.is_empty], [r for r in roads if not r.is_empty]
+
+
+def wedges_in_built_up(polys: list, buildings: list, roads: list) -> list:
+    """Jen klíny v zástavbě: kus do ``WEDGE_MAX_M2``, u silnice / cesty a z ``WEDGE_BUILT_SHARE`` do ``WEDGE_BUILT_M`` od budovy."""
+    if not polys or not buildings or not roads:
+        return []
+    import shapely
+
+    b_tree = shapely.STRtree(buildings)
+    r_tree = shapely.STRtree(roads)
+    out = []
+    for poly in polys:
+        if poly.area > WEDGE_MAX_M2:
+            continue
+        if not len(r_tree.query(poly, predicate="dwithin", distance=WEDGE_ROAD_M)):
+            continue
+        near = b_tree.query(poly, predicate="dwithin", distance=WEDGE_BUILT_M)
+        if not len(near):
+            continue
+        zone = shapely.union_all([buildings[i] for i in near]).buffer(WEDGE_BUILT_M)
+        if poly.intersection(zone).area >= WEDGE_BUILT_SHARE * poly.area:
+            out.append(poly)
+    return out
 
 
 def exclude_zone(work_dir: Path):
