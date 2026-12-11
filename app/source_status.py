@@ -618,6 +618,8 @@ PROBES: tuple[Probe, ...] = (
         "Budovy se nakreslí jen z OSM.",
         needs="dtm",
         countries=("ES-AN", "ES-CT", "ES-VC", "ES-CL"),
+        # Služba je pomalá i na malé obálky (300 m čtverec 30–40 s); s 15 s by sonda hlásila falešný výpadek.
+        timeout_s=OSM_PROBE_TIMEOUT_S,
     ),
     Probe(
         "be_grb",
