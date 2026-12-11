@@ -211,17 +211,19 @@ def test_open_paved_ortho_source_per_country():
     [
         (Polygon([(0, 2), (20, 2), (20, 12), (0, 12)]), 7.0, (95, 101)),  # klín mezi ulicí (y=0) a domem: pás do 7 m
         (Polygon([(0, 2), (20, 2), (20, 12), (0, 12)]), 12.0, (195, 201)),  # hlavní silnice: širší pás, celý klín
-        (Polygon([(-100, -6), (150, -6), (150, 6), (-100, 6)]), 7.0, (1200, 1400)),  # ulice: jen úseky 50 m u domu
+        (Polygon([(-100, -6), (150, -6), (150, 6), (-100, 6)]), 7.0, (2400, 2550)),  # ulice: úseky 50 m u domů, ne od x < -57
         (Polygon([(0, 30), (20, 30), (20, 40), (0, 40)]), 7.0, (0, 0)),  # za domem, dál než 7 m od silnice
-        (Polygon([(200, 2), (220, 2), (220, 6), (200, 6)]), 7.0, (0, 0)),  # u silnice, ale bez budov (pole u cesty)
+        (Polygon([(260, 2), (280, 2), (280, 6), (260, 6)]), 7.0, (0, 0)),  # u silnice, ale bez budov (pole u cesty)
         (Polygon([(30, 30), (60, 30), (60, 50), (30, 50)]), 7.0, (599, 601)),  # OSM náměstí u domu celé
+        (Polygon([(60, -2), (90, -2), (90, 2), (60, 2)]), 7.0, (119, 121)),  # most mezi dvěma domy: úsek bez budov
     ],
 )
 def test_wedges_in_built_up(piece, half, kept_range):
     from shapely.geometry import LineString
 
     house = Polygon([(0, 14), (25, 14), (25, 26), (0, 26)])
+    house2 = Polygon([(160, 14), (180, 14), (180, 26), (160, 26)])  # druhý břeh
     road = (LineString([(-50, 0), (300, 0)]), half)
     square = Polygon([(30, 30), (60, 30), (60, 50), (30, 50)])
-    kept = open_paved.wedges_in_built_up([piece], [house], [road], [square])
+    kept = open_paved.wedges_in_built_up([piece], [house, house2], [road], [square])
     assert kept_range[0] <= sum(p.area for p in kept) <= kept_range[1]

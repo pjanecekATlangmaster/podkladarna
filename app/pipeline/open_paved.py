@@ -15,7 +15,7 @@ Od 4.50.0 (Petr 2026-12-11, Sanlúcar: „nehezké, divně ohraničené a tam, k
 jako doplnění klínů“) se kreslí jen **pás ulice v zástavbě** (``wedges_in_built_up``): kus se ořízne na pás od osy
 OSM silnice nebo cesty (polovina šířky podle třídy, ``STREET_HALF_M``) a na OSM pěší plochy a náměstí. Pás se bere
 celý po úsecích ``STREET_PIECE_M``, v jejichž okolí (polovina pásu + ``WEDGE_BUILT_M``) je budova (OSM i technická
-mapa); zbytky pod ``MIN_AREA_M2`` pryč. Od 4.51.0 ořez místo výběru celých kusů: síť ulic a náměstí je v ortofotu jeden
+mapa), a úsek bez budov mezi dvěma ponechanými (most přes řeku v centru); zbytky pod ``MIN_AREA_M2`` pryč. Od 4.51.0 ořez místo výběru celých kusů: síť ulic a náměstí je v ortofotu jeden
 velký kus, výběr kusů do 1 500 m² ji zahodil celou a nechal odtržené úseky (Sanlúcar 307 → 86 kusů, Berlín 74 → 31).
 Pláně, sady, dvory a střechy daleko od ulice se nekreslí.
 
@@ -703,19 +703,27 @@ def wedges_in_built_up(polys: list, buildings: list, roads: list, squares: list 
     if not polys or not buildings or not roads:
         return []
     import shapely
-    from shapely.geometry import Polygon
+    from shapely.geometry import Point, Polygon
 
     roads = [r if isinstance(r, tuple) else (r, STREET_HALF_DEFAULT_M) for r in roads]
     reach = max(h for _, h in roads) + WEDGE_BUILT_M
     extent = shapely.union_all(polys).envelope.buffer(reach)
     b_tree = shapely.STRtree(buildings)
-    bands = []
+    bands, gaps = [], []
     for line, half in roads:
         if not line.intersects(extent):
             continue
         for piece in _street_pieces(line, STREET_PIECE_M):
             if len(b_tree.query(piece, predicate="dwithin", distance=half + WEDGE_BUILT_M)):
                 bands.append(piece.buffer(half, quad_segs=4))
+            else:
+                gaps.append((piece, half))
+    if bands and gaps:
+        # Úsek bez budov mezi dvěma ponechanými (most, kus podél parku) se bere také: ulice nekončí uprostřed.
+        kept = shapely.union_all(bands)
+        shapely.prepare(kept)
+        bands += [piece.buffer(half, quad_segs=4) for piece, half in gaps
+                  if kept.contains(Point(piece.coords[0])) and kept.contains(Point(piece.coords[-1]))]
     for sq in squares:
         if sq.intersects(extent) and len(b_tree.query(sq, predicate="dwithin", distance=WEDGE_BUILT_M)):
             bands.append(sq.buffer(CLIP_PAD_M))
