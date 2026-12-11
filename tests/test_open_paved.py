@@ -207,17 +207,53 @@ def test_open_paved_ortho_source_per_country():
 
 
 @pytest.mark.parametrize(
-    ("piece", "kept"),
+    ("piece", "half", "kept_range"),
     [
-        (Polygon([(0, 2), (20, 2), (20, 12), (0, 12)]), True),  # klín mezi ulicí (y=0) a domem (y≥14)
-        (Polygon([(0, 2), (60, 2), (60, 40), (0, 40)]), False),  # velká plocha 2 280 m²
-        (Polygon([(0, 30), (20, 30), (20, 40), (0, 40)]), False),  # za domem, bez silnice do 4 m
-        (Polygon([(200, 2), (220, 2), (220, 12), (200, 12)]), False),  # u silnice, ale bez budov (pole u cesty)
+        (Polygon([(0, 2), (20, 2), (20, 12), (0, 12)]), 7.0, (95, 101)),  # klín mezi ulicí (y=0) a domem: pás do 7 m
+        (Polygon([(0, 2), (20, 2), (20, 12), (0, 12)]), 12.0, (195, 201)),  # hlavní silnice: širší pás, celý klín
+        (Polygon([(-100, -6), (150, -6), (150, 6), (-100, 6)]), 7.0, (2400, 2550)),  # ulice: úseky 50 m u domů, ne od x < -57
+        (Polygon([(0, 30), (20, 30), (20, 40), (0, 40)]), 7.0, (0, 0)),  # za domem, dál než 7 m od silnice
+        (Polygon([(260, 2), (280, 2), (280, 6), (260, 6)]), 7.0, (0, 0)),  # u silnice, ale bez budov (pole u cesty)
+        (Polygon([(30, 30), (60, 30), (60, 50), (30, 50)]), 7.0, (599, 601)),  # OSM náměstí u domu celé
+        (Polygon([(60, -2), (90, -2), (90, 2), (60, 2)]), 7.0, (119, 121)),  # most mezi dvěma domy: úsek bez budov
     ],
 )
-def test_wedges_in_built_up(piece, kept):
+def test_wedges_in_built_up(piece, half, kept_range):
     from shapely.geometry import LineString
 
     house = Polygon([(0, 14), (25, 14), (25, 26), (0, 26)])
-    road = LineString([(-50, 0), (300, 0)])
-    assert bool(open_paved.wedges_in_built_up([piece], [house], [road])) == kept
+    house2 = Polygon([(160, 14), (180, 14), (180, 26), (160, 26)])  # druhý břeh
+    road = (LineString([(-50, 0), (300, 0)]), half)
+    square = Polygon([(30, 30), (60, 30), (60, 50), (30, 50)])
+    kept = open_paved.wedges_in_built_up([piece], [house, house2], [road], [square])
+    assert kept_range[0] <= sum(p.area for p in kept) <= kept_range[1]
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ({}, False),
+        ({"sidewalks.json": {"polygons": []}}, False),  # technická mapa bez chodníků (jen budovy, Catastro)
+        ({"roads.json": {"polygons": [[[[0, 0], [5, 0], [5, 5], [0, 0]]]]}}, False),  # jen vozovky (ZBGIS)
+        ({"sidewalks.json": {"polygons": [[[[0, 0], [5, 0], [5, 5], [0, 0]]]]}}, True),  # Berlín: chodníky
+    ],
+)
+def test_has_technical_streets(tmp_path, files, expected):
+    from app.pipeline import dtm_import
+
+    dtm = dtm_import.dtm_dir(tmp_path)
+    dtm.mkdir(parents=True)
+    for name, data in files.items():
+        (dtm / name).write_text(json.dumps(data), encoding="utf-8")
+    assert open_paved.has_technical_streets(tmp_path) == expected
+
+
+def test_smooth_pieces_fills_crown_hole_and_cuts_spike():
+    # Sprint 1:4000: díra od koruny 5 × 5 m (25 m² < 64 m²) se zaleje, výběžek 0,8 m odřízne, schody pixelů zmizí.
+    base = Polygon([(0, 0), (40, 0), (40, 30), (0, 30)], [[(10, 10), (15, 10), (15, 15), (10, 15)]])
+    spike = Polygon([(40, 14), (52, 14), (52, 14.8), (40, 14.8)])
+    stairs = Polygon([(0, 30), (5, 30), (5, 30.5), (10, 30.5), (10, 30), (40, 30), (40, 29), (0, 29)])
+    out = open_paved.smooth_pieces([base, spike, stairs], 4000)
+    assert len(out) == 1 and not out[0].interiors
+    assert out[0].bounds[2] <= 40.5
+    assert len(out[0].exterior.coords) <= 8
