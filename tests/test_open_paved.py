@@ -227,3 +227,22 @@ def test_wedges_in_built_up(piece, half, kept_range):
     square = Polygon([(30, 30), (60, 30), (60, 50), (30, 50)])
     kept = open_paved.wedges_in_built_up([piece], [house, house2], [road], [square])
     assert kept_range[0] <= sum(p.area for p in kept) <= kept_range[1]
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ({}, False),
+        ({"sidewalks.json": {"polygons": []}}, False),  # technická mapa bez chodníků (jen budovy, Catastro)
+        ({"roads.json": {"polygons": [[[[0, 0], [5, 0], [5, 5], [0, 0]]]]}}, False),  # jen vozovky (ZBGIS)
+        ({"sidewalks.json": {"polygons": [[[[0, 0], [5, 0], [5, 5], [0, 0]]]]}}, True),  # Berlín: chodníky
+    ],
+)
+def test_has_technical_streets(tmp_path, files, expected):
+    from app.pipeline import dtm_import
+
+    dtm = dtm_import.dtm_dir(tmp_path)
+    dtm.mkdir(parents=True)
+    for name, data in files.items():
+        (dtm / name).write_text(json.dumps(data), encoding="utf-8")
+    assert open_paved.has_technical_streets(tmp_path) == expected

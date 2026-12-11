@@ -17,7 +17,9 @@ OSM silnice nebo cesty (polovina šířky podle třídy, ``STREET_HALF_M``) a na
 celý po úsecích ``STREET_PIECE_M``, v jejichž okolí (polovina pásu + ``WEDGE_BUILT_M``) je budova (OSM i technická
 mapa), a úsek bez budov mezi dvěma ponechanými (most přes řeku v centru); zbytky pod ``MIN_AREA_M2`` pryč. Od 4.51.0 ořez místo výběru celých kusů: síť ulic a náměstí je v ortofotu jeden
 velký kus, výběr kusů do 1 500 m² ji zahodil celou a nechal odtržené úseky (Sanlúcar 307 → 86 kusů, Berlín 74 → 31).
-Pláně, sady, dvory a střechy daleko od ulice se nekreslí.
+Pláně, sady, dvory a střechy daleko od ulice se nekreslí. Má-li výřez z technické mapy plochy chodníků a pěších
+ploch (``has_technical_streets``; Berlín, Nizozemsko, Vídeň, ALKIS …), odhad z ortofota se nekreslí vůbec: tvar dá technická mapa,
+ortofoto by kreslilo zpevněnou plochu obrysem louky 401 (Petr 2026-12-11, Berlín Mitte).
 
 Kus se kreslí jako 501.1 (výplň bez obrysu) pod ostatní kresbou. Barva 501.1 je nad žlutou, 401 se proto nevyřezává
 a zůstává pod ní celá jako pod ulicemi z katastru v Česku (``street_parcels``): ořez by po vyhlazení porostu nechal
@@ -516,6 +518,11 @@ def _prepare(work_dir: Path, shp: Path, bbox_wgs84, *, log=None) -> list:
     from app.pipeline.osm_paths import NATURAL_COVER_NAME, SAND_AREAS_NAME
 
     out = _cache_dir(work_dir)
+    if has_technical_streets(work_dir):
+        _write_result(out, [], None)
+        if log:
+            log("Zpevněné plochy z ortofota: chodníky a pěší plochy má technická mapa – přeskočeno")
+        return []
     inputs = _inputs(work_dir, bbox_wgs84, log=log)
     if inputs is None:
         _write_result(out, [], None)
@@ -636,6 +643,18 @@ def fit_to_open(polys: list, open_wkbs: list[bytes], exclude=None) -> list:
         return out
     merged = shapely.union_all(out + extra)
     return [g for g in getattr(merged, "geoms", [merged]) if isinstance(g, Polygon) and g.area >= MIN_AREA_M2]
+
+
+def has_technical_streets(work_dir: Path) -> bool:
+    """Technická mapa výřezu má plochy chodníků a pěších ploch (``work/dtm`` sidewalks; Berlín Straßenbefahrung, BGT,
+    FMZK, ALKIS …): tvar zpevněných ploch dává ona, odhad z ortofota se nekreslí. Jen vozovky (ZBGIS) nestačí."""
+    from app.pipeline import dtm_import
+
+    path = dtm_import.sidewalks_path(work_dir)
+    try:
+        return path.is_file() and bool(dtm_import._load_polygons_file(path))
+    except Exception:  # poškozený soubor = jako bez technické mapy
+        return False
 
 
 def _built_and_roads(work_dir: Path) -> tuple[list, list, list]:
