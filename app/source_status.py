@@ -619,7 +619,7 @@ PROBES: tuple[Probe, ...] = (
         method="HEAD",
         needs="dtm",
         countries=("ES-AN", "ES-CT", "ES-VC", "ES-CL"),
-        # Služba je pomalá i na malé obálky (300 m čtverec 30–40 s); s 15 s by sonda hlásila falešný výpadek.
+        # Sonda je HEAD hlavního feedu ATOM; servery Catastra odpovídají pomalu, delší limit brání falešnému výpadku.
         timeout_s=OSM_PROBE_TIMEOUT_S,
     ),
     Probe(
