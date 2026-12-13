@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import io
+import subprocess
 import json
 from datetime import date
+from pathlib import Path
 
 import pytest
 
@@ -127,3 +129,47 @@ def test_sentinel_only_outside_sprint(options, expected):
     from app.pipeline.run_job import job_wants_sentinel
 
     assert job_wants_sentinel("forest_10000", options) is expected
+
+
+@pytest.mark.parametrize(
+    ("tci_failures", "expected_days"),
+    [
+        # useknutá odpověď S3 jednou: opakování čtení stačí, snímek zůstane
+        ({"2026-11-05": 1}, ["2026-11-05", "2026-08-20"]),
+        # snímek nejde přečíst ani opakovaně: další jasný kandidát téhož období, starší snímek zůstává
+        ({"2026-11-05": 99}, ["2026-10-16", "2026-08-20"]),
+        # druhé období nemá jiného kandidáta: zůstane první snímek, bez výjimky
+        ({"2026-08-20": 99}, ["2026-11-05"]),
+    ],
+)
+def test_unreadable_scene_is_retried_then_next_candidate(tmp_path, monkeypatch, tci_failures, expected_days):
+    monkeypatch.setattr(s2, "RENDER_RETRY_WAIT_S", 0)
+    slots = {
+        date(2026, 12, 1): [_scene("2026-11-05"), _scene("2026-10-16")],
+        date(2026, 9, 2): [_scene("2026-08-20")],
+        date(2026, 6, 4): [],
+    }
+    monkeypatch.setattr(s2, "search_scenes", lambda bbox, today, days: slots[today])
+    monkeypatch.setattr(s2, "scl_shares", lambda *a, **k: (0.0, 0.0))
+    monkeypatch.setattr(s2.Scene, "hrefs", lambda self, key: [self.day.isoformat()])
+    left = dict(tci_failures)
+
+    def run_cmd(cmd, log=None):
+        dest = Path(cmd[-1])
+        if cmd[0] == "gdalwarp":
+            day = cmd[-2].removeprefix("/vsicurl/")
+            if left.get(day, 0) > 0:
+                left[day] -= 1
+                raise subprocess.CalledProcessError(1, cmd)
+        dest.write_bytes(b"x")
+
+    lines: list[str] = []
+    built = s2.build_sentinel2_reference(
+        (14.0, 50.0, 14.1, 50.1), (0.0, 0.0, 100.0, 100.0), tmp_path / "ref",
+        run_cmd=run_cmd, gdal_tool=lambda name: name, write_world=lambda *a: None,
+        log=lines.append, today=date(2026, 12, 1),
+    )
+    assert sorted(built) == sorted(f"sentinel2_{d}" for d in expected_days)
+    assert sorted(p.name for p in (tmp_path / "ref").glob("*.jpg")) == sorted(
+        f"sentinel2_{d}.jpg" for d in expected_days
+    )
