@@ -17,12 +17,19 @@ Petr 2026-12-04 (co nejčerstvější snímek, řádově týdny): dlaždice a p�
 skládají do mozaiky (výřez na hraně záběru jinak padal na „bez dat“ a bral se snímek
 o měsíc starší) a je-li v nejnovějším období novější snímek bez mraků, jen se sněhem,
 přibalí se navíc (v zimě na horách bývá jediný čerstvý).
+
+Petr 2026-12-13 (ostrá A, Francie a Polsko): S3 občas utne odpověď uprostřed dlaždice
+COG („TIFFFillTile: Read error … got X bytes, expected Y“); ``GDAL_HTTP_MAX_RETRY`` to
+neopakuje (HTTP status je 200/206). Čtení snímku se proto opakuje celé (``RENDER_ATTEMPTS``)
+a když snímek nejde přečíst ani tak, vezme se další jasný kandidát téhož období; už
+stažené snímky zůstávají. Výpadek jednoho snímku je jen informace v logu, ne chyba jobu.
 """
 
 from __future__ import annotations
 
 import json
 import tempfile
+import time
 import urllib.request
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
@@ -59,6 +66,9 @@ GDAL_HTTP_CONFIG = (
     ("GDAL_HTTP_RETRY_DELAY", "3"),
     ("CPL_VSIL_CURL_ALLOWED_EXTENSIONS", ".tif"),
 )
+# Opakování čtení snímku (useknutá odpověď S3 uprostřed dlaždice) s pauzou mezi pokusy.
+RENDER_ATTEMPTS = 3
+RENDER_RETRY_WAIT_S = 5.0
 FILE_PREFIX = "sentinel2_"
 INFO_NAME = "sentinel2.txt"
 BROWSER_URL = "https://browser.dataspace.copernicus.eu"
@@ -287,8 +297,21 @@ def _render(
             aux.unlink()
 
     tci = tmp / f"tci_{stamp}.tif"
-    _warp(scene.hrefs("visual"), bounds, tci, mpp=OUT_MPP, resampling="cubic",
-          out_format="GTiff", run_cmd=run_cmd, gdal_tool=gdal_tool, log=log)
+    for attempt in range(1, RENDER_ATTEMPTS + 1):
+        try:
+            # Příkaz a chybový výstup GDAL jen u prvního pokusu (další by log zahltily).
+            _warp(scene.hrefs("visual"), bounds, tci, mpp=OUT_MPP, resampling="cubic",
+                  out_format="GTiff", run_cmd=run_cmd, gdal_tool=gdal_tool,
+                  log=log if attempt == 1 else None)
+            break
+        except Exception as exc:
+            tci.unlink(missing_ok=True)
+            if attempt == RENDER_ATTEMPTS:
+                raise
+            if log:
+                log(f"Sentinel-2 {stamp}: čtení snímku přerušené ({type(exc).__name__}),"
+                    f" opakuji ({attempt + 1}/{RENDER_ATTEMPTS})")
+            time.sleep(RENDER_RETRY_WAIT_S * attempt)
     rgb = out_dir / f"{FILE_PREFIX}{stamp}.jpg"
     _to_jpeg(tci, rgb, ["-b", "1", "-b", "2", "-b", "3"])
     out.append((f"sentinel2_{stamp}", rgb))
@@ -364,27 +387,61 @@ def build_sentinel2_reference(
                 snowy.append((scene, snow))
             return share <= MAX_BAD_SHARE
 
+        # Snímek se stahuje hned po ověření masky: nejde-li přečíst, zkusí se další jasný
+        # kandidát téhož období a už stažené snímky zůstávají.
+        rendered: dict[date, list[tuple[str, Path]]] = {}
+
+        def _try_render(scene: Scene) -> bool:
+            try:
+                rendered[scene.day] = _render(
+                    scene, bounds_5514, out_dir, tmp,
+                    run_cmd=run_cmd, gdal_tool=gdal_tool, write_world=write_world, log=log,
+                )
+                return True
+            except Exception as exc:
+                stem = f"{FILE_PREFIX}{scene.day.isoformat()}"
+                for leftover in (out_dir / f"{stem}.jpg", out_dir / f"{stem}.jgw"):
+                    leftover.unlink(missing_ok=True)
+                if log:
+                    log(f"Sentinel-2 {scene.day}: snímek nečitelný ({type(exc).__name__}) – zkouším další")
+                return False
+
+        def _usable(scene: Scene) -> bool:
+            if scene.day in rendered:
+                return True  # týž den už z jiného období (do výběru se nepřidá znovu)
+            return _clear(scene) and _try_render(scene)
+
         picked: list[Scene] = []
-        for end in slot_ends(today or date.today()):
-            scenes = search_scenes(bbox_wgs84, today=end, days=SLOT_DAYS)
+        search_errors: list[Exception] = []
+        ends = slot_ends(today or date.today())
+        for end in ends:
+            try:
+                scenes = search_scenes(bbox_wgs84, today=end, days=SLOT_DAYS)
+            except Exception as exc:
+                search_errors.append(exc)
+                if log:
+                    log(f"Sentinel-2: hledání snímků do {end} selhalo ({type(exc).__name__}) – období vynecháno")
+                first_slot[0] = False
+                continue
             if log:
                 log(f"Sentinel-2: {len(scenes)} kandidátů za {SLOT_DAYS} dní do {end}")
-            scene = pick_newest_clear(scenes, _clear)
-            if first_slot[0] and snowy:
+            known = set(rendered)
+            scene = pick_newest_clear(scenes, _usable)
+            if first_slot[0] and snowy and _try_render(snowy[0][0]):
                 picked.append(snowy[0][0])
             first_slot[0] = False
-            if scene is not None and all(scene.day != p.day for p in picked):
+            if scene is not None and scene.day not in known and all(scene.day != p.day for p in picked):
                 picked.append(scene)
+        if len(search_errors) == len(ends):
+            # Vyhledávání nejelo vůbec: výpadek zdroje (chyba jobu jako dřív).
+            raise search_errors[-1]
         if not picked:
             if log:
                 log("Sentinel-2: žádný jasný snímek výřezu – přeskočeno")
             return {}
         built: dict[str, Path] = {}
         for scene in picked:
-            for key, path in _render(
-                scene, bounds_5514, out_dir, tmp,
-                run_cmd=run_cmd, gdal_tool=gdal_tool, write_world=write_world, log=log,
-            ):
+            for key, path in rendered.get(scene.day, []):
                 built[key] = path
     snow_days = {sc.day: share for sc, share in snowy}
     (out_dir / INFO_NAME).write_text(info_text(picked, snow_days), encoding="utf-8")
