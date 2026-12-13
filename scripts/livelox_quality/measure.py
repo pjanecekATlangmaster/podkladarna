@@ -96,10 +96,23 @@ def our_omap(job: Path) -> Path:
     return (legacy or [p for p in maps if not p.stem.endswith("_novege")] or maps)[0]
 
 
+def _without_colophon(omap: Path, tmp: Path) -> Path:
+    """Kopie mapy bez části s tiráží (od 4.48 bílý box s rámečkem uvnitř výřezu, měřil by se jako bílý les)."""
+    text = omap.read_text(encoding="utf-8")
+    names = "|".join(re.escape(n) for n in ("Tiráž (Podkladárna)", "Credits (Omapic)"))
+    out, n = re.subn(rf'<part name="(?:{names})".*?</part>\s*', "", text, flags=re.S)
+    if not n:
+        return omap
+    out = re.sub(r'(<parts count=")(\d+)(")', lambda m: f"{m[1]}{int(m[2]) - n}{m[3]}", out, count=1)
+    dst = tmp / omap.name
+    dst.write_text(out, encoding="utf-8")
+    return dst
+
+
 def render_ours(repo: Path, job: Path, tmp: Path, res: float) -> tuple[Path, Path]:
     sys.path.insert(0, str(repo))
     from app.pipeline.oom_preview import render_omap_xml_png, write_preview_pgw
-    omap = our_omap(job)
+    omap = _without_colophon(our_omap(job), tmp)
     scale = int(re.search(r'<georeferencing scale="(\d+)"', omap.read_text(encoding="utf-8")).group(1))
     png = tmp / "ours.png"
     r = render_omap_xml_png(omap, png, max_side=20000, target_dpi=int(round(25.4 / (res * 1000.0 / scale))),
@@ -222,7 +235,9 @@ def measure(repo: Path, job: Path, ref_dir: Path, kind: str, ref_scale: int, bbo
     shift = align(co, cr, om & rm, res)
     ref, rm, cr = (np.roll(x, shift, axis=(0, 1)) for x in (ref, rm, cr))
     # okraj 30 m pryč (legenda, rámeček, ořez mapy), přetisk tratí z masky
-    mask = ndi.binary_erosion(om & rm, iterations=int(30 / res)) & drawn_extent(cr, res)
+    # od 4.47 je naše mapa oříznutá na výřez a kolem kresby je bílý papír (měřil by se jako bílý les)
+    mask = ndi.binary_erosion(om & rm, iterations=int(30 / res)) & drawn_extent(cr, res) \
+        & drawn_extent(np.where(om, co, CLASSES.index("white")), res)
     course = (cr == CLASSES.index("course")) | (co == CLASSES.index("course"))  # přetisk tratí, náš rámeček mapy
     mask &= ~ndi.binary_dilation(course, iterations=int(2 / res))
     if debug:
