@@ -89,7 +89,7 @@ Agenti jsou v `.claude/agents/` (každý má `maxTurns` a nízký/střední `eff
 - `docker-compose.yml` — obecný compose
 - `docker-compose.dev.yml` — lokální vývojový stack
 - `docker-compose.nas-ab.yml` — A/B compose pro Synology NAS: A ostrá (`podkladarna`, port 8672, `:stable`, `./data`) a B test (`podkladarna-test`, port 8673, `:latest`, `./data-test`)
-- `update-nas-ab.sh` — aktualizace A/B (`test` | `stable` | `both`); běžící job nepřeruší (`.deploy-drain`, čeká na `busy: false`), `--force` restart hned
+- `update-nas-ab.sh` — aktualizace A/B (`test` | `stable` | `both`); běžící job nepřeruší (`.deploy-drain`, čeká na `restart_safe: true` v `/api/health` a žádný proces jobu v `docker top`; neodpověď aplikace není volno), `--force` restart hned
 - `nas-lib.sh` — sdílené funkce pro NAS deploy
 - `.github/workflows/` — GitHub Actions (`test.yml`, `docker.yml`, `promote-stable.yml` — ruční přetagování `:latest` → `:stable`)
 - `DEV.md` — podrobný vývojový workflow; sekce „Ladění na testovací verzi B a dohledání DTM objektu podle ID“ (pt.kibos.link, `data-test\jobs`, cache a stahování DTM balíků)

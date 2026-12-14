@@ -1390,6 +1390,8 @@ def api_health():
         "busy": worker.is_busy(),
         # Čeká nasazení nové verze (update-nas-ab.sh): nové joby jen do fronty.
         "draining": worker.is_draining(),
+        # update-nas-ab.sh restartuje jen při true (žádný job ani předstažení dat).
+        "restart_safe": worker.restart_safe(),
         "channel": app_settings.INSTANCE_CHANNEL,
         "instance": app_settings.INSTANCE_NAME or None,
         "tools": tools,

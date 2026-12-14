@@ -27,7 +27,7 @@ Sekce 1–8 popisují původní provoz na NAS (reverse proxy DSM, DNS, GHCR); pr
 */5 * * * * flock -n /tmp/update-ab.lock /opt/podkladarna/update-nas-ab.sh stable --if-idle >> /var/log/podkladarna-update.log 2>&1
 ```
 
-Skript běžící job nepřeruší (`.deploy-drain`, čeká na `busy: false`); `synowebapi` na VM není, kontejner se
+Skript běžící job nepřeruší (`.deploy-drain`, čeká na `restart_safe: true` a žádný proces jobu v `docker top`; po změně skriptu v repu ho na VM zkopírovat ručně); `synowebapi` na VM není, kontejner se
 zastaví přes docker. Ručně: `cd /opt/podkladarna && ./update-nas-ab.sh stable`.
 
 **Ověření po nasazení:**
@@ -349,7 +349,7 @@ Společné: **cache stažených dat** (`./data/cache`, v B připojená nad `./da
 
 ### Běžný tok
 `merge do master` → workflow `docker.yml` publikuje `:latest` → B se aktualizuje (cron níže, nebo ručně `sudo ./update-nas-ab.sh test`) → ověření na `pt.kibos.link` → GitHub akce **Promote to stable** (`:latest` → `:stable`) → na NAS `cd /volume1/docker/podkladarna && sudo ./update-nas-ab.sh stable` → `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8672/` = `200` a verze v patičce.
-Automatická aktualizace B (cron, např. každých 5 min): `flock -n /tmp/update-ab.lock /volume1/docker/podkladarna/update-nas-ab.sh test --if-idle`. Bez nového image se kontejner nerestartuje. S novým image `update-nas-ab.sh` (A i B, i ručně) běžící job nepřeruší: založí `data/.deploy-drain` / `data-test/.deploy-drain` (nové joby se jen řadí do fronty – stav `queued` restart přežije a nová verze je spustí; job čekající na sdílený slot se vrátí do fronty), čeká, až `/api/health` hlásí `"busy": false` (vidět je i `"draining": true`), a teprve pak restartuje. Limit `--wait-minutes=N` (výchozí `JOB_TIMEOUT_MINUTES` + 30); po něm se nasazení vzdá bez restartu a další běh cronu to zkusí znovu. `--force` restartuje hned (přeruší job). Zapomenutý `.deploy-drain` aplikace po 2 × `JOB_TIMEOUT_MINUTES` + 60 min ignoruje.
+Automatická aktualizace B (cron, např. každých 5 min): `flock -n /tmp/update-ab.lock /volume1/docker/podkladarna/update-nas-ab.sh test --if-idle`. Bez nového image se kontejner nerestartuje. S novým image `update-nas-ab.sh` (A i B, i ručně) běžící job nepřeruší: založí `data/.deploy-drain` / `data-test/.deploy-drain` (nové joby se jen řadí do fronty – stav `queued` restart přežije a nová verze je spustí; job čekající na sdílený slot se vrátí do fronty), čeká, až `/api/health` hlásí `"restart_safe": true` (neběží job ani předstažení dat; vidět je i `"draining": true`) a `docker top` v kontejneru neukazuje proces `app.job_worker` / `app.prefetch` (dvakrát po sobě), a teprve pak restartuje. Neodpovídající aplikace (vytížená jobem) volno neznamená – rozhoduje jen `docker top` (od 4.51.2; dřív se neodpověď brala jako volno a cron A 2026-12-14 přerušil job). Limit `--wait-minutes=N` (výchozí `JOB_TIMEOUT_MINUTES` + 30); po něm se nasazení vzdá bez restartu a další běh cronu to zkusí znovu. `--force` restartuje hned (přeruší job). Zapomenutý `.deploy-drain` aplikace po 2 × `JOB_TIMEOUT_MINUTES` + 60 min ignoruje.
 Kontejner s novým image `update-nas-ab.sh` nejdřív zastaví přes `synowebapi` (jako Stop v Container Manageru), aby DSM neposílal mail „stopped unexpectedly“; bez `synowebapi` (nebo bez práv) pokračuje jako dřív přes docker. Po úspěšném nasazení smaže zastavené zbytky `<id>_podkladarna*` a image `ghcr.io/<owner>/podkladarna` bez tagu, které žádný kontejner nepoužívá (nic jiného).
 Rollback A: do `.env` `IMAGE_TAG_A=<sha tag nebo digest>` a `./update-nas-ab.sh stable`.
 
