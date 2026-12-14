@@ -65,7 +65,8 @@ def test_forgotten_drain_file_expires(monkeypatch, data_dir):
 
 
 def test_health_reports_draining(client, data_dir):
-    assert client.get("/api/health").json()["draining"] is False
+    first = client.get("/api/health").json()
+    assert first["draining"] is False and first["restart_safe"] is True
     (data_dir / ".deploy-drain").touch()
     body = client.get("/api/health").json()
     assert body["draining"] is True and body["busy"] is False
@@ -101,6 +102,19 @@ def test_job_waiting_for_shared_slot_returns_to_queue_on_drain(monkeypatch, tmp_
     assert db.get_job(job_id)["status"] == "queued"
 
 
+def test_restart_unsafe_while_job_or_prefetch_runs(monkeypatch):
+    worker = _worker(monkeypatch)
+    assert worker.restart_safe()
+    worker._running = "job1"
+    assert not worker.restart_safe()
+    worker._running = None
+    worker._prefetching["job2"] = None
+    assert not worker.restart_safe()
+    worker._prefetching.clear()
+    worker._queue.append("job3")  # fronta restart přežije (stav queued v DB)
+    assert worker.restart_safe()
+
+
 # --- update-nas-ab.sh s falešným docker / curl / synowebapi ---------------------------
 
 FAKE_DOCKER = """#!/bin/sh
@@ -112,6 +126,13 @@ case "$1 $2" in
   "inspect --format={{.Config.Image}}") echo ghcr.io/x/podkladarna:latest ;;
   "inspect --format={{.Image}}") echo sha256:old ;;
   "image inspect") echo "sha256:${NEW_IMAGE:-new}" ;;
+  "top "*)
+    [ -n "${TOP_FAIL:-}" ] && exit 1
+    n=$(cat "$STATE/top" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$STATE/top"
+    echo "UID PID PPID C STIME TTY TIME CMD"
+    echo "root 1 0 0 09:00 ? 00:00:01 /usr/bin/python3 -m uvicorn app.main:app"
+    [ "$n" -le "${TOP_JOB_CALLS:-0}" ] && echo "root 77 1 99 09:23 ? 00:02:00 /usr/bin/python3 -m app.job_worker abc123"
+    ;;
 esac
 exit 0
 """
@@ -121,7 +142,11 @@ case "$*" in
   *api/health*)
     n=$(cat "$STATE/health" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$STATE/health"
     [ -e data-test/.deploy-drain ] && echo "HEALTH_WITH_DRAIN" >> "$LOG"
-    if [ "$n" -le "${BUSY_CALLS:-0}" ]; then echo '{"ok":true,"busy":true}'; else echo '{"ok":true,"busy":false}'; fi ;;
+    case "${HEALTH:-old}" in
+      none) exit 28 ;;  # aplikace neodpoví (vytížená) – curl timeout bez výstupu
+      prefetch) if [ "$n" -le "${BUSY_CALLS:-0}" ]; then echo '{"ok":true,"busy":false,"restart_safe":false}'; else echo '{"ok":true,"busy":false,"restart_safe":true}'; fi ;;
+      *) if [ "$n" -le "${BUSY_CALLS:-0}" ]; then echo '{"ok":true,"busy":true}'; else echo '{"ok":true,"busy":false}'; fi ;;
+    esac ;;
   *) printf 200 ;;
 esac
 """
@@ -149,6 +174,7 @@ def _run_script(tmp_path: Path, *args: str, **env: str) -> tuple[subprocess.Comp
         "STATE": str(tmp_path),
         "NAS_POLL_S": "1",
         "NAS_DRAIN_GRACE_S": "0",
+        "NAS_CONFIRM_S": "0",
         **env,
     }
     proc = subprocess.run(
@@ -170,6 +196,16 @@ def _run_script(tmp_path: Path, *args: str, **env: str) -> tuple[subprocess.Comp
         (("test",), {"BUSY_CALLS": "99", "NEW_IMAGE": "old"}, 0, False, True),
         # --force → restart hned bez čekání
         (("test", "--force"), {"BUSY_CALLS": "99"}, 0, False, True),
+        # aplikace při jobu neodpovídá (ostrá A 2026-12-14): neodpověď není volno, rozhoduje docker top
+        (("test", "--wait-minutes=0"), {"HEALTH": "none", "TOP_JOB_CALLS": "99"}, 1, True, False),
+        (("test", "--wait-minutes=0"), {"HEALTH": "none", "TOP_FAIL": "1"}, 1, True, False),
+        (("test",), {"HEALTH": "none", "TOP_JOB_CALLS": "2"}, 0, True, True),
+        # health hlásí volno, ale proces jobu v kontejneru běží → čekat
+        (("test",), {"TOP_JOB_CALLS": "2"}, 0, True, True),
+        (("test", "--wait-minutes=0"), {"TOP_JOB_CALLS": "99"}, 1, True, False),
+        # běží předstažení dat (busy false, restart_safe false) → čekat
+        (("test", "--wait-minutes=0"), {"HEALTH": "prefetch", "BUSY_CALLS": "99"}, 1, True, False),
+        (("test",), {"HEALTH": "prefetch", "BUSY_CALLS": "2"}, 0, True, True),
     ],
 )
 def test_update_script_waits_for_running_job(tmp_path, args, env, rc, waited, deployed):

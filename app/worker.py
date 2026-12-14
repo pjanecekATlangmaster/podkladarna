@@ -64,6 +64,15 @@ def is_busy() -> bool:
     return _running is not None
 
 
+def restart_safe() -> bool:
+    """Restart (nasazení) nic nepřeruší: neběží job ani proces předstažení dat.
+
+    Čekající joby ve frontě restart přežijí (stav queued, ``requeue_after_restart``).
+    """
+    with _lock:
+        return _running is None and not _prefetching
+
+
 # Nasazení (update-nas-ab.sh) před restartem kontejneru založí v DATA_ROOT tento soubor:
 # běžící job doběhne, nové joby se přijímají jen do fronty (stav queued přežije restart
 # a po startu nové verze se spustí). Zapomenutý soubor po čase přestane platit.

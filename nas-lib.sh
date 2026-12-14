@@ -116,21 +116,64 @@ nas_drain_clear() {
 }
 
 
-# Čeká, až instance na portu nepočítá (/api/health → "busy": false, nebo neodpovídá).
+# Počet procesů jobu (app.job_worker) a předstažení (app.prefetch) v kontejneru podle `docker top`
+# (ps na hostiteli, nepotřebuje odpověď aplikace). Prázdný výstup = nepodařilo se zjistit.
+nas_job_processes() {
+  _jp_out="$(docker top "$1" 2>/dev/null)" || return 0
+  [ -n "$_jp_out" ] || return 0
+  printf '%s\n' "$_jp_out" | grep -c -E 'app\.(job_worker|prefetch)( |$)' || true
+}
+
+
+# Jedna kontrola, zda smí služba restartovat: 0 = volno, 1 = počítá nebo nevíme.
+# Volno jen při jistotě: /api/health odpoví "restart_safe": true (starší image bez pole: "busy": false)
+# a v kontejneru neběží proces jobu ani předstažení. Když aplikace neodpoví (vytížená při jobu,
+# 2026-12-14 ostrá A job bcb59c071c66), rozhoduje jen `docker top`; neodpověď sama o sobě volno
+# neznamená. Zastavený kontejner je volný (není co přerušit).
+nas_service_idle() {
+  _si_svc="$1"
+  nas_container_running "$_si_svc" || return 0
+  _si_port="$(nas_service_port "$_si_svc")"
+  _si_health="$(curl -s --connect-timeout 5 --max-time 20 "http://127.0.0.1:${_si_port}/api/health" 2>/dev/null || true)"
+  _si_procs="$(nas_job_processes "$_si_svc")"
+  case "$_si_procs" in
+    ""|0) ;;
+    *) return 1 ;;  # proces jobu běží
+  esac
+  if printf '%s' "$_si_health" | grep -q '"restart_safe": *true'; then
+    return 0
+  fi
+  if printf '%s' "$_si_health" | grep -q '"restart_safe"'; then
+    return 1  # aplikace hlásí běžící job, předstažení nebo start jobu
+  fi
+  if printf '%s' "$_si_health" | grep -q '"busy": *false'; then
+    return 0  # starší image bez restart_safe
+  fi
+  if printf '%s' "$_si_health" | grep -q '"busy"'; then
+    return 1
+  fi
+  # Aplikace neodpověděla: volno jen když docker top potvrdil, že žádný job neběží.
+  [ "$_si_procs" = "0" ]
+}
+
+
+# Čeká, až služba nepočítá (nas_service_idle, dvakrát po sobě s odstupem NAS_CONFIRM_S).
 # Další argumenty: soubory .deploy-drain, kterým se průběžně obnovuje čas (jinak by je
 # aplikace po čase považovala za zapomenuté). 0 = volno, 1 = vypršel limit v minutách.
 # NAS_POLL_S zkracuje interval (testy).
 nas_wait_until_idle() {
-  _wi_port="$1"
+  _wi_svc="$1"
   _wi_left=$(( $2 * 60 ))
   shift 2
   _wi_poll="${NAS_POLL_S:-15}"
   # Job, který se rozbíhal právě v okamžiku založení .deploy-drain, se stihne ukázat jako busy.
   sleep "${NAS_DRAIN_GRACE_S:-3}"
   while :; do
-    _wi_health="$(curl -s --connect-timeout 2 --max-time 5 "http://127.0.0.1:${_wi_port}/api/health" 2>/dev/null || true)"
-    if ! printf '%s' "$_wi_health" | grep -q '"busy": *true'; then
-      return 0
+    if nas_service_idle "$_wi_svc"; then
+      sleep "${NAS_CONFIRM_S:-2}"
+      if nas_service_idle "$_wi_svc"; then
+        return 0
+      fi
     fi
     if [ "$_wi_left" -le 0 ]; then
       return 1

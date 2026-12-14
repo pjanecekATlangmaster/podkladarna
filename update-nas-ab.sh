@@ -11,7 +11,8 @@
 # Stáhne nový image a znovu vytvoří jen vybranou službu (druhá běží dál). Kontejner se
 # restartuje jen při novém image a nikdy nepřeruší běžící job: založí v datech instance
 # soubor .deploy-drain (nové joby se jen řadí do fronty, po restartu se spustí), počká na
-# doběhnutí jobu (/api/health → busy) a teprve pak restartuje. Když job nedoběhne do
+# doběhnutí jobu (/api/health → restart_safe a žádný proces jobu v `docker top`; neodpovídající
+# aplikace volno neznamená) a teprve pak restartuje. Když job nedoběhne do
 # --wait-minutes (výchozí JOB_TIMEOUT_MINUTES + 30), nasazení se vzdá a nic nerestartuje.
 # Cron: */5 * * * * flock -n /tmp/update-ab.lock /volume1/docker/podkladarna/update-nas-ab.sh test --if-idle
 # (--if-idle je dnes totéž co výchozí chování; flock zabrání souběhu při dlouhém čekání.)
@@ -38,7 +39,7 @@ case "$TARGET" in
   stable) SERVICES="podkladarna"; PORTS="8672" ;;
   both)   SERVICES="podkladarna podkladarna-test"; PORTS="8672 8673" ;;
   -h|--help)
-    sed -n '2,19p' "$0"
+    sed -n '2,18p' "$0"
     exit 0
     ;;
   *)
@@ -81,7 +82,7 @@ if [ -n "$CHANGED" ] && [ "$FORCE" != true ]; then
     echo "${svc}: nové joby jen do fronty, čekám na doběhnutí běžícího jobu (max ${WAIT_MINUTES} min)..."
   done
   for svc in $CHANGED; do
-    if ! nas_wait_until_idle "$(nas_service_port "$svc")" "$WAIT_MINUTES" $DRAIN_FILES; then
+    if ! nas_wait_until_idle "$svc" "$WAIT_MINUTES" $DRAIN_FILES; then
       echo "Chyba: ${svc} pořád počítá job ani po ${WAIT_MINUTES} min – nasazení vzdávám, nic nerestartuji (image je stažený)." >&2
       exit 1
     fi
