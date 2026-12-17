@@ -693,6 +693,7 @@ RULES: tuple[tuple[str, str], ...] = (
     ("OOM: typ mapy – {rest|maptype}", "OOM: map type – {rest}"),
     ("OOM: {f} hotovo za {t}", "OOM: {f} done in {t}"),
     ("OOM: zjednodušení tvaru ({m} mm): {a} → {b} souřadnic", "OOM: shape simplification ({m} mm): {a} → {b} coordinates"),
+    ("OOM: ořez na okraj výřezu – upraveno {a} objektů, vynecháno {b}", "OOM: clip to the map edge – {a} objects adjusted, {b} dropped"),
     ("OOM: čistá verze – vynecháno {a} ploch zeleně z výšek, {b} ploch otevřeného terénu pod {c} ha (zůstává {d}), {e} objektů z DEM",
      "OOM: clean version – omitted {a} green areas from heights, {b} open-land areas below {c} ha ({d} kept), {e} objects from DEM"),
     ("OSM tagy: {a} z {b} objektů OSM s tagy, spárováno {c} z {d} prvků OSM; nespárované: {rest}",
