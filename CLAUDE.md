@@ -588,6 +588,11 @@ Ruční test po deployi (job s testovacími daty, preset např. Sprint, stažen�
   (zdroje + celé SHA) přes `install` jen bez běžícího jobu, zmizelé vrátí, po selhání jobu s opravou (mimo `source_outage`) ji vrátí
   a commit nezkouší znovu; e-mail na `FEEDBACK_TO`, stav `/api/health` → `source_fixes`, vypínač `SOURCE_FIXES_AUTO=0`.
   Postup opravy: PR s opravou → review → merge; pak záznam do `source_fixes.yaml` (malý PR, nebo druhý commit v témže PR s SHA prvního), takový PR merguje Petr (i z telefonu).
+- **Poznámky k povolení vstupu do terénu** (4.54.0, Petr 2026-11-18 a 2026-12-17, `app/pipeline/permit_notes.py`, volba
+  `output_permits`, výchozí vypnuto): složka `povoleni/` (`permits/`) v ZIPu se stránkou HTML a v Česku `parcely.csv`. Česko z RÚIAN
+  MapServeru (obce, MČ, KÚ, ORP = orgán státní správy lesů, kraj, chráněná území 30–67 s odkazem AOPK a orgánem, parcely s odkazem do
+  Nahlížení do KN), **nikdy jména vlastníků**; mimo Česko chráněná území z OSM (jen tagy) a odkaz na katastr země (`FOREIGN_CADASTRE`).
+  Stahuje se na pozadí od startu jobu, ZIP čeká nejvýš `WAIT_S`; kresba beze změny.
 - **Dětská hřiště z OSM se z DTM zeleně nevystřihují** (`DTM_GREEN_KEEP_KINDS`); parkoviště a pěší zóny ano.
 - **Generalizace v lese a MTBO (2.46.3, Petr Retest 6 2026-10-28, kiosek u Lidlu):** budova pod 0,25 mm² mapy (`BUILDING_MIN_AREA_MM2`,
   25 m² v 1:10 000) je bod 521.3 „Budova (minimální velikost)“ (`small_buildings_as_points`); plochy sítě zpevněných ploch

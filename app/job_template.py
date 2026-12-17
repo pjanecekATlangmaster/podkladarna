@@ -127,6 +127,7 @@ def job_form_template(job: dict[str, Any], presets: dict | None = None) -> dict[
         "sprint_residual_size": residual_size,
         "output_georef": _bool(opts.get("output_georef"), False),
         "output_laz": _bool(opts.get("output_laz"), False),
+        "output_permits": _bool(opts.get("output_permits"), False),
         # Zaškrtnuto = stáhnout šablony předem, jinak online šablony.
         "output_references": _bool(opts.get("output_references"), False),
     }

@@ -3157,6 +3157,7 @@ const SETTINGS_CHIPS = [
   { id: "kp_osm_objects", label: t("web.js.settings.chip_osm") },
   { id: "output_georef", label: "GeoTIFF", bool: true },
   { id: "output_laz", label: "LAZ", bool: true },
+  { id: "output_permits", label: t("web.js.settings.chip_permits"), bool: true },
   { id: "osm_tags", label: t("web.js.settings.chip_osm_tags"), bool: true },
   {
     id: "sprint_residual_paved",
