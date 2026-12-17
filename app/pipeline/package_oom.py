@@ -135,6 +135,8 @@ DEFAULT_CONTOUR_BY_SCALE: dict[int, float] = {
 # zůstává jen pro výpočet u okraje; do mapy se z něj nic nedostane.
 CLIP_MARGIN_M = 0.0
 VECTOR_CLIP_MARGIN_M = 0.0
+# Konečný ořez hotových objektů přesně na výřez (``aoi_clip``): křivky u okraje přetékaly ven (Ottawa 2026-12-17).
+AOI_FINAL_CLIP = True
 # Tyto ZABAGED vegetační vrstvy se do auto .omap NEVKLÁDAJÍ – vegetace
 # jde z hustoty LiDAR / CHM; ZABAGED louky zůstanou ve ZIP zabaged/ ručně.
 _ZABAGED_UNDER_VEGETATION = frozenset(
@@ -1575,6 +1577,26 @@ def _prepare_oom_map(
             f"OOM: zjednodušení tvaru ({SIMPLIFY_TOLERANCE_MM:g} mm): "
             f"{simp_stats['before']} → {simp_stats['after']} souřadnic"
         )
+    # Konečný ořez na obdélník výřezu: křivky (táhla) a úpravy po importu nesmí přetékat za okraj.
+    if AOI_FINAL_CLIP:
+        from app.pipeline.aoi_clip import clip_object_parts_to_aoi
+
+        clip_stats: dict = {}
+        aoi_corners = [
+            projected_to_map_coord(x, y, ref_x=ref_x, ref_y=ref_y, scale=scale, grivation_deg=grivation)
+            for x, y in (
+                (aoi_bounds[0], aoi_bounds[1]),
+                (aoi_bounds[2], aoi_bounds[1]),
+                (aoi_bounds[2], aoi_bounds[3]),
+                (aoi_bounds[0], aoi_bounds[3]),
+            )
+        ]
+        object_parts = clip_object_parts_to_aoi(object_parts, aoi_corners, stats=clip_stats)
+        if log and (clip_stats.get("changed") or clip_stats.get("dropped")):
+            log(
+                f"OOM: ořez na okraj výřezu – upraveno {clip_stats['changed']} objektů, "
+                f"vynecháno {clip_stats['dropped']}"
+            )
     # Kupka / ďolík z DEM a značka malého kroužku vrstevnice na témže místě – jen jedno (bod z DEM).
     # Nad hotovými objekty (po filtru zástavby ve sprintu), před tagy; čistá verze značky vrátí.
     min_size_near_dem: list[str] = []
@@ -1720,6 +1742,7 @@ def build_oom_zip(
     ruian_buildings: Path | None = None,
     georef_preview_dir: Path | None = None,
     terrain_laz: Path | None = None,
+    permit_notes_dir: Path | None = None,
 ) -> Path:
     dest_zip.parent.mkdir(parents=True, exist_ok=True)
     if dest_zip.exists():
@@ -1805,6 +1828,12 @@ def build_oom_zip(
                 compress_type=zipfile.ZIP_STORED,
             )
             zf.writestr(f"{_terrain_laz.ZIP_DIR}/README.txt", _terrain_laz.readme_text(metadata))
+        # Volitelné poznámky k povolení vstupu do terénu (``output_permits``); složka už má jméno podle jazyka.
+        if permit_notes_dir is not None:
+            from app.pipeline import permit_notes as _permit_notes
+
+            for path, arc in _permit_notes.zip_entries(permit_notes_dir, zip_texts_en.zip_lang(metadata)):
+                raw_zf.write(path, arc)
         temp = kp_cwd / "temp"
         if include_dxf and temp.is_dir():
             for zip_name, src in sorted(

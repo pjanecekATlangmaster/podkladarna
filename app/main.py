@@ -1892,6 +1892,8 @@ async def api_create_job(request: Request):
     options["output_georef"] = _opt_bool("output_georef")
     # Terén DMR 5G (.laz) pro OCAD DEM – default off, jen Česko (pipeline jinde ignoruje).
     options["output_laz"] = _opt_bool("output_laz")
+    # Poznámky k povolení vstupu do terénu (RÚIAN / OSM) – default off, ZIP bez volby se nemění.
+    options["output_permits"] = _opt_bool("output_permits")
     # Podklady: 1 = stáhnout šablony předem, jinak (výchozí, i API bez volby) online šablony GDAL WMS (Petr 2026-11-08).
     options["output_references"] = _opt_bool("output_references")
     # Sentinel-2 jde vždy (online šablonu neumí – vybírá snímek bez mraků podle data);

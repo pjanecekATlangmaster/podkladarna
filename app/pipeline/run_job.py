@@ -56,7 +56,7 @@ from app.pipeline.job_options import (
 )
 from app.pipeline.job_grid import DEFAULT_RESOLUTION_M, write_job_grid
 from app.pipeline import dtm_summary
-from app.pipeline import terrain_laz
+from app.pipeline import permit_notes, terrain_laz
 from app.pipeline.dtm_import import clear_job_memo, start_dtm_prefetch
 from app.pipeline.technical_maps import foreign as foreign_technical_map
 from app.pipeline.residual_paved import start_residual_osm_prefetch
@@ -943,6 +943,7 @@ def run_job_pipeline(
     osm_prefetch = None
     dtm_prefetch = None
     vector_prefetch: VectorPrefetch | None = None
+    permits_job: permit_notes.PermitNotesJob | None = None
     if bbox:
         try:
             osm_prefetch = start_osm_prefetch(
@@ -1029,6 +1030,11 @@ def run_job_pipeline(
         # Sprint mimo Česko: letní NDVI a ortofoto země pro zpevněnou 401 (``open_paved``) na pozadí.
         if not cz_sources and job_has_sprint(preset_id, options):
             start_open_paved_prefetch(work_dir, tuple(bbox), log=raw_log)
+        # Volitelné poznámky k povolení (``output_permits``): RÚIAN / OSM na pozadí, ZIP na ně počká.
+        try:
+            permits_job = permit_notes.start(work_dir, tuple(bbox), options, log=raw_log)
+        except Exception as exc:
+            raw_log(f"Poznámky k povolení: přeskočeno ({exc})")
 
     lidar_work = work_dir / "lidar"
     if reused_from:
@@ -1499,6 +1505,7 @@ def run_job_pipeline(
         dtm_prefetch=dtm_prefetch,
         vector_prefetch=vector_prefetch,
         terrain_ground=merged if terrain_laz.wanted(options, cz_sources=cz_sources) else None,
+        permits_job=permits_job,
     )
     clear_job_memo()  # plochy DTM drží jen sestavení map tohoto jobu
     progress.finish_all()
@@ -1557,6 +1564,7 @@ def _package_output(
     dtm_prefetch=None,
     vector_prefetch: VectorPrefetch | None = None,
     terrain_ground: Path | None = None,
+    permits_job: "permit_notes.PermitNotesJob | None" = None,
 ) -> None:
     zip_path = output_dir / OUTPUT_ZIP_NAME
     if zip_path.exists():
@@ -1888,6 +1896,7 @@ def _package_output(
                 kp_cwd / terrain_laz.ZIP_DIR / terrain_laz.FILE_NAME,
                 log=log,
             )
+        permits_dir = permits_job.wait() if permits_job is not None else None
         t_zip = time.monotonic()
         if meta.get("withheld_images"):
             log(f"Podklady: {withheld_log_line(meta['withheld_images'], zip_lang(options))}")
@@ -1910,6 +1919,7 @@ def _package_output(
             include_cliffs=cliff_symbol != "off",
             georef_preview_dir=georef_dir,
             terrain_laz=terrain_file,
+            permit_notes_dir=permits_dir,
         )
         log(f"ZIP: zabaleno za {format_elapsed(time.monotonic() - t_zip)}")
     else:
