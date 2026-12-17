@@ -84,3 +84,32 @@ def test_parts_xml_rewritten_and_dropped():
     assert inside in out.objects_xml and point in out.objects_xml  # body se neořezávají
     assert "-500 -500" not in out.objects_xml
     assert '<coords count="2">50000 50000;100000 50000;</coords>' in out.objects_xml
+
+
+@pytest.mark.parametrize(
+    "co",
+    [
+        # táhla v sobě (c1 == c2)
+        [(-5000, 50000, 0), (20000, 50000, 1), (25000, 50000, 0), (25000, 50000, 0), (30000, 50000, 0)],
+        # začátek křivky shodný s předchozím bodem
+        [(-5000, 50000, 0), (20000, 50000, 0), (20000, 50000, 1), (25000, 50000, 0), (26000, 50000, 0), (30000, 50000, 0)],
+    ],
+)
+def test_degenerate_curve_kept_whole(co):
+    # Shodné body uvnitř křivky se nemažou: CurveStart musí mít za sebou dvě táhla a konec.
+    new = clip_coords(co, _Frame(SQUARE))
+    i = 0
+    while i < len(new):
+        if new[i][2] & 1:
+            assert i + 3 < len(new)
+            i += 3
+        i += 1
+    assert any(c[2] & 1 for c in new)
+
+
+def test_piece_end_is_not_curve_start():
+    # Křivka končí na vrcholu, za kterým další křivka vede ven: konec kusu nesmí nést CurveStart (Barrandov 102).
+    co = [(50_000, 50_000, 1), (70_000, 50_000, 0), (90_000, 50_000, 0), (99_999, 50_000, 1),
+          (99_999, 50_000, 0), (100_001, 50_000, 0), (100_001, 50_000, 0)]
+    new = clip_coords(co, _Frame(SQUARE))
+    assert new and not new[-1][2] & 1

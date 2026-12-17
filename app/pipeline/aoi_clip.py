@@ -235,13 +235,26 @@ def _emit(edges: list[tuple], frame: _Frame, *, close_flags: int) -> list[tuple[
         out.append((x, y, close_flags))
     else:
         x, y = xy(last)
-        out.append((x, y, (last[3] & ~(_FLAG_CLOSE | _FLAG_HOLE)) | close_flags))
-    # Dva po sobě shodné body (zaokrouhlení průsečíků) – druhý pryč, křivky nechat.
+        # Konec části nezačíná křivku (vrchol mohl být začátkem křivky, která leží mimo výřez).
+        out.append((x, y, (last[3] & ~(_FLAG_CLOSE | _FLAG_HOLE | _FLAG_CURVE)) | close_flags))
+    # Dva po sobě shodné body (zaokrouhlení průsečíků) – druhý pryč, křivky nechat: táhla ani konec
+    # křivky se nemažou, i když leží v krajním bodě (degenerovaná křivka), jinak by CurveStart neměl 3 body.
     dedup = [out[0]]
+    curve_left = 3 if out[0][2] & _FLAG_CURVE else 0
     for c in out[1:]:
-        if c[:2] == dedup[-1][:2] and not (dedup[-1][2] & _FLAG_CURVE) and not (c[2] & (_FLAG_CLOSE | _FLAG_HOLE)):
+        in_curve = curve_left > 0
+        curve_left = curve_left - 1 if in_curve else 0
+        if (
+            not in_curve
+            and c[:2] == dedup[-1][:2]
+            and not (dedup[-1][2] & _FLAG_CURVE)
+            and not (c[2] & (_FLAG_CLOSE | _FLAG_HOLE | _FLAG_CURVE))
+        ):
             continue
         dedup.append(c)
+        if not in_curve or curve_left == 0:
+            if c[2] & _FLAG_CURVE:
+                curve_left = 3
     return dedup
 
 
