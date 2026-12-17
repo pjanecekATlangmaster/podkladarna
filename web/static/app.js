@@ -3156,6 +3156,7 @@ const SETTINGS_CHIPS = [
   { id: "dtm", label: "DTM" },
   { id: "kp_osm_objects", label: t("web.js.settings.chip_osm") },
   { id: "output_georef", label: "GeoTIFF", bool: true },
+  { id: "output_laz", label: "LAZ", bool: true },
   { id: "osm_tags", label: t("web.js.settings.chip_osm_tags"), bool: true },
   {
     id: "sprint_residual_paved",
@@ -3345,6 +3346,27 @@ function selectedEstimateMinutes() {
   return mins;
 }
 
+/** Volba terénu .laz pro OCAD jen v Česku (mračno DMR 5G), s odhadem velikosti podle plochy výřezu. */
+function refreshLazOption() {
+  const wrap = document.getElementById("output-laz-wrap");
+  if (!wrap) return;
+  const cz = !lastSheets || (lastSheets.country || "CZ") === "CZ";
+  wrap.classList.toggle("hidden", !cz);
+  const box = document.getElementById("output_laz");
+  if (!cz && box) box.checked = false;
+  const est = document.getElementById("output-laz-estimate");
+  if (!est) return;
+  const area = lastSheets ? Number(lastSheets.area_km2) : NaN;
+  if (!cz || !(area > 0)) {
+    est.textContent = "";
+    return;
+  }
+  // Měřeno 2026-12-17 (1 km² + okraj 30 m): zástavba a rovina ~0,6 MB/km², strmý les ~2 MB/km².
+  const lo = Math.max(1, Math.round(area * 0.8));
+  const hi = Math.max(lo + 1, Math.round(area * 2.5));
+  est.textContent = t("web.js.laz.estimate", { lo, hi });
+}
+
 /** Orientační prodloužení jobu referenčními PNG pro zvolený výřez (rozdíl serverových odhadů). */
 function refreshReferencesEstimate() {
   const el = document.getElementById("references-estimate");
@@ -3438,6 +3460,7 @@ async function lookupSheets() {
     if (seq !== sheetsLookupSeq) return;
     lastSheets = data;
     renderProbeNote();
+    refreshLazOption();
     recentSourceOutage = data.recent_source_outage || null;
     renderRecentOutage();
     // Země výřezu: stav místních serverů (ČÚZK v Česku, PDOK v Nizozemsku …).

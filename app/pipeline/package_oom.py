@@ -1751,6 +1751,7 @@ def build_oom_zip(
     include_cliffs: bool = True,
     ruian_buildings: Path | None = None,
     georef_preview_dir: Path | None = None,
+    terrain_laz: Path | None = None,
 ) -> Path:
     dest_zip.parent.mkdir(parents=True, exist_ok=True)
     if dest_zip.exists():
@@ -1826,6 +1827,17 @@ def build_oom_zip(
             # Online šablony podkladů (GDAL WMS .xml, OSM .vrt) – ne pomocné *.aux.xml od GDAL.
             for path in online_template_files(reference_dir):
                 zf.write(path, f"references/{path.name}")
+        # Volitelný terén DMR 5G pro OCAD DEM (``output_laz``): samostatná složka, není to podklad pod mapu.
+        if terrain_laz is not None and Path(terrain_laz).is_file():
+            from app.pipeline import terrain_laz as _terrain_laz
+
+            # LAZ je už zkomprimovaný – deflate jen zdržuje.
+            zf.write(
+                terrain_laz,
+                f"{_terrain_laz.ZIP_DIR}/{_terrain_laz.FILE_NAME}",
+                compress_type=zipfile.ZIP_STORED,
+            )
+            zf.writestr(f"{_terrain_laz.ZIP_DIR}/README.txt", _terrain_laz.readme_text(metadata))
         temp = kp_cwd / "temp"
         if include_dxf and temp.is_dir():
             for zip_name, src in sorted(

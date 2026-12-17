@@ -7,6 +7,10 @@
 # Nadpis začíná „Verze X.Y – “ (anglicky „Version X.Y – “). PR s viditelnou změnou pro uživatele přidá záznam
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
+  - date: "2026-12-17"
+    scope: cz
+    title: "Verze 4.52 – volitelně terén DMR 5G jako .laz ve složce laz/ v ZIPu: stavitel z něj v OCADu udělá výškový model pro stoupání a Route Analyzer a nemusí listy hledat a stahovat z ČÚZK; výchozí ZIP i kresba se nemění"
+    title_en: "Version 4.52 – optional DMR 5G terrain as .laz in a laz/ folder in the ZIP: course setters build an elevation model in OCAD from it for climb and the Route Analyzer without downloading tiles from ČÚZK; the default ZIP and drawing are unchanged"
   - date: "2026-12-11"
     scope: intl
     title: "Verze 4.51 – sprint mimo Česko kreslí zpevněné plochy odhadnuté z leteckého snímku jen v pásu ulic mezi domy, a jen tam, kde chodníky nezná technická mapa, s vyhlazeným obrysem; nejisté plochy dál od ulic a mimo zástavbu zůstávají otevřeným terénem"
