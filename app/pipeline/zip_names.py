@@ -14,7 +14,6 @@ EN_DIRS: dict[str, str] = {
     "uzitecne": "useful",
     "v_plne_mape": "in_full_map",
     "vyrazene_filtry": "filtered_out",
-    "ocad_symboly": "ocad_symbols",
 }
 
 # Kmen souboru → anglický kmen (přípona zůstává: .png/.pgw, .shp/.shx/.dbf/.prj/.cpg, .xml …).

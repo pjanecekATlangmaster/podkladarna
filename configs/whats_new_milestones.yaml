@@ -8,6 +8,9 @@
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
   - date: "2026-12-17"
+    title: "Verze 4.52 – ZIP už neobsahuje složku s originálními sadami symbolů OCADu; mapa .omap i .ocd a její kresba se nemění"
+    title_en: "Version 4.52 – the ZIP no longer contains a folder with the original OCAD symbol sets; the .omap and .ocd map and its drawing are unchanged"
+  - date: "2026-12-17"
     scope: cz
     title: "Verze 4.52 – volitelně terén DMR 5G jako .laz ve složce laz/ v ZIPu: stavitel z něj v OCADu udělá výškový model pro stoupání a Route Analyzer a nemusí listy hledat a stahovat z ČÚZK; výchozí ZIP i kresba se nemění"
     title_en: "Version 4.52 – optional DMR 5G terrain as .laz in a laz/ folder in the ZIP: course setters build an elevation model in OCAD from it for climb and the Route Analyzer without downloading tiles from ČÚZK; the default ZIP and drawing are unchanged"

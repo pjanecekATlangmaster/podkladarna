@@ -238,35 +238,6 @@ def map_scale_from_preset_id(preset_id: str, presets: dict | None = None) -> int
     return 10000
 
 
-def _write_ocad_symbol_sets(
-    zf: zipfile.ZipFile, omap_paths: list[Path], metadata: dict
-) -> None:
-    """Originální OCAD sady symbolů (``ocad_symboly/``) k ``.omap`` v ZIPu.
-
-    Disciplína z přípony ``*-sprint|les|forest|mtbo.omap``, měřítko z metadat; každá
-    kombinace má vlastní sadu, stejná se do ZIPu přidá jen jednou.
-    """
-    from app.pipeline.oom_symbols import ocad_symbol_set_path
-
-    scale = parse_map_scale(metadata.get("scale") or metadata.get("map_scale"))
-    if scale is None:
-        return
-    seen: set[Path] = set()
-    for omap_path in omap_paths:
-        if not omap_path.is_file():
-            continue
-        from app.pipeline.clean_map import strip_variant_tag
-
-        stem = strip_variant_tag(omap_path.stem.removesuffix(CERTAIN_TAG))
-        tag = stem.rsplit("-", 1)[-1].lower()
-        tag = {v: k for k, v in DISCIPLINE_FILE_TAGS_EN.items()}.get(tag, tag)
-        path = ocad_symbol_set_path(tag, scale)
-        if path is None or path in seen:
-            continue
-        seen.add(path)
-        zf.write(path, f"ocad_symboly/{path.name}")
-
-
 def resolve_omap_job(
     map_scale: object,
     contour_interval: object = None,
@@ -834,9 +805,6 @@ def _oom_readme(meta: dict, *, sentinel_info: str = "", reference_dir: Path | No
         "   – odemkni v panelu symbolů; v OOM volitelně Převést na křivky.\n"
         f"{kp_steps}"
         "OCAD: otevřete stejnojmenný *.ocd (OCD12 z Mapper convert; lossy OK).\n"
-        "   Originální OCAD sada symbolů pro daný klíč je ve složce ocad_symboly/\n"
-        "   (ISOM / ISSprOM / ISMTBOM) – lze ji v OCADu použít k nahrazení symbolů\n"
-        "   (kódy symbolů se shodují).\n"
         "Soubor .omap OCAD nativně neotevře – zůstal pro OOM; případně DXF/SHP/PNG+PGW.\n\n"
         f"{_data_sources_line(meta)} Výstup jobu: CC BY 4.0 – mapa z podkladu musí uvést, že využila Podkladárnu:\n"
         f"{citation}\n"
@@ -1773,7 +1741,6 @@ def build_oom_zip(
                     ocd_path = omap_path.with_suffix(".ocd")
                     if ocd_path.is_file():
                         zf.write(ocd_path, ocd_path.name)
-            _write_ocad_symbol_sets(zf, omap_paths, metadata)
         # Popis Sentinel-2 jde do společného README k podkladům, ne jako zvláštní soubor.
         sentinel_txt = reference_dir / SENTINEL_INFO_NAME if reference_dir else None
         sentinel_info = (

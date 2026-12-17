@@ -67,31 +67,6 @@ def symbol_set_path(preset_id: str, scale: int) -> Path:
     return cz_path
 
 
-OCAD_DIR = CONFIG_DIR / "ocad"
-
-# Disciplína (přípona *-sprint/-les/-mtbo.omap) + měřítko → OCAD sada symbolů
-# (export z OCADu). Klíč je pro každou kombinaci jiný soubor.
-_OCAD_SYMBOL_SETS: dict[tuple[str, int], str] = {
-    ("sprint", 4000): "ISSprOM_2019_4000.ocd",
-    ("les", 7500): "ISOM_2017_10000.ocd",  # ISOM nemá samostatnou sadu pro 7500
-    ("les", 10000): "ISOM_2017_10000.ocd",
-    ("les", 15000): "ISOM_2017_15000.ocd",
-    ("mtbo", 5000): "ISMTBOM_2022_5000.ocd",
-    ("mtbo", 7500): "ISMTBOM_2022_7500.ocd",
-    ("mtbo", 10000): "ISMTBOM_2022_10000.ocd",
-    ("mtbo", 15000): "ISMTBOM_2022_15000.ocd",
-}
-
-
-def ocad_symbol_set_path(discipline: str, scale: int) -> Path | None:
-    """OCAD sada symbolů (.ocd) pro disciplínu a měřítko, nebo ``None``."""
-    name = _OCAD_SYMBOL_SETS.get((discipline, int(scale)))
-    if not name:
-        return None
-    path = OCAD_DIR / name
-    return path if path.is_file() else None
-
-
 def _isom_donor_path(mtbo_path: Path) -> Path:
     if "15000" in mtbo_path.name:
         return OOM_DIR / "ISOM_2017-2_15000.omap"
