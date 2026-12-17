@@ -8,7 +8,7 @@ from app.tool_env import apply_local_gis_env
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_DIR = APP_ROOT / "configs"
-APP_VERSION = "4.51.2"
+APP_VERSION = "4.52.0"
 
 # Product defaults for NAS Docker when compose injects empty SMTP_HOST= /
 # PUBLIC_BASE_URL= and host .env never got the SMTP lines. Not secrets.
@@ -355,6 +355,8 @@ DEFAULT_OPTIONS = {
     # Sentinel-2 jde vždy (main.py: bez výslovné volby True).
     "output_sentinel": True,
     "output_dxf": True,
+    # Ořez terénu DMR 5G (.laz) do ZIPu pro výškový model v OCADu – jen Česko, GUI checkbox, default off.
+    "output_laz": False,
     "output_zabaged_clean": False,
     # §10: default reuse AOI cache; True / PODKLADARNA_FORCE_REFRESH = přegenerovat.
     # GUI ve <details> Pokročilé (2026-10); běžný uživatel nepotřebuje.

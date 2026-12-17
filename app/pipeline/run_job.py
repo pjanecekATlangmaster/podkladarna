@@ -56,6 +56,7 @@ from app.pipeline.job_options import (
 )
 from app.pipeline.job_grid import DEFAULT_RESOLUTION_M, write_job_grid
 from app.pipeline import dtm_summary
+from app.pipeline import terrain_laz
 from app.pipeline.dtm_import import clear_job_memo, start_dtm_prefetch
 from app.pipeline.technical_maps import foreign as foreign_technical_map
 from app.pipeline.residual_paved import start_residual_osm_prefetch
@@ -1496,6 +1497,7 @@ def run_job_pipeline(
         ref_download=ref_download,
         dtm_prefetch=dtm_prefetch,
         vector_prefetch=vector_prefetch,
+        terrain_ground=merged if terrain_laz.wanted(options, cz_sources=cz_sources) else None,
     )
     clear_job_memo()  # plochy DTM drží jen sestavení map tohoto jobu
     progress.finish_all()
@@ -1553,6 +1555,7 @@ def _package_output(
     ref_download: ReferenceDownload | None = None,
     dtm_prefetch=None,
     vector_prefetch: VectorPrefetch | None = None,
+    terrain_ground: Path | None = None,
 ) -> None:
     zip_path = output_dir / OUTPUT_ZIP_NAME
     if zip_path.exists():
@@ -1875,6 +1878,15 @@ def _package_output(
             if output_georef_enabled(options)
             else None
         )
+        terrain_file = None
+        if terrain_ground is not None and bbox:
+            # Volitelný ořez terénu DMR 5G pro OCAD DEM (``output_laz``, jen Česko).
+            terrain_file = terrain_laz.export_terrain_laz(
+                terrain_ground,
+                crop_bounds_5514(*bbox, buffer_m=0.0),
+                kp_cwd / terrain_laz.ZIP_DIR / terrain_laz.FILE_NAME,
+                log=log,
+            )
         t_zip = time.monotonic()
         if meta.get("withheld_images"):
             log(f"Podklady: {withheld_log_line(meta['withheld_images'], zip_lang(options))}")
@@ -1896,6 +1908,7 @@ def _package_output(
             include_dxf=bool(options.get("output_dxf", True)),
             include_cliffs=cliff_symbol != "off",
             georef_preview_dir=georef_dir,
+            terrain_laz=terrain_file,
         )
         log(f"ZIP: zabaleno za {format_elapsed(time.monotonic() - t_zip)}")
     else:
