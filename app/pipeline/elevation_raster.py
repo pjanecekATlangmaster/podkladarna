@@ -2358,6 +2358,8 @@ TN_BUFFER_M = 20.0
 TN_BATCH = 40  # souborů na jednu žádost (služba má strop 500 MB, dlaždice ~2 MB)
 TN_WAIT_S = 900.0
 TN_POLL_S = 3.0
+TN_RETRIES = 3  # opakování žádosti merge po stavu -1 / 429 / 5xx / síti (job cba444146f3a)
+TN_RETRY_WAIT_S = 20.0  # odstup pokusů 20, 40, 60 s
 TN_MAX_ZIP_BYTES = 400_000_000
 _TN_INNER = re.compile(r"^(5h\d{9})_(DTM|DSMFirst)\.asc\.zip$")
 
@@ -2397,19 +2399,56 @@ def tn_tile_dir(tile: str) -> Path:
     return settings.CACHE_DIR / "it_trentino" / tile
 
 
+class _TnMergeFailed(RuntimeError):
+    """Služba merge žádost přijala, ale soubory nevydala (stav -1, ``success: false``) – chyba na její straně."""
+
+
 def _tn_merge(locations: list[str], dest: Path, *, log=None) -> Path:
+    """``_tn_merge_once`` s opakováním: stav -1 služby merge, HTTP 429 / 5xx a výpadek sítě jsou přechodné
+    (job cba444146f3a 2026-12-17: stav -1, tentýž výřez o půl hodiny později prošel 4× po sobě). Po vyčerpání
+    pokusů hláška výpadku služby (``source_gate.SERVICE_FAULT_TEXT``): job dostane zprávu o výpadku zdroje,
+    ne „výřez mimo pokrytí“, a nezapočítá se do limitů."""
+    import time
+    import urllib.error
+
+    for attempt in range(TN_RETRIES + 1):
+        try:
+            return _tn_merge_once(locations, dest, log=log)
+        except _TnMergeFailed as exc:
+            reason = str(exc)
+        except urllib.error.HTTPError as exc:
+            if not (exc.code >= 500 or exc.code == 429):
+                raise
+            reason = f"HTTP {exc.code}"
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
+            reason = f"síť: {getattr(exc, 'reason', exc)}"
+        if attempt >= TN_RETRIES:
+            raise RuntimeError(
+                f"Trentino: výšková služba má výpadek na své straně ({reason}, {TN_RETRIES + 1} pokusy); zkuste to později"
+            )
+        if log:
+            log(f"  Trentino: přechodná chyba služby merge ({reason}), pokus {attempt + 2}/{TN_RETRIES + 1}")
+        time.sleep(TN_RETRY_WAIT_S * (attempt + 1))
+    raise AssertionError("nedosažitelné")
+
+
+def _tn_merge_once(locations: list[str], dest: Path, *, log=None) -> Path:
     """Jedna žádost služby merge: počká na sloučení a stáhne ZIP se ZIPy dlaždic do ``dest``."""
     import time
 
     resp = json.loads(_tn_request(f"{TN_SERVICES}/merge", json.dumps({"files": locations}).encode()))
+    if not resp.get("id") or not resp.get("token"):
+        raise _TnMergeFailed(f"merge bez id ({str(resp)[:120]})")
     query = f"id={resp['id']}&token={resp['token']}"
     deadline = time.monotonic() + TN_WAIT_S
     while True:
         info = json.loads(_tn_request(f"{TN_SERVICES}/file/info?{query}", timeout=30.0))
         if info.get("state") == 1:
             break
-        if info.get("state") not in (0, None) or time.monotonic() > deadline:
-            raise RuntimeError(f"Trentino: služba merge nevydala soubory (stav {info.get('state')})")
+        if info.get("state") not in (0, None):
+            raise _TnMergeFailed(f"stav merge {info.get('state')}")
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"Trentino: služba merge nevydala soubory do {TN_WAIT_S / 60:.0f} min")
         time.sleep(TN_POLL_S)
     data = _tn_request(f"{TN_SERVICES}/file?{query}", timeout=600.0)
     if len(data) > TN_MAX_ZIP_BYTES:
