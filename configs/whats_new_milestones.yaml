@@ -8,6 +8,10 @@
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
   - date: "2026-12-17"
+    scope: intl
+    title: "Verze 4.53 – nová země Kanada (beta): terén a porost z celostátní mozaiky LiDARu 1 m (NRCan) tam, kde byl nálet, hlavně města a jih země; kresba z OpenStreetMap. Skotsko navíc bere LiDAR Vnějších Hebrid 2019 a nové dávky celostátního snímkování se objeví do týdne"
+    title_en: "Version 4.53 – new country Canada (beta): terrain and vegetation from the national 1 m LiDAR mosaic (NRCan) where it has been flown, mainly cities and the south; drawing from OpenStreetMap. Scotland also uses the 2019 Outer Hebrides LiDAR, and new batches of the national survey show up within a week"
+  - date: "2026-12-17"
     title: "Verze 4.52 – ZIP už neobsahuje složku s originálními sadami symbolů OCADu; mapa .omap i .ocd a její kresba se nemění"
     title_en: "Version 4.52 – the ZIP no longer contains a folder with the original OCAD symbol sets; the .omap and .ocd map and its drawing are unchanged"
   - date: "2026-12-17"

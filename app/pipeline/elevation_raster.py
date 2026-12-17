@@ -3546,22 +3546,23 @@ PROVIDERS["us_3dep"] = us_3dep_provider
 
 # --------------------------------------------------------------------------- GB-SCT: Scottish Remote Sensing Portal
 
-# Skotská vláda (Open Government Licence v3, bez klíče): DTM a DSM z LiDARu po fázích (Phase 1–6 2011–2022, Orkney
-# 2023, National LiDAR Programme 2025, pobřeží 2026), GeoTIFF Float32 dlaždicové s přehledy v S3 bucketu – čte se
-# jen okno výřezu přes /vsicurl. Výšky ODN, EPSG:27700 (nic se nepřevádí). Dlaždice mají jména podle mřížky OS
+# Skotská vláda a SEPA (Open Government Licence v3, bez klíče): DTM a DSM z LiDARu po fázích (Phase 1–6 2011–2022,
+# Outer Hebrides 2019, Orkney 2023, National LiDAR Programme 2025–2027, pobřeží 2026), GeoTIFF Float32 dlaždicové
+# s přehledy v S3 bucketu – čte se jen okno výřezu přes /vsicurl. Výšky ODN, EPSG:27700 (nic se nepřevádí). Dlaždice mají jména podle mřížky OS
 # (10 km ``NT27``, 5 km ``NT27NE``, 1 km ``NT2173``) a fáze se překrývají: seznam dlaždic se jednou za
 # ``SCT_INDEX_MAX_AGE_DAYS`` načte z výpisu bucketu do cache a novější fáze má přednost. Sady HES (Historic
 # Environment Scotland) jsou zčásti pod nekomerční licencí NCGL, proto se neberou.
 SCT_BUCKET = "https://srsp-open-data.s3.eu-west-2.amazonaws.com"
 SCT_CRS = "EPSG:27700"
 SCT_BUFFER_M = 20.0
-SCT_INDEX_MAX_AGE_DAYS = 30
+SCT_INDEX_MAX_AGE_DAYS = 7  # National LiDAR Programme přibývá po dávkách (do 2027 celé Skotsko)
 # (složka v bucketu, popis) od nejstarší po nejnovější – ve VRT vyhrává pozdější.
 SCT_DATASETS: tuple[tuple[str, str], ...] = (
     ("phase-1", "Phase 1 2011–2012"),
     ("phase-2", "Phase 2 2012–2014"),
     ("phase-3", "Phase 3 2012–2014"),
     ("phase-4", "Phase 4 2017–2019"),
+    ("outer-hebrides/2019", "Outer Hebrides 2019"),
     ("phase-5", "Phase 5 2020–2021"),
     ("phase-6", "Phase 6 2021–2022"),
     ("orkney-islands-council-23", "Orkney 2023"),
@@ -3832,6 +3833,46 @@ def nz_linz_provider(bounds, out_dir: Path, log=None) -> SourceRasters:
 
 
 PROVIDERS["nz_linz"] = nz_linz_provider
+
+
+# --------------------------------------------------------------------------- CA: HRDEM Mosaic 1 m (NRCan, CanElevation)
+
+CA_BUFFER_M = 20.0
+
+
+def ca_hrdem_coverage(bbox_wgs84: tuple[float, float, float, float]) -> float:
+    """Podíl výřezu s platným terénem HRDEM (z přehledů COG, hrubá mřížka 20 m)."""
+    from app.pipeline.reference_ca import CA_CRS, ca_index, item_urls
+
+    window = _bounds_in(bbox_wgs84, "EPSG:4326", CA_CRS)
+    urls = item_urls("dtm", bbox_wgs84, ca_index())
+    if not urls:
+        return 0.0
+    return float(sct_valid_mask([f"/vsicurl/{u}" for u in urls], window).mean())
+
+
+def ca_hrdem_provider(bounds, out_dir: Path, log=None) -> SourceRasters:
+    """Kanada: DTM a DSM 1 m z mozaiky HRDEM (NRCan) – okno výřezu z COG položek STAC přes /vsicurl."""
+    from app.pipeline.reference_ca import CA_CRS, ca_index, item_urls
+
+    window = _buffered(bounds, CA_CRS, CA_BUFFER_M)
+    bbox_wgs = _bounds_in(window, CA_CRS, "EPSG:4326")
+    items = ca_index()
+    out: dict[str, Path | None] = {}
+    for kind in ("dtm", "dsm"):
+        urls = item_urls(kind, bbox_wgs, items)
+        out[kind] = cog_windows(urls, window, CA_CRS, out_dir, f"ca_hrdem_{kind}", log=log) if urls else None
+    if out["dtm"] is None:
+        raise ElevationUnavailable("výřez je mimo pokrytí HRDEM (Kanada)")
+    share = float(sct_valid_mask([str(out["dtm"])], window).mean())
+    if share < COVERAGE_MIN_SHARE:
+        raise ElevationUnavailable(f"HRDEM pokrývá jen {share:.0%} výřezu; posuňte výřez do pokrytého území")
+    if out["dsm"] is None:
+        log_issue(log, "Kanada: povrch (DSM) pro výřez chybí, výška porostu se nespočítá")
+    return SourceRasters(out["dtm"], out["dsm"])
+
+
+PROVIDERS["ca_hrdem"] = ca_hrdem_provider
 
 
 # --------------------------------------------------------------------------- ES-VC: ICV listy MTN50 (MDT a MDS 1 m)
@@ -4488,6 +4529,7 @@ SOURCE_LABELS = {
     "es_an": "MDT a MDS PNOA-LiDAR 2020–21, Junta de Andalucía (REDIAM)",
     "es_ct": "MET a MDS LiDAR 2021–23, ICGC",
     "nz_linz": "LiDAR DEM a DSM 1 m, LINZ",
+    "ca_hrdem": "HRDEM Mosaic DTM a DSM 1 m, NRCan",
     "es_vc": "MDT a MDS LiDAR 2015–17, Institut Cartogràfic Valencià",
     "es_cl": "mračno PNOA-LiDAR 2025, Junta de Castilla y León (ITACyL)",
     USER_UPLOAD: "vlastní data zadavatele",
@@ -4501,6 +4543,7 @@ COVERAGE: dict[str, Callable[[tuple[float, float, float, float]], float]] = {
     "gb_sct": sct_coverage,
     "us_3dep": us_3dep_coverage,
     "nz_linz": nz_linz_coverage,
+    "ca_hrdem": ca_hrdem_coverage,
 }
 # Nasnímaná, ale ještě nezveřejněná data ve výřezu (jména projektů) – jen pro přesnější hlášku při nulovém pokrytí.
 COVERAGE_PENDING: dict[str, Callable[[tuple[float, float, float, float]], list[str]]] = {

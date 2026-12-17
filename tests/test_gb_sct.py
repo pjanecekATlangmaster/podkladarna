@@ -87,3 +87,18 @@ def test_valid_mask_counts_only_data(tmp_path):
     er._write_tif(path, arr, 320000.0, 671000.0, "EPSG:27700")
     share = er.sct_valid_mask([str(path)], (320000.0, 670900.0, 320100.0, 671000.0), cell_m=5.0).mean()
     assert abs(share - 0.25) < 0.05
+
+
+def test_outer_hebrides_keys_indexed(tmp_path, monkeypatch):
+    # Outer Hebrides 2019 má mezi druhem a mřížkou složku rozlišení (25cm / 50cm) a jména 1 km i 5 km.
+    monkeypatch.setattr(settings, "CACHE_DIR", tmp_path)
+
+    def fetch(url):
+        if "prefix=lidar%2Fouter-hebrides%2F2019%2Fdtm" in url:
+            return _listing(["lidar/outer-hebrides/2019/dtm/25cm/27700/gridded/NB4030_25CM_DTM_OUTERHEBRIDES2019.tif",
+                             "lidar/outer-hebrides/2019/dtm/50cm/27700/gridded/NA91NE_50CM_DTM_OUTERHEBRIDES2019.tif"])
+        return _listing([])
+
+    index = er.sct_index(fetch=fetch)
+    assert len(index["outer-hebrides/2019"]["dtm"]) == 2
+    assert [f for f, _, _ in er.sct_tiles("dtm", (140100.0, 930100.0, 140900.0, 930900.0), index)] == ["outer-hebrides/2019"]

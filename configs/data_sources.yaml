@@ -3477,7 +3477,7 @@ sources:
   kinds:
   - elevation
   - point_cloud
-  name: LiDAR for Scotland Phase 1–6, Orkney 2023, National LiDAR Programme 2025, Coastal 2026 (DTM a DSM, dlaždice)
+  name: LiDAR for Scotland Phase 1–6, Outer Hebrides 2019, Orkney 2023, National LiDAR Programme 2025–2027, Coastal 2026 (DTM a DSM, dlaždice)
   provider: Scottish Government (Scottish Remote Sensing Portal, JNCC)
   url: https://srsp-open-data.s3.eu-west-2.amazonaws.com/?list-type=2&prefix=lidar/
   info: https://remotesensingdata.gov.scot/about
@@ -3495,8 +3495,14 @@ sources:
   checked: 'Claude 2026-11-20: výpis bucketu bez účtu (ListObjectsV2), DTM a DSM GeoTIFF Float32 LZW dlaždicové s přehledy
     (Phase 1–2 1 m dlaždice 10 km, Phase 3–6 0,5 m dlaždice 5 km, NLP a Orkney 0,5 m 1 km), okno přes /vsicurl; metadata
     sad z api.remotesensing.data.gov.scot/search/collection/scotland-gov/* (useConstraints: OGL v3 a citace podle fáze;
-    sady HES zčásti NCGL). Pokrytí obdélníky dlaždic ~49 000 z 78 800 km² pevniny. · dřív Grok a opencode 2026-11-16.'
+    sady HES zčásti NCGL). Pokrytí obdélníky dlaždic ~49 000 z 78 800 km² pevniny. · dřív Grok a opencode 2026-11-16.
+    · Claude 2026-12-17: National LiDAR Programme (Scottish Land LiDAR Programme, Bluesky, 10 b/m², DTM a DSM 0,5 m,
+    nálety 05/2025–07/2027, vydání po dávkách) má v bucketu 5 933 dlaždic DTM 1 km (dávky 2026-04 a 2026-09); Outer
+    Hebrides 2019 (SEPA, OGL, citace „© SEPA (2019)“, 16 b/m²): 200 dlaždic 25 cm 1 km a 127 dlaždic 50 cm 5 km, COG,
+    data.gov.uk lidar-for-outer-hebrides-2019-25cm-dtm.'
   issues:
+  - 'National LiDAR Programme má do 07/2027 pokrýt celé Skotsko (Petr 2026-12-17: nově z části, brzy kompletní). Nové dávky
+    se berou samy: výpis bucketu se obnovuje po 7 dnech (``SCT_INDEX_MAX_AGE_DAYS``), složka se nemění.'
   - Není celé Skotsko, jen plochy fází (obdélníky dlaždic ~62 % pevniny, dlaždice bývají jen zčásti plné); výřez pod polovinou pokrytí /api/sheets odmítne (``elevation_coverage`` z přehledů dlaždic) a job také.
   - 'Phase 2 a 3 (DTM a DSM) mají v metadatech „Copyright Scottish Government and SEPA (2014). Fugro retain the commercial
     copyright. Open Government Licence v3“ – vztah ke komerčnímu užití nejasný, před prodejem ověřit. LAZ Phase 2 je
@@ -4314,3 +4320,121 @@ sources:
   - Konkrétní WCS URL se nepodařilo dohledat („Unnamed resource WCS“) – před napojením ověřit přes „Go to resource“.
   - Pouze interpolované DTM/DSM, ŽÁDNÉ otevřené LAZ mračno; katalog obsahuje jen 2012 a 2018.
   - 'Portál disclaimer: „works in progress … should not be considered as providing official records“.'
+
+# ----------------------------------------------------------------------------------------------- doplněno 2026-12-16 (OpenOrienteeringMap v4: výšky, které v registru chyběly; posouzeno 2026-12-17)
+- id: gb_nir_lidar
+  countries:
+  - GB-NIR
+  kinds:
+  - elevation
+  - point_cloud
+  name: OSNI LiDAR na OpenDataNI – DTM a DSM povodí, Lough Neagh, pobřeží a archeologických ploch
+  provider: Land & Property Services (Ordnance Survey of Northern Ireland), OpenDataNI
+  url: https://admin.opendatani.gov.uk/en/dataset/osni-open-data-river-basin-lidar-2012-dtms-and-dsms
+  info: https://admin.opendatani.gov.uk/
+  role: výšky
+  status: candidate
+  license:
+    class: public
+    name: Open Government Licence v3
+    url: https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+    attribution: Contains public sector information licensed under the Open Government Licence v3.0.
+  access: free
+  checked: '2026-12-16 karty OpenDataNI a data.gov.uk: River Basin LIDAR 2012 a 2013 (DTM a DSM 1 m, ASCII, OGL, lineage
+    „Approximately 14% of Northern Ireland is covered“), Lough Neagh 2017 (OGL, ASCII a LAS), pobřežní nálet 2021 (pás
+    ~200 m od čáry přílivu) a Historic Environment Division 2008–2014 (OGL, ~130 km²). Celostátní mozaika v katalogu není.
+    · Claude 2026-12-17: nezapojeno – jen ~14 % provincie, ZIPy po oblastech bez výřezu podle bbox.'
+  issues:
+  - 'Není celostátní model. OpenOrienteeringMap v4 uvádí u Severního Irska předpočítané vrstevnice z LiDARu; otevřená data
+    pokrývají jen část provincie (povodí ~14 %, okolí Lough Neagh, úzké pobřeží, archeologické plochy).'
+  - 'Povodí 2012 a 2013: dlaždice 1 km, mřížka 1 m, DTM i DSM, stažení po oblastech v ZIP. Mračno jen u náletů 2009 a 2010
+    (nepravidelná síť ~0,2 m). Lough Neagh 2017 je z dubna, ZIP povrchu a terénu do ~240 MB, LAS do ~750 MB.'
+  - 'Výřez podle bbox ani WCS tu není. Data nejsou podporovaný produkt LPS. Anglie, Wales a Skotsko jedou z vlastních
+    kompozitů (uk_ea, uk_wales_lidar, uk_scotland_lidar), tenhle záznam se jich netýká.'
+
+- id: au_ga_lidar_dem5
+  countries:
+  - AU
+  kinds:
+  - elevation
+  name: DEM Austrálie z LiDARu, mřížka 5 m (zalidněné pobřeží a města)
+  provider: Geoscience Australia
+  url: https://elevation.fsdf.org.au/
+  info: https://ecat.ga.gov.au/geonetwork/srv/api/records/22be4b55-2465-4320-e053-10a3070a5236
+  role: výšky
+  status: rejected
+  license:
+    class: public
+    name: CC BY 4.0
+    url: https://creativecommons.org/licenses/by/4.0/
+    attribution: Geoscience Australia, 2015. Digital Elevation Model (DEM) of Australia derived from LiDAR 5 Metre Grid.
+      https://doi.org/10.4225/25/5652419862E23
+  access: email
+  checked: '2026-12-16 katalog Geoscience Australia (CC BY 4.0, holý terén, 236 náletů 2001–2015, přes 245 000 km²: zalidněné
+    pobřeží, záplavová území Murray–Darling a jednotlivá města; z 1 m převzorkováno na 5 m) a stránka ELVIS (4. 11. 2026:
+    většina dat CC BY, výřez se připraví ke stažení). Citace a rozlišení také v katalogu Earth Engine AU/GA/AUSTRALIA_5M_DEM.
+    · Claude 2026-12-17: zamítnuto – bez povrchu (DSM) a objednávka výřezu e-mailem.'
+  issues:
+  - 'Jen holý terén, povrch (DSM) v téhle sadě není. Zeleň a budovy z výšek by neměly z čeho vzniknout. Svislá přesnost
+    zdrojů zhruba 0,30 m (95 %), vodorovná 0,80 m (95 %).'
+  - 'OpenOrienteeringMap v4 z australského LiDARu kreslí vrstevnice jen ve velkých městech. Novější 1 m a místy i DSM jsou
+    v ELVIS po jednotlivých náletech; licenci určuje správce sady (většina CC BY). Queensland mladší než 3 roky může být
+    placený. Objednávka výřezu chce e-mail a má strop 15 GB.'
+  - 'Kolem Perthu jsou v 5 m DEM známé díry (kolem 115,85° v. d. / 31,99° j. š., 115,72° / 33,75° a 115,10° / 33,43°).'
+
+- id: ca_on_lidar_dtm
+  countries:
+  - CA
+  kinds:
+  - elevation
+  name: Ontario Digital Terrain Model (z LiDARu, holý terén)
+  provider: Government of Ontario – Geospatial Ontario
+  url: https://geohub.lio.gov.on.ca/datasets/mnrf::ontario-digital-terrain-model-lidar-derived
+  info: https://data.ontario.ca/dataset/ontario-digital-terrain-model-lidar-derived
+  role: výšky
+  status: rejected
+  license:
+    class: public
+    name: Open Government Licence – Ontario
+    url: https://www.ontario.ca/page/open-government-licence-ontario
+    attribution: Contains information licensed under the Open Government Licence – Ontario.
+  access: free
+  checked: '2026-12-16 data.ontario.ca (OGL Ontario, holý terén, dlaždice 1 × 1 km v balících, parametry se liší podle
+    projektu, uvedený rozsah sběru 2014–2019, validace záznamu 2025-02-21) a text licence (komerční užití, povinná citace).
+    Náhled a omezené stažení: https://ws.geoservices.lrc.gov.on.ca/arcgis5/rest/services/Elevation/Ontario_DTM_LidarDerived/ImageServer
+    · Claude 2026-12-17: nahrazeno celostátní mozaikou HRDEM (ca_hrdem_elevation), která má terén i povrch a Ontario pokrývá.'
+  issues:
+  - 'Jen terén. Povrch (DSM) tahle sada nemá, zeleň z výšek by neměla z čeho vzniknout.'
+  - 'Pokrytí není celé Ontario. OpenOrienteeringMap v4 (Dixon, 2021) z GeoHubu MNRF předpočítal vrstevnice jen na části
+    provincie. Senzor a parametry se liší podle projektu; velikost buňky katalog neuvádí.'
+  - 'Stažení je po balících dlaždic 1 km, ne výřez podle bbox. ImageServer kreslí ve Web Mercator a je popsaný jako
+    prohlížení a omezené stažení – před napojením ověřit, že vrací výšky, ne jen obrázek.'
+
+- id: ca_hrdem_elevation
+  countries:
+  - CA
+  kinds:
+  - elevation
+  name: HRDEM Mosaic 1 m – DTM a DSM z leteckého LiDARu (CanElevation, COG po čtvercích 500 km)
+  provider: Natural Resources Canada (NRCan), CanElevation Series
+  url: https://datacube.services.geo.ca/stac/api/collections/hrdem-mosaic-1m
+  info: https://open.canada.ca/data/en/dataset/0fe65119-e96e-4a57-8bfe-9d9245fba06b
+  role: výšky
+  status: used
+  code: app/pipeline/elevation_raster.py (ca_hrdem), app/pipeline/reference_ca.py
+  provider_key: ca_hrdem
+  probe: ca_elevation
+  license:
+    class: public
+    name: Open Government Licence – Canada 2.0
+    url: https://open.canada.ca/en/open-government-licence-canada
+    attribution: Contains information licensed under the Open Government Licence – Canada.
+  access: free
+  checked: 'Claude 2026-12-17 (z cloudu): STAC kolekce hrdem-mosaic-1m license OGL-Canada-2.0, 58 položek (čtverce 500 km
+    v EPSG:3979), u každé COG DTM a DSM Float32 dlaždice 512 s přehledy, NoData −32767, výšky CGVD2013, bez klíče; okno
+    2 × 2 km u Ottawy za ~2 s. Terén i povrch platné v Torontu, Ottawě, Montrealu, Québecu, Vancouveru, Calgary, Canmore,
+    Winnipegu a Halifaxu. Text OGL Canada: komerční užití, úpravy i šíření s citací.'
+  issues:
+  - Pokrytí jen tam, kde byl nálet (950 projektů 2005–2025 v hrdem-lidar, hlavně jih země a města); výřez pod polovinou pokrytí /api/sheets i job odmítnou (``elevation_coverage`` z přehledů COG).
+  - Mozaika skládá projekty různého stáří a sezóny (novější má přednost); rok výřezu ani hustotu bodů zatím nečteme.
+  - Ortofoto ani obdoba DTM celostátně volně nejsou, kresba z OSM.
