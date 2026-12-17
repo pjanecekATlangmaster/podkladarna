@@ -69,6 +69,7 @@ from app.pipeline.reference_by import BY_ELEVATION_PROBE, BY_ORTHO_PROBE
 from app.pipeline.reference_gb import GB_EA_PROBE, SCT_ELEVATION_PROBE, WLS_ELEVATION_PROBE
 from app.pipeline.reference_pl import PL_ELEVATION_PROBE, PL_ORTHO_PROBE, PL_SHEET_PROBE
 from app.pipeline.reference_lu import LU_ELEVATION_PROBE, LU_ORTHO_PROBE
+from app.pipeline.reference_ca import CA_ELEVATION_PROBE
 from app.pipeline.reference_nz import NZ_ELEVATION_PROBE
 from app.pipeline.reference_es import (
     AN_ELEVATION_PROBE,
@@ -583,6 +584,15 @@ PROBES: tuple[Probe, ...] = (
         method="HEAD",
         fatal=True,
         countries=("NZ",),
+    ),
+    # Kanada: GET kolekce STAC HRDEM Mosaic 1 m (NRCan; HEAD vrací 405), COG leží v bucketu CanElevation na AWS.
+    Probe(
+        "ca_elevation",
+        "Výšky HRDEM (Kanada) – DTM a DSM 1 m",
+        (CA_ELEVATION_PROBE,),
+        "Bez výšek se mapa nevytvoří (terén ani výška porostu).",
+        fatal=True,
+        countries=("CA",),
     ),
     # Valencie: HEAD jednoho listu MDT ICV (úložiště souborů; seznam listů z WFS je v cache 30 dní).
     Probe(
