@@ -591,7 +591,7 @@ Ruční test po deployi (job s testovacími daty, preset např. Sprint, stažen�
 - **Poznámky k povolení vstupu do terénu** (4.54.0, Petr 2026-11-18 a 2026-12-17, `app/pipeline/permit_notes.py`, volba
   `output_permits`, výchozí vypnuto): složka `povoleni/` (`permits/`) v ZIPu se stránkou HTML a v Česku `parcely.csv`. Česko z RÚIAN
   MapServeru (obce, MČ, KÚ, ORP = orgán státní správy lesů, kraj, chráněná území 30–67 s odkazem AOPK a orgánem, parcely s odkazem do
-  Nahlížení do KN), **nikdy jména vlastníků**; mimo Česko chráněná území z OSM (jen tagy) a odkaz na katastr země (`FOREIGN_CADASTRE`).
+  Nahlížení do KN), **nikdy jména vlastníků**; mimo Česko chráněná území a správní celky z OSM s podílem výřezu odhadnutým z mřížky 10 × 10 bodů `is_in` (jeden dotaz Overpass, 4.54.1) a odkaz na katastr země (`FOREIGN_CADASTRE`); parcely v zahraničí ne (vlastníci jsou placení / s oprávněným zájmem, EEA Natura 2000 byla 17. 12. mimo provoz).
   Stahuje se na pozadí od startu jobu, ZIP čeká nejvýš `WAIT_S`; kresba beze změny.
 - **Dětská hřiště z OSM se z DTM zeleně nevystřihují** (`DTM_GREEN_KEEP_KINDS`); parkoviště a pěší zóny ano.
 - **Generalizace v lese a MTBO (2.46.3, Petr Retest 6 2026-10-28, kiosek u Lidlu):** budova pod 0,25 mm² mapy (`BUILDING_MIN_AREA_MM2`,
