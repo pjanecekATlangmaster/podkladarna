@@ -252,7 +252,7 @@ T = {
         "detail": "details",
         "failed": "Some data could not be downloaded ({what}); the overview is incomplete.",
         "source": "Source: RÚIAN © ČÚZK (CC BY 4.0), protected area data of AOPK ČR in RÚIAN.",
-        "source_osm": "Source: protected areas © OpenStreetMap contributors (ODbL).",
+        "source_osm": "Source: protected areas and administrative units © OpenStreetMap contributors (ODbL).",
         "admin_kinds": {
             "kraj": "Region",
             "orp": "Municipality with extended powers",
@@ -324,14 +324,15 @@ T = {
             (
                 "Forest and local authorities",
                 "Many countries regulate organised events in forests (notice to the forest authority or the forest "
-                "owner) and in public spaces (municipality). Check the national rules and your orienteering "
-                "federation's guidance.",
+                "owner) and in public spaces. Ask the municipality ({obce}) – it usually knows the forest owners, "
+                "hunters and local rules – and check your orienteering federation's guidance.",
             ),
         ],
         "osm_protected_note": (
-            "Protected areas from OpenStreetMap (name, type and operator as tagged; list may be incomplete, no area "
-            "share)."
+            "Protected areas from OpenStreetMap (name, type and operator as tagged; the list may be incomplete). The "
+            "share of the map area is estimated from a 10 × 10 grid of points; – means a small area between them."
         ),
+        "col_share_est": "Share of map (est.)",
         "col_operator": "Operator",
         "col_web": "Website",
         "cadastre_link": " – {url}",
@@ -340,7 +341,7 @@ T = {
 # Česká stránka mimo Česko (Omapic česky) – krátké texty, zbytek anglicky by mátl; vlastní překlad.
 T["cs"].update(
     {
-        "source_osm": "Zdroj: chráněná území © přispěvatelé OpenStreetMap (ODbL).",
+        "source_osm": "Zdroj: chráněná území a správní celky © přispěvatelé OpenStreetMap (ODbL).",
         "foreign_who": [
             (
                 "Vlastníci pozemků",
@@ -355,13 +356,15 @@ T["cs"].update(
             (
                 "Lesy a obce",
                 "Řada zemí upravuje organizované akce v lese (oznámení lesnímu úřadu nebo vlastníkovi lesa) "
-                "i na veřejných prostranstvích (obec). Ověřte národní pravidla a pokyny svazu orientačního běhu.",
+                "i na veřejných prostranstvích. Obraťte se na obec ({obce}) – obvykle zná vlastníky lesů, myslivce "
+                "a místní pravidla – a ověřte pokyny svazu orientačního běhu.",
             ),
         ],
         "osm_protected_note": (
-            "Chráněná území z OpenStreetMap (název, druh a správce podle tagů; seznam nemusí být úplný, bez podílu "
-            "plochy)."
+            "Chráněná území z OpenStreetMap (název, druh a správce podle tagů; seznam nemusí být úplný). Podíl "
+            "výřezu je odhad z mřížky 10 × 10 bodů; – znamená malé území mezi body."
         ),
+        "col_share_est": "Podíl výřezu (odhad)",
         "col_operator": "Správce",
         "col_web": "Web",
         "cadastre_link": " – {url}",
@@ -431,6 +434,7 @@ class Report:
     parcels: list[dict] = field(default_factory=list)
     parcels_truncated: bool = False
     osm_protected: list[dict] = field(default_factory=list)
+    osm_admin: list[dict] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
 
 
@@ -524,16 +528,110 @@ def _collect_parcels(rep: Report, bounds_5514, box) -> None:
     rep.parcels_truncated = True
 
 
-OVERPASS_QL = (
-    "[out:json][timeout:60];"
-    "(nwr[boundary=protected_area]({s},{w},{n},{e});nwr[leisure=nature_reserve]({s},{w},{n},{e}););out tags;"
-    "is_in({lat},{lon})->.a;"
-    "(area.a[boundary=protected_area];area.a[leisure=nature_reserve];);out tags;"
+# Mimo Česko: chráněná území a správní celky z OSM. Podíl plochy výřezu se odhadne z mřížky SAMPLE_N × SAMPLE_N bodů
+# (``is_in`` v jednom dotazu Overpass, ~5 s); území mezi body (malá) se doplní dotazem na obálku výřezu bez podílu.
+SAMPLE_N = 10
+OSM_AREA_FILTER = (
+    "(area.a[boundary=protected_area];area.a[leisure=nature_reserve];area.a[boundary=national_park];"
+    'area.a[boundary=administrative][admin_level~"^[4-8]$"];);'
 )
 
 
+def foreign_ql(bbox_wgs84, n: int = SAMPLE_N) -> str:
+    w, s, e, nn = bbox_wgs84
+    parts = [
+        "[out:json][timeout:90];",
+        f"(nwr[boundary=protected_area]({s},{w},{nn},{e});nwr[leisure=nature_reserve]({s},{w},{nn},{e});"
+        f"nwr[boundary=national_park]({s},{w},{nn},{e}););out tags;make p n=-1;out;",
+    ]
+    for i in range(n):
+        for j in range(n):
+            lon = w + (e - w) * (i + 0.5) / n
+            lat = s + (nn - s) * (j + 0.5) / n
+            parts.append(f"is_in({lat:.6f},{lon:.6f})->.a;{OSM_AREA_FILTER}out tags;make p n={i * n + j};out;")
+    return "".join(parts)
+
+
+def _protected_kind(tags: dict) -> str:
+    return (
+        tags.get("protection_title") or tags.get("designation")
+        or ("national_park" if tags.get("boundary") == "national_park" else "")
+        or tags.get("leisure") or tags.get("boundary") or ""
+    )
+
+
+def parse_foreign(elements: list[dict], rep: Report, n: int = SAMPLE_N) -> None:
+    """Rozdělí odpověď ``foreign_ql`` po značkách ``p``: první blok = obálka, další = body mřížky."""
+    blocks: list[list[dict]] = []
+    cur: list[dict] = []
+    for el in elements:
+        if el.get("type") == "p":
+            blocks.append(cur)
+            cur = []
+        else:
+            cur.append(el)
+    if not blocks:
+        return
+    samples = blocks[1:]
+    total = max(1, len(samples))
+    prot: dict[tuple[str, str], dict] = {}
+    admin: dict[int, dict] = {}
+
+    def _prot_entry(tags: dict) -> dict | None:
+        name = tags.get("name") or ""
+        if not name:
+            return None
+        kind = _protected_kind(tags)
+        key = (name, kind)
+        if key not in prot:
+            web = tags.get("website") or tags.get("contact:website") or ""
+            prot[key] = {
+                "name": name,
+                "type": kind,
+                "operator": tags.get("operator") or "",
+                "web": web if web.startswith(("https://", "http://")) else "",
+                "hits": 0,
+            }
+        return prot[key]
+
+    for el in blocks[0]:
+        _prot_entry(el.get("tags") or {})
+    for block in samples:
+        seen_p: set[int] = set()
+        for el in block:
+            tags = el.get("tags") or {}
+            if tags.get("boundary") == "administrative":
+                aid = el.get("id")
+                if aid in admin:
+                    admin[aid]["hits"] += 1
+                elif tags.get("name"):
+                    try:
+                        level = int(tags.get("admin_level") or 0)
+                    except ValueError:
+                        level = 0
+                    admin[aid] = {
+                        "name": tags["name"],
+                        "level": level,
+                        "title": tags.get("name:prefix") or tags.get("admin_title") or "",
+                        "hits": 1,
+                    }
+                continue
+            entry = _prot_entry(tags)
+            if entry is not None and id(entry) not in seen_p:
+                seen_p.add(id(entry))
+                entry["hits"] += 1
+    for entry in prot.values():
+        entry["share"] = entry.pop("hits") / total if samples else None
+        rep.osm_protected.append(entry)
+    rep.osm_protected.sort(key=lambda r: (-(r["share"] or 0), r["name"].lower()))
+    for entry in admin.values():
+        entry["share"] = entry.pop("hits") / total
+        rep.osm_admin.append(entry)
+    rep.osm_admin.sort(key=lambda r: (r["level"], -r["share"], r["name"].lower()))
+
+
 def collect_foreign(bbox_wgs84, country: str, lang: str, log=None) -> Report:
-    """Mimo Česko: chráněná území z OSM (jen tagy) a odkaz na katastr země."""
+    """Mimo Česko: chráněná území a správní celky z OSM s odhadem podílu plochy a odkaz na katastr země."""
     from app.pipeline.osm_paths import overpass_mirrors
     from app.pipeline.fetch_zabaged import USER_AGENT
 
@@ -541,8 +639,7 @@ def collect_foreign(bbox_wgs84, country: str, lang: str, log=None) -> Report:
     lat = (s + n) / 2
     area = abs(e - w) * 111_320 * math.cos(math.radians(lat)) * abs(n - s) * 110_574
     rep = Report(country=country, lang=lang, area_m2=area)
-    ql = OVERPASS_QL.format(s=s, w=w, n=n, e=e, lat=lat, lon=(w + e) / 2)
-    body = urllib.parse.urlencode({"data": ql}).encode("utf-8")
+    body = urllib.parse.urlencode({"data": foreign_ql(bbox_wgs84)}).encode("utf-8")
     elements = None
     for url in overpass_mirrors():
         try:
@@ -558,29 +655,12 @@ def collect_foreign(bbox_wgs84, country: str, lang: str, log=None) -> Report:
     if elements is None:
         rep.failed.append("OpenStreetMap")
     else:
-        seen: set[tuple[str, str]] = set()
-        for el in elements:
-            tags = el.get("tags") or {}
-            name = tags.get(f"name:{lang}") or tags.get("name") or ""
-            kind = (
-                tags.get("protection_title") or tags.get("designation") or tags.get("leisure")
-                or tags.get("boundary") or ""
-            )
-            if not name or (name, kind) in seen:
-                continue
-            seen.add((name, kind))
-            web = tags.get("website") or tags.get("contact:website") or ""
-            rep.osm_protected.append(
-                {
-                    "name": name,
-                    "type": kind,
-                    "operator": tags.get("operator") or "",
-                    "web": web if web.startswith(("https://", "http://")) else "",
-                }
-            )
-        rep.osm_protected.sort(key=lambda r: r["name"].lower())
+        parse_foreign(elements, rep)
     if log:
-        log(f"Poznámky k povolení: {len(rep.osm_protected)} chráněných území z OSM")
+        log(
+            f"Poznámky k povolení: {len(rep.osm_protected)} chráněných území a "
+            f"{len(rep.osm_admin)} správních celků z OSM"
+        )
         if rep.failed:
             log(f"Poznámky k povolení: nestaženo {', '.join(rep.failed)}")
     return rep
@@ -634,6 +714,24 @@ def _protected_contact(item: dict, rep: Report) -> str:
         office = t["contact_np"] if in_np else (t["contact_aopk"] if in_chko else kraj_office)
         return f"{office}; {t['contact_natura']}"
     return ""
+
+
+def _admin_level_name(level: int, lang: str) -> str:
+    """Obecný název úrovně OSM ``admin_level``, když celek nemá vlastní (``name:prefix`` / ``admin_title``)."""
+    if level <= 4:
+        return "region" if lang == "en" else "region / země"
+    if level < 8:
+        return "district" if lang == "en" else "okres / obvod"
+    return "municipality" if lang == "en" else "obec"
+
+
+def _foreign_local_units(rep: Report) -> str:
+    """Nejpodrobnější úroveň správních celků do 8 (obce) s podílem aspoň 5 % – pro odstavec „koho žádat“."""
+    levels = [a["level"] for a in rep.osm_admin if a["level"] <= 8]
+    if not levels:
+        return ""
+    deepest = max(levels)
+    return ", ".join(a["name"] for a in rep.osm_admin if a["level"] == deepest and a["share"] >= 0.05)
 
 
 def _table(head: list[str], rows: list[list[str]]) -> str:
@@ -747,20 +845,31 @@ def render_html(rep: Report, *, map_name: str = "", created: str = "") -> str:
     else:
         parts.append(f"<h2>{esc(t['protected'])}</h2>")
         parts.append(f"<p>{esc(t['osm_protected_note'])}</p>")
+        osm_share = lambda v: (_fmt_share(v, lang) if v else "–") if v is not None else ""  # noqa: E731
         if rep.osm_protected:
             rows = [
-                [esc(p["name"]), esc(p["type"]), esc(p["operator"]), _a(p["web"], p["web"]) if p["web"] else ""]
+                [esc(p["name"]), esc(p["type"]), osm_share(p.get("share")), esc(p["operator"]),
+                 _a(p["web"], p["web"]) if p["web"] else ""]
                 for p in rep.osm_protected
             ]
-            parts.append(_table([t["col_name"], t["col_type"], t["col_operator"], t["col_web"]], rows))
+            parts.append(
+                _table([t["col_name"], t["col_type"], t["col_share_est"], t["col_operator"], t["col_web"]], rows)
+            )
         else:
             parts.append(f"<p>{esc(t['protected_none'])}</p>")
+        if rep.osm_admin:
+            parts.append(f"<h2>{esc(t['admin'])}</h2>")
+            rows = [
+                [esc(a["title"] or _admin_level_name(a["level"], lang)), esc(a["name"]), osm_share(a["share"])]
+                for a in rep.osm_admin
+            ]
+            parts.append(_table([t["col_type"], t["col_name"], t["col_share_est"]], rows))
+        local = _foreign_local_units(rep)
         cad = FOREIGN_CADASTRE.get(rep.country.split("-")[0])
-        cad_text = t["cadastre_link"].format(url=cad) if cad else ""
         parts.append(f"<h2>{esc(t['who'])}</h2><ol>")
         for head, text in t["foreign_who"]:
-            body = esc(text.format(cadastre="§CAD§"))
-            body = body.replace("§CAD§", (" – " + _a(cad, cad)) if cad_text else "")
+            body = esc(text.format(cadastre="§CAD§", obce=local or "?"))
+            body = body.replace("§CAD§", (" – " + _a(cad, cad)) if cad else "")
             parts.append(f"<li><b>{esc(head)}.</b> {body}</li>")
         parts.append("</ol>")
         parts.append(f'<p class="muted">{esc(t["source_osm"])}</p>')
