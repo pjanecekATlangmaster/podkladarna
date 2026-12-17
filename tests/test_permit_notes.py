@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import csv
 import io
+import json
 import zipfile
 from pathlib import Path
 
@@ -99,7 +100,11 @@ def test_failed_layer_is_reported_not_fatal(monkeypatch):
     assert "incomplete" in pn.render_html(rep)
 
 
-def test_foreign_report_from_osm(monkeypatch):
+def _osm_area(aid, **tags):
+    return {"type": "area", "id": aid, "tags": tags}
+
+
+def test_foreign_report_from_osm_with_sampled_shares(monkeypatch):
     class Resp(io.BytesIO):
         def __enter__(self):
             return self
@@ -107,17 +112,32 @@ def test_foreign_report_from_osm(monkeypatch):
         def __exit__(self, *a):
             return False
 
-    body = (
-        b'{"elements":[{"type":"relation","tags":{"name":"Park X","boundary":"protected_area",'
-        b'"protection_title":"Nationalpark","operator":"Verwaltung","website":"https://park.example"}},'
-        b'{"type":"area","tags":{"name":"Park X","boundary":"protected_area","protection_title":"Nationalpark"}}]}'
-    )
+    park = dict(name="Park X", boundary="protected_area", protection_title="Nationalpark",
+                operator="Verwaltung", website="https://park.example")
+    marker = lambda n: {"type": "p", "id": n}  # noqa: E731
+    elements = [_osm_area(1, **park), _osm_area(2, name="Klein", leisure="nature_reserve"), marker(-1)]
+    for i in range(4):  # mřížka 2 × 2: park ve 3 bodech, obec ve všech, dvě obce úrovně 8 napůl
+        elements.append(_osm_area(10, name="Gemeinde A" if i < 2 else "Gemeinde B", boundary="administrative",
+                                  admin_level="8"))
+        elements.append(_osm_area(20, name="Land", boundary="administrative", admin_level="4",
+                                  **{"name:prefix": "Bundesland"}))
+        if i < 3:
+            elements.append(_osm_area(1, **park))
+        elements.append(marker(i))
+    rep = pn.Report(country="AT", lang="en", area_m2=1e6)
+    pn.parse_foreign(elements, rep, n=2)
+    assert [(p["name"], p["share"]) for p in rep.osm_protected] == [("Park X", 0.75), ("Klein", 0.0)]
+    land = next(a for a in rep.osm_admin if a["level"] == 4)
+    assert land["share"] == 1.0 and land["title"] == "Bundesland"
+
+    body = json.dumps({"elements": elements}).encode()
     monkeypatch.setattr("app.pipeline.osm_paths.overpass_mirrors", lambda: ["https://overpass.example/api"])
     monkeypatch.setattr(pn.urllib.request, "urlopen", lambda req, timeout=0: Resp(body))
+    monkeypatch.setattr(pn, "SAMPLE_N", 2)
     rep = pn.collect_foreign((10.0, 50.0, 10.01, 50.01), "AT", "en")
-    assert [p["name"] for p in rep.osm_protected] == ["Park X"]
     page = pn.render_html(rep)
-    assert "Nationalpark" in page and "https://www.bev.gv.at/" in page and "OpenStreetMap" in page
+    assert "Nationalpark" in page and "75.0 %" in page and "https://www.bev.gv.at/" in page
+    assert "Bundesland" in page and "OpenStreetMap" in page
 
 
 @pytest.mark.parametrize(
