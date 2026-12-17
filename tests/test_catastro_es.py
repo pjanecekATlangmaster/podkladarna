@@ -168,6 +168,10 @@ def test_fetch_foral_pages_and_dedups():
     feats, nbytes = catastro_es.fetch_foral((0.0, 0.0, 900.0, 900.0), [svc], fetch=fake)
     assert [q["startIndex"] for q in calls] == [["0"], ["1000"]]
     assert [f["properties"]["id"] for f in feats] == ["S", "T1000"] and nbytes > 0
+    # služba, která startIndex ignoruje (vždy plná stránka), job nezacyklí
+    full = _foral_collection(_foral_building("S", SQ, title="functional"), returned=1000)
+    with pytest.raises(RuntimeError, match="žádná dlaždice"):
+        catastro_es.fetch_foral((0.0, 0.0, 900.0, 900.0), [svc], fetch=lambda _u: full)
 
 
 def test_fetch_foral_area_limit_and_failures():

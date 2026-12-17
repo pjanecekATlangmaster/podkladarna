@@ -93,6 +93,7 @@ FORAL_LABEL = "katastry Bizkaia, Gipuzkoa, Araba"
 FORAL_TILE_M = 1000.0  # Gipuzkoa ~8 MB / km² (GML s atributy), 1 km² ~10 s
 FORAL_WORKERS = 3
 FORAL_MAX_AREA_KM2 = 40.0
+FORAL_MAX_PAGES = 30  # pojistka stránkování (1 km² centra Bilbaa ~950 budov), služba ignorující startIndex nezacyklí job
 
 
 def wfs_url(bounds: tuple[float, float, float, float]) -> str:
@@ -585,6 +586,8 @@ def fetch_foral(
                 if returned < page:
                     break
                 start += page
+                if start >= page * FORAL_MAX_PAGES:
+                    raise RuntimeError(f"víc než {FORAL_MAX_PAGES} stránek po {page}")
         except Exception as exc:  # jedna dlaždice nesmí shodit celou technickou mapu
             failed.append(f"{name}: {type(exc).__name__}: {exc}"[:160])
         return feats, nbytes
