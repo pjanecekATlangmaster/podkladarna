@@ -8,6 +8,9 @@
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
   - date: "2026-12-17"
+    title: "Verze 4.54 – volitelně poznámky k povolení vstupu do terénu ve složce povoleni/ v ZIPu: v Česku chráněná území s orgánem, na který se obrátit, obce, katastrální území, úřad pro oznámení akce v lese, pozemky podle druhu a seznam parcel s odkazem do katastru (bez jmen vlastníků), v zahraničí chráněná území z OpenStreetMap a odkaz na katastr země; mapa se nemění"
+    title_en: "Version 4.54 – optional notes on land access permits in a permits/ folder in the ZIP: in the Czech Republic protected areas with whom to contact, municipalities, cadastral areas, the office to notify about a forest event, land by type and a parcel list linked to the cadastre (no owner names); abroad protected areas from OpenStreetMap and a link to the national cadastre; the map does not change"
+  - date: "2026-12-17"
     scope: intl
     title: "Verze 4.53 – nová země Kanada (beta): terén a porost z celostátní mozaiky LiDARu 1 m (NRCan) tam, kde byl nálet, hlavně města a jih země; kresba z OpenStreetMap. Skotsko navíc bere LiDAR Vnějších Hebrid 2019 a nové dávky celostátního snímkování se objeví do týdne"
     title_en: "Version 4.53 – new country Canada (beta): terrain and vegetation from the national 1 m LiDAR mosaic (NRCan) where it has been flown, mainly cities and the south; drawing from OpenStreetMap. Scotland also uses the 2019 Outer Hebrides LiDAR, and new batches of the national survey show up within a week"

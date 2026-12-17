@@ -1216,6 +1216,7 @@ def find_duplicate_active_job(
             str(opts.get("site") or ""),
             resolve_osm_tags(opts),
             bool(opts.get("output_laz")),
+            bool(opts.get("output_permits")),
         )
 
     want = _fp(options)

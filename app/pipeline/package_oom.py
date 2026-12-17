@@ -1720,6 +1720,7 @@ def build_oom_zip(
     ruian_buildings: Path | None = None,
     georef_preview_dir: Path | None = None,
     terrain_laz: Path | None = None,
+    permit_notes_dir: Path | None = None,
 ) -> Path:
     dest_zip.parent.mkdir(parents=True, exist_ok=True)
     if dest_zip.exists():
@@ -1805,6 +1806,12 @@ def build_oom_zip(
                 compress_type=zipfile.ZIP_STORED,
             )
             zf.writestr(f"{_terrain_laz.ZIP_DIR}/README.txt", _terrain_laz.readme_text(metadata))
+        # Volitelné poznámky k povolení vstupu do terénu (``output_permits``); složka už má jméno podle jazyka.
+        if permit_notes_dir is not None:
+            from app.pipeline import permit_notes as _permit_notes
+
+            for path, arc in _permit_notes.zip_entries(permit_notes_dir, zip_texts_en.zip_lang(metadata)):
+                raw_zf.write(path, arc)
         temp = kp_cwd / "temp"
         if include_dxf and temp.is_dir():
             for zip_name, src in sorted(
