@@ -690,3 +690,21 @@ def test_build_oom_zip_includes_ortho_jpeg_tiles_and_world_files(tmp_path: Path)
         "references/katastr.pgw",
     ):
         assert name in names
+
+
+@pytest.mark.parametrize("lang, tag", [("cs", "sprint"), ("cs", "les"), ("en", "forest")])
+def test_zip_has_no_ocad_symbol_sets(tmp_path: Path, lang, tag):
+    # Originální sady symbolů OCAD se do ZIPu nepřibalují (licence OCAD, Petr 2026-12-17).
+    kp = tmp_path / "kp"
+    kp.mkdir()
+    omap = tmp_path / f"mapa-{tag}.omap"
+    omap.write_text("x")
+    dest = tmp_path / "o.zip"
+    meta = {"label": "test", "scale": 4000 if tag == "sprint" else 10000, "lang": lang}
+    build_oom_zip(kp, dest, zabaged_clean=None, metadata=meta, omap_paths=[omap])
+    with zipfile.ZipFile(dest) as zf:
+        names = zf.namelist()
+        texts = "".join(zf.read(n).decode("utf-8") for n in names if n.endswith(".txt"))
+    assert omap.name in names
+    assert not any(n.startswith(("ocad_symboly/", "ocad_symbols/")) or n.endswith(".ocd") for n in names)
+    assert "ocad_symbol" not in texts
