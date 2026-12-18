@@ -386,6 +386,8 @@ def test_map_options(client):
     assert body["contours_by_scale"]["4000"] == [2.0, 2.5, 5.0]
     assert body["contours_by_scale"]["10000"] == [5.0]
     assert body["default_contour_by_scale"]["4000"] == 2.5
+    assert body["custom"]["step"] == 500
+    assert body["custom"]["ranges"] == {"sprint": [3000, 5000], "les": [5000, 15000], "mtbo": [5000, 25000]}
 
 
 @pytest.mark.parametrize(
@@ -396,6 +398,13 @@ def test_map_options(client):
         ("10000", {"map_types": ["les", "mtbo"]}, 200, ["les", "mtbo"]),
         ("10000", {"map_types": "xyz"}, 400, None),
         ("10000", {"map_types_form": "1"}, 400, None),  # GUI bez zaškrtnutí
+        # Vlastní měřítko posuvníkem: typ mapy z karty, rozsah podle typu, hrubší než 1:15 000 jen MTBO.
+        ("12500", {"map_kind": "les"}, 200, ["les"]),
+        ("20000", {"map_kind": "mtbo"}, 200, ["mtbo"]),
+        ("3000", {"map_kind": "sprint"}, 200, None),
+        ("20000", {"map_kind": "mtbo", "map_types": ["les", "mtbo"]}, 400, None),
+        ("20000", {"map_kind": "les"}, 400, None),
+        ("12700", {}, 400, None),
     ],
 )
 def test_create_job_map_types(client, monkeypatch, scale, extra, status, expected):
@@ -953,7 +962,7 @@ def test_mtbo_scale_7500_in_web():
     from app.i18n import render_placeholders
 
     html = render_placeholders((root / "index.html").read_text(encoding="utf-8"), "cs")
-    assert any("MTBO" in ln and "1:7500" in ln for ln in html.splitlines() if "map-kind-card" in ln)
+    assert any("MTBO" in ln and "1:25 000" in ln for ln in html.splitlines() if "map-kind-card" in ln)
 
 
 # (země předchozího jobu, země nového, převzít LAZ) – u hranice (České Velenice / Gmünd) je tentýž výřez

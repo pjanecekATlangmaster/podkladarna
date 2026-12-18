@@ -12,6 +12,7 @@ from pathlib import Path
 from app.pipeline.dxf_products import (
     collect_dxf_for_zip,
 )
+from app import i18n
 from app.guide_text import CZ_ATTRIBUTION, zip_about_txt
 from app.pipeline.aopk_trees import build_aopk_tree_parts, load_aopk_tree_points
 from app.pipeline.contours_gdal import (
@@ -131,6 +132,25 @@ DEFAULT_CONTOUR_BY_SCALE: dict[int, float] = {
     10000: 5.0,
     15000: 5.0,
 }
+# Vlastní měřítko (Petr 2026-12-18): posuvník po SCALE_STEP v rozsahu podle typu mapy. Presety
+# MAP_SCALES jdou dál svou cestou v ``resolve_omap_job`` (kresba beze změny).
+SCALE_STEP = 500
+SCALE_RANGES: dict[str, tuple[int, int]] = {
+    "sprint": (3000, 5000),
+    "les": (5000, 15000),
+    "mtbo": (5000, 25000),
+}
+MIN_MAP_SCALE = min(lo for lo, _ in SCALE_RANGES.values())
+MAX_MAP_SCALE = max(hi for _, hi in SCALE_RANGES.values())
+MAP_KINDS: tuple[str, ...] = ("sprint", "les", "mtbo")
+# Ekvidistance vlastního měřítka: (nejvýš měřítko, povolené, výchozí); hrubá měřítka i 10 m.
+CUSTOM_CONTOUR_RULES: tuple[tuple[int, tuple[float, ...], float], ...] = (
+    (5000, (2.0, 2.5, 5.0), 2.5),
+    (7500, (2.0, 2.5, 5.0), 5.0),
+    (15000, (5.0,), 5.0),
+    (19500, (5.0, 10.0), 5.0),
+    (MAX_MAP_SCALE, (5.0, 10.0), 10.0),
+)
 # Kresba v .omap končí na vybraném obdélníku. Širší výřez (LiDAR, stažení vektorů)
 # zůstává jen pro výpočet u okraje; do mapy se z něj nic nedostane.
 CLIP_MARGIN_M = 0.0
@@ -172,7 +192,7 @@ def map_scale_from_scalefactor(scalefactor: float) -> int:
 
 
 def parse_map_scale(raw: object) -> int | None:
-    """Vrátí jedno z MAP_SCALES, nebo None."""
+    """Vrátí měřítko (presety MAP_SCALES nebo násobek SCALE_STEP v MIN–MAX), jinak None."""
     if raw is None or raw == "":
         return None
     try:
@@ -185,7 +205,17 @@ def parse_map_scale(raw: object) -> int | None:
             value = int(round(float(raw)))
     except (TypeError, ValueError):
         return None
-    return value if value in MAP_SCALES else None
+    if value in MAP_SCALES:
+        return value
+    if MIN_MAP_SCALE <= value <= MAX_MAP_SCALE and value % SCALE_STEP == 0:
+        return value
+    return None
+
+
+def parse_map_kind(raw: object) -> str | None:
+    """Typ mapy z karty GUI (sprint / les / mtbo), jinak None."""
+    text = str(raw or "").strip().lower()
+    return text if text in MAP_KINDS else None
 
 
 def parse_contour_interval(raw: object) -> float | None:
@@ -199,18 +229,54 @@ def parse_contour_interval(raw: object) -> float | None:
     except (TypeError, ValueError):
         return None
     # Normalizuj 2.50 → 2.5 apod.
-    for known in (2.0, 2.5, 5.0):
+    for known in (2.0, 2.5, 5.0, 10.0):
         if abs(value - known) < 1e-6:
             return known
     return None
 
 
+def _custom_contour_rule(map_scale: int) -> tuple[tuple[float, ...], float]:
+    for top, allowed, default in CUSTOM_CONTOUR_RULES:
+        if int(map_scale) <= top:
+            return allowed, default
+    return CUSTOM_CONTOUR_RULES[-1][1], CUSTOM_CONTOUR_RULES[-1][2]
+
+
 def allowed_contours_for_scale(map_scale: int) -> tuple[float, ...]:
-    return CONTOURS_BY_SCALE.get(int(map_scale), (5.0,))
+    if int(map_scale) in CONTOURS_BY_SCALE:
+        return CONTOURS_BY_SCALE[int(map_scale)]
+    return _custom_contour_rule(map_scale)[0]
 
 
 def default_contour_for_scale(map_scale: int) -> float:
-    return DEFAULT_CONTOUR_BY_SCALE.get(int(map_scale), 5.0)
+    if int(map_scale) in DEFAULT_CONTOUR_BY_SCALE:
+        return DEFAULT_CONTOUR_BY_SCALE[int(map_scale)]
+    return _custom_contour_rule(map_scale)[1]
+
+
+def map_kind_for(map_scale: object, preset_id: str | None = None, map_kind: object = None) -> str:
+    """Typ mapy: volba karty, u presetů podle měřítka, u vlastního měřítka podle presetu jobu, jinak podle měřítka."""
+    kind = parse_map_kind(map_kind)
+    if kind:
+        return kind
+    pid = str(preset_id or "").strip()
+    scale = parse_map_scale(map_scale) or 0
+    if scale in MAP_SCALES:  # presety drží svůj význam (1:4000 = sprint) bez ohledu na preset jobu
+        return "sprint" if scale == 4000 else "les"
+    if pid.startswith("sprint"):
+        return "sprint"
+    if pid and scale > SCALE_RANGES["les"][1]:
+        return "mtbo"
+    if pid:
+        return "les"
+    if scale and scale <= SCALE_RANGES["sprint"][1]:
+        return "sprint"
+    return "mtbo" if scale > SCALE_RANGES["les"][1] else "les"
+
+
+def scale_in_range(map_scale: int, map_kind: str) -> bool:
+    lo, hi = SCALE_RANGES.get(map_kind, (MIN_MAP_SCALE, MAX_MAP_SCALE))
+    return lo <= int(map_scale) <= hi
 
 
 def _pick_preset(preferred: str, fallbacks: tuple[str, ...], presets: dict) -> str:
@@ -246,8 +312,12 @@ def resolve_omap_job(
     *,
     presets: dict | None = None,
     preset_id_fallback: str | None = None,
+    map_kind: object = None,
 ) -> dict:
     """Z měřítka + ekvidistance odvodí preset a seznam omap disciplín.
+
+    ``map_kind`` (karta GUI sprint / les / mtbo) určuje typ mapy u vlastního měřítka a hlídá jeho
+    rozsah (``SCALE_RANGES``); bez něj typ podle presetu jobu, jinak podle měřítka.
 
     Vrací dict:
       map_scale, preset_id, scalefactor, contour_interval, indexcontours,
@@ -261,7 +331,14 @@ def resolve_omap_job(
     if scale is None and preset_id_fallback:
         scale = map_scale_from_preset_id(preset_id_fallback, presets)
     if scale is None:
-        raise ValueError("Neplatné nebo chybějící měřítko (4000 / 7500 / 10000 / 15000).")
+        raise ValueError(
+            f"Neplatné nebo chybějící měřítko (1:{MIN_MAP_SCALE}–1:{MAX_MAP_SCALE} po {SCALE_STEP})."
+        )
+    kind = map_kind_for(scale, preset_id_fallback, map_kind)
+    explicit_kind = parse_map_kind(map_kind)
+    if explicit_kind and not scale_in_range(scale, explicit_kind):
+        lo, hi = SCALE_RANGES[explicit_kind]
+        raise ValueError(i18n.Msg("api.job.scale_range", scale=scale, min=lo, max=hi))
 
     allowed = allowed_contours_for_scale(scale)
     contour = parse_contour_interval(contour_interval)
@@ -288,7 +365,9 @@ def resolve_omap_job(
     indexcontours = 5.0 * float(contour)
     scalefactor = scale / 10000.0
 
-    if scale == 4000:
+    if scale not in MAP_SCALES or (kind == "sprint") != (scale == 4000):
+        disciplines, kp_preset = _custom_scale_disciplines(scale, kind, contour, presets)
+    elif scale == 4000:
         if abs(contour - 2.5) < 1e-6:
             kp_preset = _pick_preset(
                 "sprint_2_5m", ("sprint_2m", "sprint_2_5m"), presets
@@ -337,12 +416,35 @@ def resolve_omap_job(
 
     return {
         "map_scale": scale,
+        "map_kind": kind,
         "preset_id": kp_preset,
         "scalefactor": scalefactor,
         "contour_interval": float(contour),
         "indexcontours": indexcontours,
         "disciplines": disciplines,
     }
+
+
+def _custom_scale_disciplines(
+    scale: int, kind: str, contour: float, presets: dict
+) -> tuple[list[tuple[str, str, int]], str]:
+    """Disciplíny vlastního měřítka: presety podle typu mapy, sady značek vybere ``symbol_set_path`` podle měřítka.
+
+    Les jen do 1:15 000, hrubší měřítko jen MTBO.
+    """
+    if kind == "sprint":
+        preferred = "sprint_2_5m" if abs(contour - 2.5) < 1e-6 else "sprint_2m"
+        kp_preset = _pick_preset(preferred, ("sprint_2m", "sprint_2_5m"), presets)
+        return [("sprint", kp_preset, scale)], kp_preset
+    forest_id = _pick_preset(
+        "forest_7500" if scale <= 7500 else "forest_10000", ("forest_10000", "forest_7500"), presets
+    )
+    mtbo_id = _pick_preset(
+        "mtbo_10000" if scale < 15000 else "mtbo_15000", ("mtbo_10000", "mtbo_15000"), presets
+    )
+    if scale > SCALE_RANGES["les"][1]:
+        return [("mtbo", mtbo_id, scale)], mtbo_id
+    return [("les", forest_id, scale), ("mtbo", mtbo_id, scale)], forest_id
 
 
 def resolve_discipline_presets(
@@ -352,6 +454,7 @@ def resolve_discipline_presets(
     map_scale: object = None,
     contour_interval: object = None,
     map_types: "list[str] | tuple[str, ...] | None" = None,
+    map_kind: object = None,
 ) -> list[tuple[str, str, int]]:
     """Vrátí [(tag, preset_id, scale), ...] podle měřítka (ne vždy všechny disciplíny).
 
@@ -363,6 +466,7 @@ def resolve_discipline_presets(
         contour_interval,
         presets=presets,
         preset_id_fallback=selected_preset_id,
+        map_kind=map_kind,
     )
     disciplines = list(resolved["disciplines"])
     if map_types is not None:

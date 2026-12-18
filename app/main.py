@@ -84,8 +84,11 @@ from app.pipeline.job_options import (
 )
 from app.pipeline.package_oom import (
     CONTOURS_BY_SCALE,
+    CUSTOM_CONTOUR_RULES,
     DEFAULT_CONTOUR_BY_SCALE,
     MAP_SCALES,
+    SCALE_RANGES,
+    SCALE_STEP,
     resolve_omap_job,
 )
 from app.settings import (
@@ -826,6 +829,15 @@ def api_map_options():
         },
         "default_contour_by_scale": {
             str(scale): val for scale, val in DEFAULT_CONTOUR_BY_SCALE.items()
+        },
+        # Vlastní měřítko posuvníkem: krok, rozsah podle typu mapy a ekvidistance (max měřítko, povolené, výchozí).
+        "custom": {
+            "step": SCALE_STEP,
+            "ranges": {kind: list(rng) for kind, rng in SCALE_RANGES.items()},
+            "contour_rules": [
+                {"max_scale": top, "contours": list(vals), "default": default}
+                for top, vals, default in CUSTOM_CONTOUR_RULES
+            ],
         },
     }
 
@@ -1650,12 +1662,15 @@ async def api_create_job(request: Request):
     map_scale_raw = _form_str(form, "map_scale").strip()
     contour_raw = _form_str(form, "contour_interval").strip()
     preset_id = _form_str(form, "preset_id").strip()
+    # Karta „Typ mapy“ (sprint / les / mtbo): u vlastního měřítka určuje typ mapy a hlídá rozsah.
+    map_kind_raw = (_form_str(form, "map_kind") or _form_str(form, "map_kind_ui")).strip()
     try:
         if map_scale_raw:
             resolved = resolve_omap_job(
                 map_scale_raw,
                 contour_raw or None,
                 presets=presets,
+                map_kind=map_kind_raw or None,
             )
         elif preset_id:
             # Zpětná kompatibilita starých klientů / iterace z jobu s preset_id.
@@ -1676,7 +1691,7 @@ async def api_create_job(request: Request):
     # Typy map (les / MTBO) jen u lesních měřítek; bez pole výchozí podle měřítka (API klienti).
     # GUI posílá skryté `map_types_form`, protože nezaškrtnutý checkbox se neodešle vůbec.
     map_types: list[str] | None = None
-    if int(resolved["map_scale"]) != 4000:
+    if not preset_id.startswith("sprint"):
         map_types_raw = _form_list(form, "map_types")
         if "map_types" not in form and "map_types_form" not in form:
             map_types = default_map_types(resolved["map_scale"])
@@ -1687,6 +1702,9 @@ async def api_create_job(request: Request):
                     400,
                     i18n.Msg("api.job.map_type_missing"),
                 )
+        # Hrubší měřítko než 1:15 000 je jen pro MTBO (``SCALE_RANGES``).
+        if int(resolved["map_scale"]) > SCALE_RANGES["les"][1] and "les" in map_types:
+            raise HTTPException(400, i18n.Msg("api.job.forest_scale_max"))
 
     if (worker.is_busy() or worker.is_draining()) and not worker.can_accept_job():
         raise HTTPException(
@@ -1741,7 +1759,7 @@ async def api_create_job(request: Request):
     # Strop podle měřítka: sprint 4 km², 1:7500 vždy 15 km², les bez MTBO 15 km²,
     # MTBO v 1:10 000 a 1:15 000 20 km². Kontrola na serveru, GUI jde obejít.
     scale = int(resolved["map_scale"])
-    is_sprint = scale <= 5000 or str(preset_id).startswith("sprint")
+    is_sprint = str(preset_id).startswith("sprint")
     has_mtbo = (
         str(preset_id).startswith("mtbo")
         if map_types is None
@@ -1752,7 +1770,7 @@ async def api_create_job(request: Request):
     if area > cap + 1e-6:
         if is_sprint:
             raise HTTPException(400, sprint_area_hint(area, width_km, height_km))
-        if scale == 7500 or not has_mtbo:
+        if scale <= 7500 or not has_mtbo:
             raise HTTPException(400, forest_area_hint(area, width_km, height_km))
         raise HTTPException(400, mtbo_area_hint(area, width_km, height_km, scale))
     # Listy SM5: preferuj výsledek z /api/sheets (UI už ověřilo) – ušetří další ArcGIS call.
@@ -1805,6 +1823,7 @@ async def api_create_job(request: Request):
         "sm5_sheets": [s["mapnom"] for s in sheets],
         "client_ip": remote_ip,
         "map_scale": resolved["map_scale"],
+        "map_kind": resolved["map_kind"],
         "scalefactor": resolved["scalefactor"],
         "contour_interval": resolved["contour_interval"],
         "indexcontours": resolved["indexcontours"],

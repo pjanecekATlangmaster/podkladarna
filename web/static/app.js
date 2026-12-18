@@ -148,7 +148,33 @@ let mapOptions = {
     10000: 5,
     15000: 5,
   },
+  custom: {
+    step: 500,
+    ranges: { sprint: [3000, 5000], les: [5000, 15000], mtbo: [5000, 25000] },
+    contour_rules: [
+      { max_scale: 5000, contours: [2, 2.5, 5], default: 2.5 },
+      { max_scale: 7500, contours: [2, 2.5, 5], default: 5 },
+      { max_scale: 15000, contours: [5], default: 5 },
+      { max_scale: 19500, contours: [5, 10], default: 5 },
+      { max_scale: 25000, contours: [5, 10], default: 10 },
+    ],
+  },
 };
+
+/** Vlastní měřítko: pravidlo ekvidistance pro měřítko mimo presety (presety mají svou tabulku). */
+function customContourRule(scale) {
+  const rules = (mapOptions.custom && mapOptions.custom.contour_rules) || [];
+  return rules.find((r) => Number(scale) <= r.max_scale) || rules[rules.length - 1] || { contours: [5], default: 5 };
+}
+
+function contoursForScale(scale) {
+  return mapOptions.contours_by_scale[scale] || customContourRule(scale).contours;
+}
+
+function defaultContourForScale(scale) {
+  const preset = mapOptions.default_contour_by_scale[scale];
+  return preset != null ? preset : customContourRule(scale).default;
+}
 
 function formatContourLabel(meters) {
   const n = Number(meters);
@@ -176,9 +202,9 @@ function currentMapKind() {
   return el ? el.value : "les";
 }
 
-/** Typ mapy podle měřítka a typů (4000 → sprint; jen mtbo → MTBO; jinak les). */
-function mapKindFor(scale, types) {
-  if (Number(scale) === 4000) return "sprint";
+/** Typ mapy uloženého jobu: uložený typ, jinak podle měřítka (do 1:5000 sprint); jen mtbo → MTBO; jinak les. */
+function mapKindFor(scale, types, kind) {
+  if (kind === "sprint" || (!kind && Number(scale) <= 5000)) return "sprint";
   if (Array.isArray(types) && types.length === 1 && types[0] === "mtbo") return "mtbo";
   return "les";
 }
@@ -190,19 +216,131 @@ function filterScaleOptions(kind, preferred) {
   if (!allScaleOptions) allScaleOptions = [...sel.options].filter((o) => o.value);
   const allowed = MAP_KIND_SCALES[kind] || MAP_KIND_SCALES.les;
   let want = Number(preferred != null ? preferred : sel.value);
-  if (!allowed.includes(want)) want = MAP_KIND_DEFAULT_SCALE[kind];
+  const custom = customScaleOption();
+  const inRange = scaleInKindRange(want, kind);
   sel.innerHTML = "";
   for (const o of allScaleOptions) {
-    if (allowed.includes(Number(o.value))) sel.appendChild(o);
+    if (o === custom || allowed.includes(Number(o.value))) sel.appendChild(o);
   }
-  sel.value = String(want);
+  if (!allowed.includes(want) && inRange) {
+    setCustomScale(want, kind);
+    sel.selectedIndex = [...sel.options].indexOf(custom);
+  } else {
+    if (!allowed.includes(want)) want = MAP_KIND_DEFAULT_SCALE[kind];
+    sel.value = String(want);
+  }
+  syncCustomScaleUi();
+}
+
+// --- Vlastní měřítko posuvníkem (položka „Jiné měřítko…“ nese hodnotu posuvníku) ---
+function customScaleOption() {
+  const sel = document.getElementById("map_scale");
+  return sel ? (allScaleOptions || [...sel.options]).find((o) => o.dataset.custom === "1") || null : null;
+}
+
+function customScaleSelected() {
+  const sel = document.getElementById("map_scale");
+  const opt = sel && sel.selectedOptions ? sel.selectedOptions[0] : null;
+  return Boolean(opt && opt.dataset.custom === "1");
+}
+
+function kindScaleRange(kind) {
+  const ranges = (mapOptions.custom && mapOptions.custom.ranges) || {};
+  return ranges[kind] || ranges.les || [5000, 15000];
+}
+
+function scaleInKindRange(scale, kind) {
+  const [lo, hi] = kindScaleRange(kind);
+  const step = (mapOptions.custom && mapOptions.custom.step) || 500;
+  return Number.isFinite(scale) && scale >= lo && scale <= hi && scale % step === 0;
+}
+
+function formatScale(scale) {
+  return `1 : ${Number(scale).toLocaleString(LOCALE)}`;
+}
+
+/** Nastaví posuvník (rozsah podle typu mapy) a hodnotu položky „Jiné měřítko…“. */
+function setCustomScale(scale, kind) {
+  const range = document.getElementById("map_scale_custom");
+  const opt = customScaleOption();
+  if (!range || !opt) return;
+  const [lo, hi] = kindScaleRange(kind || currentMapKind());
+  range.min = String(lo);
+  range.max = String(hi);
+  range.step = String((mapOptions.custom && mapOptions.custom.step) || 500);
+  const value = Math.min(hi, Math.max(lo, Number(scale) || Number(range.value) || lo));
+  range.value = String(value);
+  opt.value = String(range.value);
+  opt.textContent = t("web.js.scale.custom_option", { scale: formatScale(range.value) });
+}
+
+/** Velikost výřezu na papíře (cm) – při tažení výřezu i po odpovědi /api/sheets. */
+let scalePaperKm = null;
+
+function setScalePaperSize(wKm, hKm) {
+  scalePaperKm = wKm > 0 && hKm > 0 ? { w: wKm, h: hKm } : null;
+  syncCustomScaleUi();
+}
+
+/** Sada značek, kterou server pro typ mapy a měřítko použije (``oom_symbols.symbol_set_path``). */
+function symbolSetLabel(kind, scale) {
+  if (kind === "sprint") return "ISSprOM 1:4000";
+  const base = kind === "mtbo" ? "ISMTBOM" : "ISOM";
+  return scale >= 15000 ? `${base} 1:15 000` : `${base} 1:10 000 (150 %)`;
+}
+
+function paperFormatFor(wCm, hCm) {
+  const long = Math.max(wCm, hCm);
+  const short = Math.min(wCm, hCm);
+  if (long <= 29.7 && short <= 21) return "A4";
+  if (long <= 42 && short <= 29.7) return "A3";
+  if (long <= 59.4 && short <= 42) return "A2";
+  return "";
+}
+
+function syncCustomScaleUi() {
+  const box = document.getElementById("scale-custom");
+  if (!box) return;
+  const on = customScaleSelected();
+  box.classList.toggle("hidden", !on);
+  if (!on) return;
+  const range = document.getElementById("map_scale_custom");
+  const scale = Number(range.value);
+  const kind = currentMapKind();
+  const [lo, hi] = kindScaleRange(kind);
+  const readout = document.getElementById("scale-custom-value");
+  if (readout) readout.textContent = formatScale(scale);
+  const ends = document.getElementById("scale-custom-range");
+  if (ends) ends.textContent = t("web.js.scale.range", { min: formatScale(lo), max: formatScale(hi) });
+  const sym = document.getElementById("scale-custom-symbols");
+  if (sym) sym.textContent = t("web.js.scale.symbols", { set: symbolSetLabel(kind, scale) });
+  const paper = document.getElementById("scale-custom-paper");
+  if (paper) {
+    if (scalePaperKm) {
+      const w = (scalePaperKm.w * 100000) / scale;
+      const h = (scalePaperKm.h * 100000) / scale;
+      const fmt = paperFormatFor(w, h);
+      const size = `${Math.round(w)} × ${Math.round(h)} cm`;
+      paper.textContent = fmt
+        ? t("web.js.scale.paper_fits", { size, format: fmt })
+        : t("web.js.scale.paper", { size });
+    } else {
+      paper.textContent = t("web.js.scale.paper_no_bbox");
+    }
+  }
 }
 
 /** Viditelnost a popisky checkboxů: ten odpovídající kartě je skrytý a zaškrtnutý, druhý je „Navíc“. */
 function updateMapKindUi() {
   const kind = currentMapKind();
+  // Hrubší měřítko než 1:15 000 je jen pro MTBO: lesní mapu navíc nenabízet.
+  const noForest = currentScale() > kindScaleRange("les")[1];
+  const les = document.getElementById("map_type_les");
+  if (noForest && les) les.checked = false;
+  // Bez lesní mapy navíc nezbývá co volit: celý blok typů skrýt.
+  if (noForest) document.getElementById("map-types-wrap")?.classList.add("hidden");
   for (const t of ["les", "mtbo"]) {
-    document.getElementById(`map_type_${t}_row`)?.classList.toggle("hidden", t === kind);
+    document.getElementById(`map_type_${t}_row`)?.classList.toggle("hidden", t === kind || (t === "les" && noForest));
   }
 }
 
@@ -212,7 +350,7 @@ function setMapKind(kind, preferredScale) {
   if (radio) radio.checked = true;
   filterScaleOptions(kind, preferredScale);
   const scale = Number(document.getElementById("map_scale").value);
-  rebuildContourOptions(mapOptions.default_contour_by_scale[scale]);
+  rebuildContourOptions(defaultContourForScale(scale));
   applyMapTypeDefaults(scale);
 }
 
@@ -226,9 +364,10 @@ function setMapTypes(types) {
 /** Při změně měřítka: výchozí typy map a zobrazení bloku (sprint ho nemá). */
 function applyMapTypeDefaults(scale) {
   const wrap = document.getElementById("map-types-wrap");
-  if (wrap) wrap.classList.toggle("hidden", !(Number(scale) > 5000));
+  const sprint = currentMapKind() === "sprint";
+  if (wrap) wrap.classList.toggle("hidden", sprint);
   // Typ mapy z karty má přednost před výchozím podle měřítka; druhý typ zůstává, jak je.
-  if (Number(scale) > 5000) {
+  if (!sprint) {
     const kind = currentMapKind();
     const el = document.getElementById(`map_type_${kind === "mtbo" ? "mtbo" : "les"}`);
     if (el) el.checked = true;
@@ -236,7 +375,8 @@ function applyMapTypeDefaults(scale) {
   updateMapKindUi();
   // Mezery v residential kreslí jen sprint (les a MTBO je nepoužijí).
   const residualWrap = document.getElementById("residual-paved-wrap");
-  if (residualWrap) residualWrap.classList.toggle("hidden", Number(scale) !== 4000);
+  if (residualWrap) residualWrap.classList.toggle("hidden", !sprint);
+  syncCustomScaleUi();
   updateOutputHints();
   updateSubmitButtonLabel();
   // Sprint a les mají menší strop plochy: ověřený výřez znovu posoudit podle měřítka.
@@ -245,13 +385,13 @@ function applyMapTypeDefaults(scale) {
 
 function disciplinesForScale(scale) {
   const s = Number(scale);
-  if (s === 4000) {
+  if (Number.isFinite(s) && s > 0 && currentMapKind() === "sprint") {
     return {
       count: 1,
       text: t("web.js.map.omap_sprint"),
     };
   }
-  if (s === 7500 || s === 10000 || s === 15000) {
+  if (Number.isFinite(s) && s > 0) {
     const types = selectedMapTypes();
     if (!types.length) {
       return { count: 0, text: t("web.js.map.pick_type") };
@@ -270,14 +410,14 @@ function jobScaleLabel(job) {
     scale = Math.round(Number(opts.scalefactor) * 10000);
   }
   let contour = opts.contour_interval != null ? Number(opts.contour_interval) : NaN;
-  if (Number.isFinite(scale) && mapOptions.scales.includes(scale)) {
+  if (Number.isFinite(scale) && scale > 0) {
     if (!Number.isFinite(contour)) {
-      contour = Number(mapOptions.default_contour_by_scale[scale]);
+      contour = Number(defaultContourForScale(scale));
     }
     const cTxt = Number.isInteger(contour) || LANG !== "cs"
       ? String(contour)
       : String(contour).replace(".", ",");
-    const mt = Array.isArray(opts.map_types) && scale > 5000
+    const mt = Array.isArray(opts.map_types) && mapKindFor(scale, null, opts.map_kind) !== "sprint"
       ? ` · ${opts.map_types.map((ty) => (ty === "mtbo" ? t("web.js.map.type_mtbo") : t("web.js.map.type_forest"))).join(" + ")}`
       : "";
     return `1:${scale} · ${cTxt} m${mt}`;
@@ -290,8 +430,8 @@ function rebuildContourOptions(preferred) {
   const contourSel = document.getElementById("contour_interval");
   if (!scaleSel || !contourSel) return;
   const scale = Number(scaleSel.value);
-  const allowed = mapOptions.contours_by_scale[scale] || [];
-  const fallback = mapOptions.default_contour_by_scale[scale];
+  const allowed = scaleSel.value ? contoursForScale(scale) : [];
+  const fallback = defaultContourForScale(scale);
   let keep = preferred != null ? Number(preferred) : Number(contourSel.value);
   if (!allowed.some((c) => Math.abs(c - keep) < 1e-6)) {
     keep = fallback;
@@ -339,6 +479,9 @@ function updateOutputHints() {
       contourHint.textContent = t("web.js.map.contour_hint_7500");
     } else if (scale === 10000 || scale === 15000) {
       contourHint.textContent = t("web.js.map.contour_hint_5");
+    } else if (Number.isFinite(scale) && scale > 0) {
+      const list = contoursForScale(scale).map((c) => formatContourLabel(c)).join(" / ");
+      contourHint.textContent = t("web.js.map.contour_hint_custom", { scale: formatScale(scale), list });
     } else {
       contourHint.textContent = t("web.js.map.contour_hint_any");
     }
@@ -371,9 +514,23 @@ async function loadMapOptions() {
   }
   if (scaleSel) {
     scaleSel.addEventListener("change", () => {
+      if (customScaleSelected()) setCustomScale(Number(document.getElementById("map_scale_custom")?.value), currentMapKind());
       const scale = Number(scaleSel.value);
-      rebuildContourOptions(mapOptions.default_contour_by_scale[scale]);
+      rebuildContourOptions(defaultContourForScale(scale));
       applyMapTypeDefaults(scale);
+    });
+  }
+  const customRange = document.getElementById("map_scale_custom");
+  if (customRange && scaleSel) {
+    // Posuvník mění hodnotu položky „Jiné měřítko…“ a dál se chová jako změna měřítka v seznamu.
+    customRange.addEventListener("input", () => {
+      setCustomScale(Number(customRange.value), currentMapKind());
+      const custom = customScaleOption();
+      scaleSel.selectedIndex = [...scaleSel.options].indexOf(custom);
+      syncCustomScaleUi();
+    });
+    customRange.addEventListener("change", () => {
+      scaleSel.dispatchEvent(new Event("change"));
     });
   }
   for (const t of ["les", "mtbo"]) {
@@ -2087,7 +2244,7 @@ document.getElementById("job-form").addEventListener("submit", async (e) => {
     if (form.map_scale) form.map_scale.focus();
     return;
   }
-  if (Number(form.map_scale.value) > 5000 && !selectedMapTypes().length) {
+  if (!isSprintSelected() && !selectedMapTypes().length) {
     showFormError(t("web.js.map.pick_type"));
     document.getElementById("map_type_les")?.focus();
     return;
@@ -2107,7 +2264,7 @@ document.getElementById("job-form").addEventListener("submit", async (e) => {
     showFormError(
       (lastSheets && lastSheets.hint) ||
         (lastSheets && isSprintSelected() && lastSheets.sprint_hint) ||
-        (lastSheets && (isForestOnlySelected() || Number(form.map_scale.value) === 7500) && lastSheets.forest_hint) ||
+        (lastSheets && (isForestOnlySelected() || Number(form.map_scale.value) <= 7500) && lastSheets.forest_hint) ||
         t("web.js.form.err_bbox_big", { mtbo: mtboMaxAreaKm2, forest: forestMaxAreaKm2, sprint: sprintMaxAreaKm2 })
     );
     document.getElementById("bbox-map")?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -2819,7 +2976,7 @@ function onBboxEditStart() {
 
 function isSprintSelected() {
   const scale = document.getElementById("map_scale");
-  return Boolean(scale && scale.value && Number(scale.value) <= 5000);
+  return Boolean(scale && scale.value && currentMapKind() === "sprint");
 }
 
 /** Les bez MTBO (lesní měřítko, MTBO nezaškrtnuté) – menší strop plochy. */
@@ -2834,12 +2991,12 @@ function currentScale() {
 
 /** Strop, který by dalo zaškrtnutí MTBO na zvoleném měřítku (v 1:7500 stejný jako les). */
 function mtboOfferKm2() {
-  return currentScale() === 7500 ? forestMaxAreaKm2 : mtboMaxAreaKm2;
+  return currentScale() <= 7500 ? forestMaxAreaKm2 : mtboMaxAreaKm2;
 }
 
 function currentMaxAreaKm2() {
   if (isSprintSelected()) return Math.min(sprintMaxAreaKm2, bboxMaxAreaKm2);
-  if (currentScale() === 7500 || isForestOnlySelected()) return Math.min(forestMaxAreaKm2, bboxMaxAreaKm2);
+  if (currentScale() <= 7500 || isForestOnlySelected()) return Math.min(forestMaxAreaKm2, bboxMaxAreaKm2);
   return Math.min(mtboMaxAreaKm2, bboxMaxAreaKm2);
 }
 
@@ -2847,6 +3004,7 @@ function updateBboxDraft(b, skip) {
   bboxRect.setBounds(b);
   positionBboxHandles(skip);
   const { w, h, area } = approxBboxSizeKm(b);
+  setScalePaperSize(w, h);
   const limit = currentMaxAreaKm2();
   const tooLarge = area > limit;
   styleBboxRect(tooLarge);
@@ -3072,7 +3230,7 @@ function refreshBboxBadge() {
     setBboxBadge("err", t("web.js.bbox.too_large_sprint", { area, limit: formatNumCz(sprintMaxAreaKm2) }));
     return;
   }
-  if ((isForestOnlySelected() || currentScale() === 7500) && data.forest_hint) {
+  if ((isForestOnlySelected() || currentScale() <= 7500) && data.forest_hint) {
     setBboxBadge("err", t("web.js.bbox.too_large_forest", { area, limit: formatNumCz(forestMaxAreaKm2), mtbo: formatNumCz(mtboOfferKm2()) }));
     return;
   }
@@ -3327,22 +3485,28 @@ function selectedEstimateMinutes() {
   // Skládání .omap podle měřítka a volby DTM (sprint 1 mapa, les + MTBO 2) – nejdelší část jobu.
   const base = lastSheets.estimate_base_minutes;
   const maps = lastSheets.estimate_map_minutes;
-  if (base && maps && scale && maps[scale.value]) {
+  // Vlastní měřítko: skládání trvá podle typu mapy, ne podle měřítka (presety 4000 / 10000).
+  const sprintKind = currentMapKind() === "sprint";
+  const mapsKey = scale && maps && maps[scale.value] ? scale.value : sprintKind ? "4000" : "10000";
+  if (base && maps && scale && scale.value && maps[mapsKey]) {
     const dtmSel = document.getElementById("dtm");
     const dtm = dtmSel ? dtmSel.value : "1";
-    const sprint = Number(scale.value) <= 5000;
+    const sprint = sprintKind;
     const useDtm = dtm === "1" || (dtm === "auto" && sprint);
     // Serverový odhad počítá u lesních měřítek obě mapy; platí lineárně v počtu map.
     const share = sprint ? 1 : selectedMapTypes().length / 2;
     mins = Math.ceil(
-      (wantRefs ? base.refs : base.plain) + maps[scale.value][useDtm ? "dtm" : "nodtm"] * share
+      (wantRefs ? base.refs : base.plain) + maps[mapsKey][useDtm ? "dtm" : "nodtm"] * share
     );
   }
   // Georef GeoTIFF @ 300 DPI podle měřítka (sprint 1 varianta, les + MTBO 2).
   const georef = document.getElementById("output_georef");
   const byScale = lastSheets.estimate_georef_minutes;
-  if (georef && georef.checked && byScale && scale && byScale[scale.value] != null) {
-    mins += Math.ceil(byScale[scale.value] * (Number(scale.value) > 5000 ? selectedMapTypes().length / 2 : 1));
+  if (georef && georef.checked && byScale && scale && scale.value) {
+    // Vlastní měřítko: GeoTIFF roste s plochou papíru (∝ 1 / měřítko²) – přepočet z presetu téhož typu.
+    const ref = byScale[scale.value] != null ? scale.value : mapsKey;
+    const per = byScale[ref] != null ? byScale[ref] * (Number(ref) / Number(scale.value)) ** 2 : null;
+    if (per != null) mins += Math.ceil(per * (!sprintKind ? selectedMapTypes().length / 2 : 1));
   }
   return mins;
 }
@@ -3422,7 +3586,7 @@ function applySheetsLimit() {
   const over = Number(data.area_km2) > currentMaxAreaKm2() + 1e-6;
   const hint = isSprintSelected()
     ? data.sprint_hint
-    : (isForestOnlySelected() || currentScale() === 7500) && over
+    : (isForestOnlySelected() || currentScale() <= 7500) && over
       ? data.forest_hint
       : null;
   if (over) {
@@ -3460,6 +3624,7 @@ async function lookupSheets() {
     const data = await api(`/api/sheets?bbox=${encodeURIComponent(bbox)}`);
     if (seq !== sheetsLookupSeq) return;
     lastSheets = data;
+    setScalePaperSize(Number(data.width_km), Number(data.height_km));
     renderProbeNote();
     refreshLazOption();
     recentSourceOutage = data.recent_source_outage || null;
@@ -3624,6 +3789,7 @@ function collectFormOptions() {
     out[key] = el.type === "checkbox" ? el.checked : el.value;
   }
   out.map_types = selectedMapTypes();
+  out.map_kind = currentMapKind();
   return out;
 }
 
@@ -3633,7 +3799,7 @@ function applyFormOptions(opts) {
   if (!form || !opts) return;
   const scaleSel = form.map_scale;
   if (scaleSel && opts.map_scale != null) {
-    const kind = mapKindFor(opts.map_scale, opts.map_types);
+    const kind = mapKindFor(opts.map_scale, opts.map_types, opts.map_kind);
     const kindRadio = document.querySelector(`input[name="map_kind_ui"][value="${kind}"]`);
     if (kindRadio) kindRadio.checked = true;
     filterScaleOptions(kind, opts.map_scale);
@@ -3641,12 +3807,13 @@ function applyFormOptions(opts) {
   rebuildContourOptions(opts.contour_interval);
   const scale = scaleSel ? Number(scaleSel.value) : NaN;
   applyMapTypeDefaults(scale);
-  if (scale > 5000 && Array.isArray(opts.map_types)) {
+  if (currentMapKind() !== "sprint" && Array.isArray(opts.map_types)) {
     const types = opts.map_types.filter((t) => t === "les" || t === "mtbo");
     if (types.length) setMapTypes(types.includes(currentMapKind()) ? types : [...types, currentMapKind()]);
+    updateMapKindUi();
   }
   for (const [key, value] of Object.entries(opts)) {
-    if (["map_scale", "contour_interval", "map_types"].includes(key)) continue;
+    if (["map_scale", "map_kind", "contour_interval", "map_types"].includes(key)) continue;
     if (LAST_OPTIONS_SKIP.has(key)) continue;
     const el = form.elements[key];
     if (!el || !el.tagName) continue;
@@ -3864,8 +4031,7 @@ function sourceRelevant(svc) {
   if (svc.needs === "dtm") {
     const sel = document.getElementById("dtm");
     if (sel && sel.value === "0") return false;
-    const scale = document.getElementById("map_scale");
-    return !scale || mapKindFor(scale.value, selectedMapTypes()) === "sprint";
+    return currentMapKind() === "sprint";
   }
   return true;
 }
@@ -4040,8 +4206,7 @@ document.getElementById("source-recheck")?.addEventListener("click", recheckSour
 function forestUsesDtm() {
   const sel = document.getElementById("dtm");
   if (sel && sel.value !== "1") return false;
-  const scale = document.getElementById("map_scale");
-  return !scale || mapKindFor(scale.value, selectedMapTypes()) !== "sprint";
+  return currentMapKind() !== "sprint";
 }
 
 /**

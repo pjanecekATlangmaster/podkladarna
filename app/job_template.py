@@ -75,9 +75,11 @@ def job_form_template(job: dict[str, Any], presets: dict | None = None) -> dict[
             opts.get("contour_interval"),
             presets=presets,
             preset_id_fallback=str(job.get("preset_id") or "") or None,
+            map_kind=opts.get("map_kind"),
         )
         map_scale = int(resolved["map_scale"])
         contour = resolved["contour_interval"]
+        map_kind = resolved["map_kind"]
     except ValueError:
         # Ekvidistance mezitím pro měřítko zakázaná: měřítko nech, ekvidistance výchozí.
         try:
@@ -86,15 +88,17 @@ def job_form_template(job: dict[str, Any], presets: dict | None = None) -> dict[
                 None,
                 presets=presets,
                 preset_id_fallback=str(job.get("preset_id") or "") or None,
+                map_kind=opts.get("map_kind"),
             )
             map_scale = int(resolved["map_scale"])
             contour = resolved["contour_interval"]
+            map_kind = resolved["map_kind"]
             notes.append(i18n.Msg("api.template.contour_default"))
         except ValueError:
-            map_scale, contour = 10000, None
+            map_scale, contour, map_kind = 10000, None, "les"
             notes.append(i18n.Msg("api.template.scale_default"))
 
-    if map_scale == 4000:
+    if map_kind == "sprint":
         map_types: list[str] = []
     else:
         # Starší joby bez klíče stavěly les i MTBO (resolve_map_types → None).
@@ -110,6 +114,7 @@ def job_form_template(job: dict[str, Any], presets: dict | None = None) -> dict[
     vege = resolve_vege_height(opts)
     form = {
         "map_scale": str(map_scale),
+        "map_kind": map_kind,
         "contour_interval": None if contour is None else (
             str(int(contour)) if float(contour).is_integer() else str(contour)
         ),
