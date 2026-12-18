@@ -154,6 +154,74 @@ def _bounds_in(bounds, crs_from_wkt: str, crs_to: str) -> tuple[float, float, fl
 DOWNLOAD_MAX_BYTES = 300_000_000
 
 
+class IncompleteDownload(ConnectionError):
+    """Odpověď výškové služby přišla neúplná (useknuté spojení nebo neúplný GeoTIFF); ``_download_retry`` opakuje."""
+
+
+def _tiff_truncated(path: Path) -> str | None:
+    """Důvod, proč je TIFF neúplný (data pásů / dlaždic nebo tagy první IFD za koncem souboru); None = v pořádku.
+
+    Job 6a83dbe650c9 (Francie, 2026-12-18): dlaždice WMS-R měla 1,1 MB místo 45 MB a gdalwarp spadl na „Bogus
+    StripByteCounts“. Kontrola je jen strukturní (čte hlavičku a první IFD), nečte rastr a nepotřebuje GDAL.
+    """
+    import struct
+
+    size = path.stat().st_size
+    with path.open("rb") as fh:
+        head = fh.read(16)
+        if head[:2] not in (b"II", b"MM"):
+            return "chybí hlavička TIFF"
+        e = "<" if head[:2] == b"II" else ">"
+        magic = struct.unpack(e + "H", head[2:4])[0]
+        if magic == 42:
+            big, ifd = False, struct.unpack(e + "I", head[4:8])[0]
+            cnt_fmt, ent_size, off_fmt, inline = "H", 12, "I", 4
+        elif magic == 43:
+            big, ifd = True, struct.unpack(e + "Q", head[8:16])[0]
+            cnt_fmt, ent_size, off_fmt, inline = "Q", 20, "Q", 8
+        else:
+            return "neznámý typ TIFF"
+        cnt_size = struct.calcsize(cnt_fmt)
+        if ifd + cnt_size > size:
+            return "IFD za koncem souboru"
+        fh.seek(ifd)
+        n = struct.unpack(e + cnt_fmt, fh.read(cnt_size))[0]
+        if ifd + cnt_size + n * ent_size > size:
+            return "IFD za koncem souboru"
+        raw = fh.read(n * ent_size)
+        type_size = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 6: 1, 7: 1, 8: 2, 9: 4, 10: 8, 11: 4, 12: 8, 16: 8, 17: 8, 18: 8}
+        int_fmt = {3: "H", 4: "I", 16: "Q"}
+        tags: dict[int, list[int]] = {}
+        for k in range(n):
+            ent = raw[k * ent_size:(k + 1) * ent_size]
+            if big:
+                tag, typ, count = struct.unpack(e + "HHQ", ent[:12])
+                val = ent[12:20]
+            else:
+                tag, typ, count = struct.unpack(e + "HHI", ent[:8])
+                val = ent[8:12]
+            nbytes = type_size.get(typ, 1) * count
+            if nbytes > inline:
+                off = struct.unpack(e + off_fmt, val)[0]
+                if off + nbytes > size:
+                    return f"tag {tag} za koncem souboru"
+                if tag in (273, 279, 324, 325) and typ in int_fmt:
+                    pos = fh.tell()
+                    fh.seek(off)
+                    data = fh.read(nbytes)
+                    fh.seek(pos)
+                    tags[tag] = list(struct.unpack(e + int_fmt[typ] * count, data))
+            elif tag in (273, 279, 324, 325) and typ in int_fmt:
+                tags[tag] = list(struct.unpack(e + int_fmt[typ] * count, val[:nbytes]))
+    for offs_tag, cnts_tag in ((273, 279), (324, 325)):
+        offs, cnts = tags.get(offs_tag), tags.get(cnts_tag)
+        if offs and cnts and len(offs) == len(cnts):
+            end = max(o + c for o, c in zip(offs, cnts))
+            if end > size:
+                return f"data rastru končí na {end} B, soubor má {size} B"
+    return None
+
+
 def _download(url: str, dest: Path, *, log=None, max_bytes: int = DOWNLOAD_MAX_BYTES) -> Path:
     import urllib.request
 
@@ -177,12 +245,23 @@ def _download(url: str, dest: Path, *, log=None, max_bytes: int = DOWNLOAD_MAX_B
                 tmp.unlink(missing_ok=True)
                 raise too_big
             fh.write(chunk)
+    # http.client při read(n) useknuté spojení nehlásí (vrátí kratší tělo), proto délku kontrolujeme sami.
+    if length and length.isdigit() and size < int(length):
+        tmp.unlink(missing_ok=True)
+        raise IncompleteDownload(f"{dest.name}: přišlo {size} z {int(length)} B, spojení useknuto")
     if ctype.lower().startswith("multipart/"):
         ctype = _multipart_tiff(tmp) or ctype
     if "tiff" not in ctype.lower() or tmp.stat().st_size < 500:
         detail = tmp.read_bytes()[:300].decode("utf-8", "replace")
         tmp.unlink(missing_ok=True)
         raise RuntimeError(f"WCS nevrátil GeoTIFF ({ctype}): {detail}")
+    try:
+        broken = _tiff_truncated(tmp)
+    except Exception as exc:  # noqa: BLE001 – nečitelná struktura = neúplný soubor
+        broken = f"nečitelná struktura ({exc})"
+    if broken:
+        tmp.unlink(missing_ok=True)
+        raise IncompleteDownload(f"{dest.name}: neúplný GeoTIFF – {broken}")
     tmp.replace(dest)
     if log:
         log(f"  {dest.name}: {dest.stat().st_size / 1e6:.1f} MB")
@@ -2196,9 +2275,15 @@ def _download_retry(url: str, dest: Path, *, retries: int = FR_RETRIES, log=None
                 if detail:
                     exc.msg = f"{exc.msg} – {detail}"  # str(HTTPError) = „HTTP Error 400: Bad Request – <důvod>“
                 raise
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
             if attempt >= retries:
+                if isinstance(exc, IncompleteDownload):
+                    raise RuntimeError(
+                        f"výšková služba má výpadek na své straně (neúplná data: {exc}, {retries + 1} pokusy); zkuste to později"
+                    ) from exc
                 raise
+            if log and isinstance(exc, IncompleteDownload):
+                log(f"  {exc}")
         if log:
             log(f"  {dest.name}: přechodná chyba služby, pokus {attempt + 2}/{retries + 1}")
         time.sleep(wait_s * (attempt + 1))
