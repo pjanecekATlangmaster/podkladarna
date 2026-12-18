@@ -1697,3 +1697,16 @@ select:focus-visible {
   font-weight: bold;
 }
 .licence-page pre { overflow-x: auto; max-width: 100%; }
+
+/* Vlastní měřítko posuvníkem (položka „Jiné měřítko…“) */
+.scale-custom {
+  margin: -0.3rem 0 0.8rem;
+  padding: 0.55rem 0.75rem;
+  border: 1px solid #d6d3c4;
+  border-radius: 8px;
+  background: #fafaf5;
+}
+.scale-custom-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
+.scale-custom-head b { font-size: 1.15rem; }
+.scale-custom input[type="range"] { width: 100%; margin: 0.35rem 0 0.1rem; }
+.scale-custom .hint { margin: 0.15rem 0; }

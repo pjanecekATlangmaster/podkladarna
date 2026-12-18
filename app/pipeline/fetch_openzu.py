@@ -203,9 +203,11 @@ def selection_max_area_km2(
         has_mtbo = str(preset_id).startswith("mtbo")
     else:
         has_mtbo = "mtbo" in map_types
-    if scale <= 5000 or str(preset_id).startswith("sprint"):
+    # Typ podle presetu (les a MTBO jdou i ve vlastním 1:5000); 1:4000 a bez presetu do 1:5000 sprint jako dřív.
+    sprint = str(preset_id).startswith("sprint") or scale == 4000 or (not preset_id and scale <= 5000)
+    if sprint:
         return sprint_max_area_km2()
-    if scale == 7500 or not has_mtbo:
+    if scale <= 7500 or not has_mtbo:
         return forest_max_area_km2()
     return mtbo_max_area_km2()
 
@@ -269,12 +271,13 @@ def estimate_job_parts(options: dict, area_km2: float) -> tuple[float, float]:
     missing = n - len(dmpok_cached_mapnoms(sheets))
     prep = _prep_minutes(n, missing, area_km2, bool(options.get("output_references")))
     scale = int(options.get("map_scale") or 10000)
-    sprint = scale <= 5000
+    kind = options.get("map_kind")
+    sprint = kind == "sprint" if kind else scale <= 5000
     use_dtm = bool(options.get("dtm_sprint" if sprint else "dtm_forest", True))
     share = 1.0 if sprint else max(len(options.get("map_types") or ["les", "mtbo"]), 1) / 2
-    maps = _map_minutes(area_km2, scale, use_dtm) * share
+    maps = _map_minutes(area_km2, scale, use_dtm, sprint) * share
     if options.get("output_georef"):
-        maps += estimate_georef_minutes(area_km2, scale) * share
+        maps += estimate_georef_minutes(area_km2, scale, sprint=sprint) * share
     return prep, maps
 
 
@@ -310,8 +313,10 @@ def estimate_minutes(
 DEFAULT_ESTIMATE_MAP = (10000, False)
 
 
-def _map_minutes(area_km2: float, scale: int, use_dtm: bool) -> float:
-    kind = "sprint" if int(scale) <= 5000 else "forest"
+def _map_minutes(area_km2: float, scale: int, use_dtm: bool, sprint: bool | None = None) -> float:
+    if sprint is None:
+        sprint = int(scale) <= 5000
+    kind = "sprint" if sprint else "forest"
     maps = 1 if kind == "sprint" else 2  # les + MTBO
     return maps * (_EST_MAP_FIXED_MIN + max(0.0, float(area_km2)) * _EST_MAP_MIN_PER_KM2[(kind, bool(use_dtm))])
 
@@ -321,10 +326,14 @@ def estimate_map_minutes(area_km2: float, scale: int, use_dtm: bool, factor: flo
     return round(_map_minutes(area_km2, scale, use_dtm) * factor, 2)
 
 
-def estimate_georef_minutes(area_km2: float, scale: int, factor: float = 1.0) -> int:
+def estimate_georef_minutes(
+    area_km2: float, scale: int, factor: float = 1.0, *, sprint: bool | None = None
+) -> int:
     """Příplatek za georef GeoTIFF @ 300 DPI (roste s plochou papíru)."""
     paper_m2 = max(0.0, float(area_km2)) * 1_000_000.0 / float(scale) ** 2
-    variants = 1 if int(scale) <= 5000 else 2  # sprint / les + MTBO
+    if sprint is None:
+        sprint = int(scale) <= 5000
+    variants = 1 if sprint else 2  # sprint / les + MTBO
     return math.ceil(
         round(
             variants

@@ -209,12 +209,12 @@ MAP_TYPES = ("les", "mtbo")
 
 
 def default_map_types(map_scale) -> list[str]:
-    """Výchozí typy map: 1:15000 jen MTBO, jinak jen les."""
+    """Výchozí typy map: od 1:15000 jen MTBO (hrubší měřítko les nemá), jinak jen les."""
     try:
         scale = int(float(map_scale))
     except (TypeError, ValueError):
         scale = 0
-    return ["mtbo"] if scale == 15000 else ["les"]
+    return ["mtbo"] if scale >= 15000 else ["les"]
 
 
 def parse_map_types(raw_values: list[str]) -> list[str]:

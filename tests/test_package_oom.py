@@ -61,6 +61,40 @@ def test_resolve_discipline_presets_map_types(scale, map_types, expected):
     assert [d[0] for d in got] == expected
 
 
+@pytest.mark.parametrize(
+    "scale, kind, contour, preset, tags, exp_contour",
+    [
+        (5000, "les", None, "forest_7500", ["les", "mtbo"], 2.5),
+        (5000, None, None, "sprint_2_5m", ["sprint"], 2.5),  # bez karty do 1:5000 sprint
+        (3000, "sprint", 2, "sprint_2m", ["sprint"], 2.0),
+        (12500, "mtbo", None, "forest_10000", ["les", "mtbo"], 5.0),
+        (20000, "mtbo", None, "mtbo_15000", ["mtbo"], 10.0),
+        (17500, "mtbo", 5, "mtbo_15000", ["mtbo"], 5.0),
+    ],
+)
+def test_resolve_omap_job_custom_scale(scale, kind, contour, preset, tags, exp_contour):
+    from app.pipeline.job_options import load_presets
+    from app.pipeline.package_oom import resolve_omap_job
+
+    got = resolve_omap_job(scale, contour, presets=load_presets(), map_kind=kind)
+    assert got["preset_id"] == preset
+    assert [d[0] for d in got["disciplines"]] == tags
+    assert all(d[2] == scale for d in got["disciplines"])
+    assert got["contour_interval"] == exp_contour
+
+
+@pytest.mark.parametrize(
+    "scale, kind, contour",
+    [(20000, "les", None), (6000, "sprint", None), (12700, "les", None), (30000, None, None), (20000, "mtbo", 2.5)],
+)
+def test_resolve_omap_job_custom_scale_rejected(scale, kind, contour):
+    from app.pipeline.job_options import load_presets
+    from app.pipeline.package_oom import resolve_omap_job
+
+    with pytest.raises(ValueError):
+        resolve_omap_job(scale, contour, presets=load_presets(), map_kind=kind)
+
+
 def test_resolve_omap_job_by_scale():
     from app.pipeline.job_options import load_presets
     from app.pipeline.package_oom import (
