@@ -20,6 +20,12 @@ Neexistující soubor vrací 200 s HTML: ZIP se pozná podpisem ``PK``.
 služba odmítne a 300–600 m čtverec trvá 20–40 s, proto po dlaždicích ``TILE_M`` po ``WORKERS`` a jen do
 ``MAX_AREA_KM2``. Bere se jen ``Building`` v provozu (``conditionOfConstruction`` functional, prázdný nebo „-“);
 silnice, chodníky a ploty dál kreslí OSM.
+
+**Baskicko (forální katastry, Petr 2026-12-17):** DG Catastro Baskicko nevede, budovy mají tři provincie ve vlastních
+WFS INSPIRE BU (``FORAL_WFS``; tip z rešerše Freemapperu, služby ověřené z cloudu 2026-12-17: Bizkaia 1 km² ~3 s
+a stránky po 1000, Araba 4 km² 12 s, Gipuzkoa 4 km² 43 s / 34 MB). Výřez, který zasahuje obálku provincie, bere
+budovy z jejích služeb po dlaždicích ``FORAL_TILE_M`` (budova přes hranici dlaždic jen jednou); co provincie nemá
+(enkláva Treviño patří Burgosu), kreslí OSM. Stav budovy bývá v ``xlink:href`` / ``xlink:title`` (kódový seznam INSPIRE).
 """
 
 from __future__ import annotations
@@ -65,9 +71,29 @@ GML = "{http://www.opengis.net/gml/3.2}"
 ATOM = "{http://www.w3.org/2005/Atom}"
 GEORSS = "{http://www.georss.org/georss}"
 BUILDING_TAG = "Building"
+BUILDING_TAGS = frozenset({BUILDING_TAG, "BU.Building"})  # Araba: INSPIRE_BU:BU.Building
+XLINK = "{http://www.w3.org/1999/xlink}"
 IN_SERVICE = frozenset({"functional", "", "-"})
 
 LogFn = Callable[[str], None]
+
+# Forální katastry Baskicka: (provincie, URL WFS, typ budovy, obálka WGS84 s rezervou, velikost stránky nebo None).
+FORAL_WFS: tuple[tuple[str, str, str, tuple[float, float, float, float], int | None], ...] = (
+    (
+        "Bizkaia",
+        "https://geo.bizkaia.eus/arcgisserverinspire/rest/services/Catastro/Buildings/MapServer/exts/InspireFeatureDownload/service",
+        "bu-core2d:Building",
+        (-3.46, 42.97, -2.40, 43.47),
+        1000,  # ArcGIS vrací nejvýš 1000 budov, další přes startIndex
+    ),
+    ("Gipuzkoa", "https://b5m.gipuzkoa.eus/inspire/wfs/gipuzkoa_wfs_bu", "bu-ext2d:Building", (-2.62, 42.88, -1.72, 43.41), None),
+    ("Araba", "https://geo.araba.eus/WFS_INSPIRE_BU", "INSPIRE_BU:BU.Building", (-3.30, 42.46, -2.23, 43.23), None),
+)
+FORAL_LABEL = "katastry Bizkaia, Gipuzkoa, Araba"
+FORAL_TILE_M = 1000.0  # Gipuzkoa ~8 MB / km² (GML s atributy), 1 km² ~10 s
+FORAL_WORKERS = 3
+FORAL_MAX_AREA_KM2 = 40.0
+FORAL_MAX_PAGES = 30  # pojistka stránkování (1 km² centra Bilbaa ~950 budov), služba ignorující startIndex nezacyklí job
 
 
 def wfs_url(bounds: tuple[float, float, float, float]) -> str:
@@ -82,6 +108,29 @@ def wfs_url(bounds: tuple[float, float, float, float]) -> str:
         "BBOX": f"{x0:.0f},{y0:.0f},{x1:.0f},{y1:.0f}",
     }
     return f"{WFS_URL}?{urllib.parse.urlencode(query)}"
+
+
+def foral_wfs_url(url: str, typename: str, bounds: tuple[float, float, float, float], *, count: int | None = None,
+                  start: int = 0) -> str:
+    """GetFeature budov forálního katastru v obálce UTM 30N (GML 3.2)."""
+    x0, y0, x1, y1 = bounds
+    crs = f"urn:ogc:def:crs:EPSG::{SOURCE_EPSG}"
+    query = {
+        "service": "WFS",
+        "version": "2.0.0",
+        "request": "GetFeature",
+        "typeNames": typename,
+        "srsName": crs,
+        "bbox": f"{x0:.0f},{y0:.0f},{x1:.0f},{y1:.0f},{crs}",
+    }
+    if count:
+        query.update({"count": str(count), "startIndex": str(start)})
+    return f"{url}?{urllib.parse.urlencode(query)}"
+
+
+def foral_services(bbox_wgs84: tuple[float, float, float, float]) -> list[tuple]:
+    """Forální katastry, jejichž obálka protíná výřez (prázdný seznam mimo Baskicko)."""
+    return [svc for svc in FORAL_WFS if _intersects(svc[3], bbox_wgs84)]
 
 
 def probe_url() -> str:
@@ -148,7 +197,9 @@ def building_feature(el: ET.Element) -> dict | None:
     condition = ""
     for child in el.iter():
         if _local(child.tag) == "conditionOfConstruction":
-            condition = (child.text or "").strip()
+            # Catastro a Araba text, Gipuzkoa xlink:href kódového seznamu, Bizkaia xlink:title
+            link = child.get(f"{XLINK}href") or child.get(f"{XLINK}title") or ""
+            condition = (child.text or "").strip() or link.rstrip("/").rsplit("/", 1)[-1].strip()
             break
     polys = []
     for surface in el.iter():
@@ -173,7 +224,7 @@ def parse_buildings(raw: bytes) -> list[dict]:
         raise RuntimeError(f"Catastro WFS: {text[:200]}")
     feats = []
     for el in root.iter():
-        if _local(el.tag) == BUILDING_TAG:
+        if _local(el.tag) in BUILDING_TAGS:
             feat = building_feature(el)
             if feat:
                 feats.append(feat)
@@ -499,6 +550,65 @@ def fetch_buildings(
     return feats, sum(n for _b, n in results)
 
 
+_RETURNED_RE = re.compile(rb'numberReturned="(\d+)"')
+
+
+def fetch_foral(
+    bounds: tuple[float, float, float, float],
+    services: list[tuple],
+    *,
+    workers: int = FORAL_WORKERS,
+    fetch: Callable[[str], bytes] = _get,
+    log: LogFn | None = None,
+) -> tuple[list[dict], int]:
+    """Budovy forálních katastrů v obálce UTM 30N po dlaždicích (a stránkách); budova jen jednou podle ``gml:id``."""
+    area_km2 = (bounds[2] - bounds[0]) * (bounds[3] - bounds[1]) / 1e6
+    if area_km2 > FORAL_MAX_AREA_KM2:
+        if log:
+            log(f"Katastry Baskicka: výřez {area_km2:.1f} km² (víc než {FORAL_MAX_AREA_KM2:.0f} km²), budovy jen z OSM")
+        return [], 0
+    jobs = [(svc, box) for svc in services for box in tiles(bounds, FORAL_TILE_M)]
+    failed: list[str] = []
+
+    def one(job):
+        (name, url, typename, _bbox, page), box = job
+        feats: list[dict] = []
+        nbytes, start = 0, 0
+        try:
+            while True:
+                raw = fetch(foral_wfs_url(url, typename, box, count=page, start=start))
+                nbytes += len(raw)
+                feats.extend(parse_buildings(raw))
+                if not page:
+                    break
+                m = _RETURNED_RE.search(raw[:4000])
+                returned = int(m.group(1)) if m else 0
+                if returned < page:
+                    break
+                start += page
+                if start >= page * FORAL_MAX_PAGES:
+                    raise RuntimeError(f"víc než {FORAL_MAX_PAGES} stránek po {page}")
+        except Exception as exc:  # jedna dlaždice nesmí shodit celou technickou mapu
+            failed.append(f"{name}: {type(exc).__name__}: {exc}"[:160])
+        return feats, nbytes
+
+    with ThreadPoolExecutor(max_workers=max(1, workers), thread_name_prefix="catastro-pv") as ex:
+        results = list(ex.map(one, jobs))
+    seen: set[str] = set()
+    feats: list[dict] = []
+    for batch, _n in results:
+        for f in batch:
+            key = f["properties"].get("id") or repr(f["geometry"]["coordinates"])
+            if key not in seen:
+                seen.add(key)
+                feats.append(f)
+    if failed and len(failed) == len(jobs):
+        raise RuntimeError(f"Katastry Baskicka: žádná dlaždice neprošla ({failed[0]})")
+    if failed and log:
+        log(f"Katastry Baskicka: {len(failed)} z {len(jobs)} dlaždic nedostupných ({failed[0]}), jejich část z OSM")
+    return feats, sum(n for _b, n in results)
+
+
 def classify(buildings: list[dict]) -> dict[str, list]:
     from app.pipeline.bgt_nl import clean_polygons, feature_polygons
 
@@ -514,6 +624,28 @@ def classify(buildings: list[dict]) -> dict[str, list]:
 
 
 LOG_LABELS = {"buildings": "budovy"}
+
+
+def _fetch_dg(west, south, east, north, bounds, *, log: LogFn | None = None, wfs_fallback: bool = True) -> tuple[list[dict], int, str]:
+    """Budovy DG Catastro: ATOM po obcích, při selhání WFS; vrátí (budovy v EPSG:5514, stažené B, způsob)."""
+    from pyproj import Transformer
+
+    from app.pipeline.crs_5514 import CRS_LABEL
+    from app.pipeline.fmzk_at import reproject_features
+
+    try:
+        buildings, nbytes, n_muni = fetch_buildings_atom((west, south, east, north), bounds, log=log)
+        how = f"ATOM, obce: {n_muni}"
+    except Exception as exc:  # ATOM nedostupný: menší výřez ještě přes WFS
+        if not wfs_fallback:
+            raise
+        if log:
+            log(f"Catastro ATOM selhal ({type(exc).__name__}: {str(exc)[:160]}), zkouším WFS")
+        fetch_box = Transformer.from_crs(CRS_LABEL, SOURCE_CRS, always_xy=True).transform_bounds(*bounds, densify_pts=21)
+        wfs, nbytes = fetch_buildings(fetch_box, log=log)
+        buildings = reproject_features({"b": wfs}, SOURCE_CRS, CRS_LABEL)["b"]
+        how = "WFS"
+    return buildings, nbytes, how
 
 
 def prepare(
@@ -537,16 +669,26 @@ def prepare(
     build_stats.note_background("dtm", source="es_catastro")
     buildings: list[dict] = []
     nbytes = 0
-    try:
-        buildings, nbytes, n_muni = fetch_buildings_atom((west, south, east, north), bounds, log=log)
-        how = f"ATOM, obce: {n_muni}"
-    except Exception as exc:  # ATOM nedostupný: menší výřez ještě přes WFS
-        if log:
-            log(f"Catastro ATOM selhal ({type(exc).__name__}: {str(exc)[:160]}), zkouším WFS")
+    foral = foral_services((west, south, east, north))
+    if foral:
+        # Baskicko: DG Catastro ho nevede, budovy z WFS provincií. Obálky provincií přesahují do Kantábrie, Burgosu,
+        # Riojy a Navarry, proto se okolí ještě doplní z DG Catastro (v Baskicku nic nevrátí, výpadek nevadí).
         fetch_box = Transformer.from_crs(CRS_LABEL, SOURCE_CRS, always_xy=True).transform_bounds(*bounds, densify_pts=21)
-        wfs, nbytes = fetch_buildings(fetch_box, log=log)
+        wfs, nbytes = fetch_foral(fetch_box, foral, log=log)
         buildings = reproject_features({"b": wfs}, SOURCE_CRS, CRS_LABEL)["b"]
-        how = "WFS"
+        how = "WFS " + ", ".join(svc[0] for svc in foral)
+        try:
+            dg, n_dg, how_dg = _fetch_dg(west, south, east, north, bounds, log=log, wfs_fallback=False)
+        except Exception as exc:  # okolí mimo Baskicko jen z OSM
+            if log:
+                log(f"Catastro mimo Baskicko nedostupný ({type(exc).__name__}: {str(exc)[:120]}), okolí z OSM")
+            dg, n_dg, how_dg = [], 0, ""
+        if dg:
+            buildings += dg
+            how += f" + DG Catastro ({how_dg})"
+        nbytes += n_dg
+    else:
+        buildings, nbytes, how = _fetch_dg(west, south, east, north, bounds, log=log)
     build_stats.note_bytes("es_catastro", nbytes, cached=nbytes == 0, key="catastro_es")
     count = len(buildings)
     build_stats.note_background("dtm", packages=1, regions=["ES"], source="es_catastro", objects=count)
