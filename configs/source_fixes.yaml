@@ -17,4 +17,7 @@
 #     commit: 0123456789abcdef0123456789abcdef01234567
 #     note: "nová adresa WCS"
 tuning: {}
-patches: []
+patches:
+  - sources: [it_trentino]
+    commit: 41f87ace1347b012bdb6825f6778f2c25741ef61
+    note: "4.55.1: opakování žádosti merge po stavu -1 / 429 / 5xx a hláška výpadku zdroje (job cba444146f3a)"
