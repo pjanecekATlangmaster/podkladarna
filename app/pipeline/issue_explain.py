@@ -165,7 +165,10 @@ _FAILURE_RULES: tuple[tuple[str, str], ...] = (
         r"ZABAGED|HTTP ?5\d\d|\b50[234]\b|timed? ?out|Timeout|Connection|"
         r"Max retries|Temporary failure|Service Unavailable|Bad Gateway|"
         # Přerušené stahování (fetch_openzu.FetchError, http.client) – výpadek ČÚZK 2026-12-03 vypadal jako chyba kódu.
-        r"Neúplné stažení|Stahování přerušeno|IncompleteRead|RemoteDisconnected|Remote end closed",
+        r"Neúplné stažení|Stahování přerušeno|IncompleteRead|RemoteDisconnected|Remote end closed|"
+        # Výpadek služby výšek mimo Česko (``source_gate.SERVICE_FAULT_TEXT``, Trentino stav -1, job cba444146f3a)
+        # a omezení rychlosti: ne „výřez mimo pokrytí“, i když zdroj nejde potvrdit jako výpadek.
+        r"výšková služba má výpadek|HTTP Error 429|Too Many Requests",
         "download",
     ),
     (r"kódem -9|kódem 137|MemoryError|Cannot allocate", "memory"),

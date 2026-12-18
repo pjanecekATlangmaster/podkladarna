@@ -81,6 +81,48 @@ def test_provider_merges_missing_tiles_in_batches(monkeypatch, tmp_path):
     assert not list(tmp_path.glob("tn_merge_*.zip"))  # stažené ZIPy se po převodu mažou
 
 
+@pytest.mark.parametrize("states, ok", [([-1, 1], True), ([-1, -1, -1, -1], False)])
+def test_merge_retries_failed_state(monkeypatch, tmp_path, states, ok):
+    """Stav -1 služby merge je přechodný (job cba444146f3a): žádost se zopakuje, po vyčerpání hláška výpadku služby."""
+    from app.source_gate import SERVICE_FAULT_TEXT
+
+    monkeypatch.setattr(er, "TN_RETRY_WAIT_S", 0)
+    merges, logs = [], []
+
+    def fake_request(url, data=None, timeout=60.0):
+        if url.endswith("/merge"):
+            merges.append(1)
+            return json.dumps({"success": True, "id": len(merges), "token": "t"}).encode()
+        if "/file/info?" in url:
+            return json.dumps({"state": states[len(merges) - 1]}).encode()
+        return b"zip"
+
+    monkeypatch.setattr(er, "_tn_request", fake_request)
+    dest = tmp_path / "m.zip"
+    if ok:
+        assert er._tn_merge(["a"], dest, log=logs.append) == dest and dest.read_bytes() == b"zip"
+        assert len(merges) == 2 and any("pokus 2/4" in line for line in logs)
+    else:
+        with pytest.raises(RuntimeError, match=SERVICE_FAULT_TEXT) as exc:
+            er._tn_merge(["a"], dest)
+        assert len(merges) == er.TN_RETRIES + 1 and "stav merge -1" in str(exc.value)
+
+
+def test_merge_retries_429_not_404(monkeypatch, tmp_path):
+    import urllib.error
+
+    monkeypatch.setattr(er, "TN_RETRY_WAIT_S", 0)
+    codes = iter([429, 404])
+
+    def fake_request(url, data=None, timeout=60.0):
+        raise urllib.error.HTTPError(url, next(codes), "x", {}, None)
+
+    monkeypatch.setattr(er, "_tn_request", fake_request)
+    with pytest.raises(urllib.error.HTTPError) as exc:  # 429 se opakuje, 404 (chybný dotaz) ne
+        er._tn_merge(["a"], tmp_path / "m.zip")
+    assert exc.value.code == 404
+
+
 def test_coverage_share(monkeypatch):
     monkeypatch.setattr(er, "_bounds_in", lambda *a: (663000.0, 5099500.0, 664000.0, 5100500.0))
     monkeypatch.setattr(er, "_tn_request", lambda url, data=None, timeout=60.0: _wfs([(663000, 5099500), (663500, 5099500)]))

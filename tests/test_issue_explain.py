@@ -77,6 +77,9 @@ def test_summary_severe_picks_strongest_advice():
         # Mimo Česko: výřez bez výšek (moře, mimo pokrytí) vs. výpadek serveru výšek.
         ("Výšková data (ee_maaamet) nejsou k dispozici: pod 5 % platných buněk", "na moři"),
         ("Výšková data (ch_swisstopo) nejsou k dispozici: HTTP 503", "dočasný výpadek"),
+        ("Výšková data (it_trentino) nejsou k dispozici: Trentino: výšková služba má výpadek na své straně "
+         "(stav merge -1, 4 pokusy); zkuste to později", "dočasný výpadek"),
+        ("Výšková data (si_clss) nejsou k dispozici: HTTP Error 429: Too Many Requests", "dočasný výpadek"),
     ],
 )
 def test_failure_summary(technical, expected):
