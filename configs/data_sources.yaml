@@ -2134,11 +2134,35 @@ sources:
   access: free
   checked: "Claude 2026-12-11 z PC v Česku (z cloudu Claude reset spojení): ATOM feed 56 územních pracovišť s obálkou, feed provincie obce s obálkou; ZIP Sanlúcar 3,3 MB za 2 s, Sevilla 35 MB za 15 s; WFS výřez 1,6 km² 187 s"
   issues:
-    - "Celé Španělsko kromě Navarry a Baskicka (vlastní katastry) – tam technická mapa zůstává none."
+    - "Celé Španělsko kromě Navarry a Baskicka (vlastní katastry); Baskicko bere budovy z forálních katastrů (es_pv_catastro_foral), Navarra zůstává none."
     - "ATOM je na stahování určený (WFS ne): ZIPy obcí protínajících výřez do cache/es_catastro, ověření ETagem po 30 dnech, nepoužité se smažou po 90 dnech."
     - "GML v ZIPu je v nativní zóně obce (Sanlúcar EPSG:25829), WFS v 25830; kód v URL je katastrální, ne INE (Sevilla 41900); neexistující soubor = 200 s HTML."
     - "WFS jako záloha: limit dotazu ~1 km², dlaždice do 600 m po 20–40 s, jen výřez do 6 km²."
     - "Bere se jen Building (stav functional, prázdný nebo „-“); silnice, chodníky a ploty kreslí OSM."
+
+- id: es_pv_catastro_foral
+  countries: [ES-PV]
+  kinds: [technical_map, buildings]
+  name: Katastry Bizkaia, Gipuzkoa a Araba – WFS INSPIRE Buildings (BU), GetFeature po dlaždicích 1 km
+  provider: Diputación Foral de Bizkaia, Gipuzkoako Foru Aldundia, Diputación Foral de Álava
+  url: https://b5m.gipuzkoa.eus/inspire/wfs/gipuzkoa_wfs_bu
+  info: https://www.geo.euskadi.eus/
+  role: kresba
+  status: used
+  code: app/pipeline/catastro_es.py
+  provider_key: es_catastro
+  license:
+    class: public
+    name: "Bizkaia „no conditions apply“, Araba bez omezení (Fees / AccessConstraints NONE), Gipuzkoa volné opakované užití s uvedením zdroje (GetCapabilities)"
+    url: https://b5m.gipuzkoa.eus/inspire/wfs/gipuzkoa_wfs_bu?service=WFS&request=GetCapabilities
+    attribution: © Diputación Foral de Bizkaia, Gipuzkoako Foru Aldundia, Diputación Foral de Álava – catastro, INSPIRE Buildings
+  access: free
+  checked: "Claude 2026-12-17 z cloudu: Bizkaia 4 km² 6 s (stránky po 1000, startIndex), Araba 4 km² 4 335 budov 12 s, Gipuzkoa 4 km² 2 717 budov 43 s / 34 MB; tip z rešerše Freemapperu"
+  issues:
+    - "Bizkaia geo.bizkaia.eus (ArcGIS InspireFeatureDownload, bu-core2d:Building), Gipuzkoa b5m.gipuzkoa.eus (bu-ext2d:Building), Araba geo.araba.eus/WFS_INSPIRE_BU (INSPIRE_BU:BU.Building)."
+    - "Stav budovy v Gipuzkoe v xlink:href, v Bizkaii v xlink:title; bere se jen functional / prázdný."
+    - "Obálky provincií přesahují do sousedních regionů, okolí se doplní z DG Catastro; enkláva Treviño (Burgos) z OSM."
+    - "Jen výřez do 40 km²."
 
 - id: si_arso
   countries:

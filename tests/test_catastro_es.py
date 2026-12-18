@@ -106,8 +106,85 @@ def test_area_limit(side_m, fetched):
     assert bool(calls) == fetched and (fetched or "budovy jen z OSM" in logs[0])
 
 
+# --- Baskicko: forální katastry ---
+
+
+def _foral_building(gid, ring, *, tag="bu-core2d:Building", cond_text="", href=None, title=None):
+    pos = " ".join(f"{x} {y}" for x, y in ring)
+    attrs = (f' xlink:href="{href}"' if href else "") + (f' xlink:title="{title}"' if title else "")
+    return (f'<wfs:member><{tag} gml:id="{gid}"><bu-core2d:conditionOfConstruction{attrs}>{cond_text}'
+            f'</bu-core2d:conditionOfConstruction><gml:Polygon gml:id="p{gid}"><gml:exterior><gml:LinearRing>'
+            f'<gml:posList>{pos}</gml:posList></gml:LinearRing></gml:exterior></gml:Polygon></{tag}></wfs:member>')
+
+
+def _foral_collection(*members, returned=None):
+    n = len(members) if returned is None else returned
+    return (f'<?xml version="1.0" encoding="UTF-8"?><wfs:FeatureCollection numberReturned="{n}" '
+            'xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" '
+            'xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:INSPIRE_BU="INSPIRE_BU" '
+            'xmlns:bu-core2d="http://inspire.ec.europa.eu/schemas/bu-core2d/4.0">'
+            f'{"".join(members)}</wfs:FeatureCollection>').encode()
+
+
+CODELIST = "http://inspire.ec.europa.eu/codelist/ConditionOfConstructionValue/"
+
+
+@pytest.mark.parametrize("kwargs, kept", [
+    ({"href": CODELIST + "functional"}, True),       # Gipuzkoa
+    ({"href": CODELIST + "ruin"}, False),
+    ({"title": "functional"}, True),                  # Bizkaia
+    ({"title": "declined"}, False),
+    ({"tag": "INSPIRE_BU:BU.Building", "cond_text": "functional"}, True),  # Araba
+    ({"tag": "INSPIRE_BU:BU.Building", "cond_text": "ruin"}, False),
+])
+def test_foral_condition_and_tags(kwargs, kept):
+    feats = catastro_es.parse_buildings(_foral_collection(_foral_building("a", SQ, **kwargs)))
+    assert len(feats) == 1 and bool(catastro_es.classify(feats)["buildings"]) == kept
+
+
+@pytest.mark.parametrize("bbox, names", [
+    ((-2.94, 43.25, -2.92, 43.27), ["Bizkaia"]),          # Bilbao
+    ((-1.99, 43.31, -1.97, 43.33), ["Gipuzkoa"]),         # Donostia
+    ((-2.69, 42.84, -2.66, 42.86), ["Araba"]),            # Vitoria-Gasteiz
+    ((-5.99, 37.38, -5.97, 37.40), []),                   # Sevilla
+])
+def test_foral_services_by_bbox(bbox, names):
+    assert [svc[0] for svc in catastro_es.foral_services(bbox)] == names
+
+
+def test_fetch_foral_pages_and_dedups():
+    svc = catastro_es.FORAL_WFS[0]  # Bizkaia: stránky po 1000
+    calls = []
+
+    def fake(url):
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)
+        calls.append(q)
+        assert q["typeNames"] == [svc[2]] and q["count"] == ["1000"]
+        start = int(q["startIndex"][0])
+        if start == 0:  # plná stránka → další dotaz
+            return _foral_collection(_foral_building("S", SQ, title="functional"), returned=1000)
+        return _foral_collection(_foral_building(f"T{start}", SQ, title="functional"))
+
+    feats, nbytes = catastro_es.fetch_foral((0.0, 0.0, 900.0, 900.0), [svc], fetch=fake)
+    assert [q["startIndex"] for q in calls] == [["0"], ["1000"]]
+    assert [f["properties"]["id"] for f in feats] == ["S", "T1000"] and nbytes > 0
+    # služba, která startIndex ignoruje (vždy plná stránka), job nezacyklí
+    full = _foral_collection(_foral_building("S", SQ, title="functional"), returned=1000)
+    with pytest.raises(RuntimeError, match="žádná dlaždice"):
+        catastro_es.fetch_foral((0.0, 0.0, 900.0, 900.0), [svc], fetch=lambda _u: full)
+
+
+def test_fetch_foral_area_limit_and_failures():
+    svc = catastro_es.FORAL_WFS[1]  # Gipuzkoa: bez stránkování
+    logs = []
+    assert catastro_es.fetch_foral((0.0, 0.0, 7000.0, 7000.0), [svc], fetch=lambda u: b"", log=logs.append) == ([], 0)
+    assert "budovy jen z OSM" in logs[0]
+    with pytest.raises(RuntimeError, match="žádná dlaždice"):
+        catastro_es.fetch_foral((0.0, 0.0, 1500.0, 900.0), [svc], fetch=lambda _u: (_ for _ in ()).throw(OSError("down")))
+
+
 @pytest.mark.parametrize("code, key", [("ES-AN", "es_catastro"), ("ES-CT", "es_catastro"), ("ES-VC", "es_catastro"),
-                                       ("ES-CL", "es_catastro"), ("ES-NC", "none"), ("ES-PV", "none"), ("CZ", "cz_dtm")])
+                                       ("ES-CL", "es_catastro"), ("ES-NC", "none"), ("ES-PV", "es_catastro"), ("CZ", "cz_dtm")])
 def test_countries_technical_map(code, key):
     from app import countries
     from app.pipeline import technical_maps
