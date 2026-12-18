@@ -8,8 +8,8 @@
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
   - date: "2026-12-18"
-    title: "Verze 4.56 – vlastní měřítko mapy: vedle dosavadních měřítek položka „Jiné měřítko…“ s posuvníkem po 500 (sprint 1:3000–1:5000, les 1:5000–1:15 000, MTBO až 1:25 000 s ekvidistancí 10 m); formulář ukáže sadu značek a velikost výřezu na papíře. Dosavadní měřítka kreslí beze změny"
-    title_en: "Version 4.56 – custom map scale: next to the existing scales an “Other scale…” option with a slider in steps of 500 (sprint 1:3000–1:5000, forest 1:5000–1:15 000, MTBO up to 1:25 000 with 10 m contours); the form shows the symbol set and the size of the area on paper. The existing scales draw exactly as before"
+    title: "Verze 4.56 – vlastní měřítko mapy: vedle dosavadních měřítek položka „Jiné měřítko…“ s posuvníkem po 500 (sprint 1:3000–1:5000, les a MTBO 1:5000–1:25 000, v hrubších měřítkách i s ekvidistancí 10 m); formulář ukáže sadu značek a velikost výřezu na papíře. Dosavadní měřítka kreslí beze změny"
+    title_en: "Version 4.56 – custom map scale: next to the existing scales an “Other scale…” option with a slider in steps of 500 (sprint 1:3000–1:5000, forest and MTBO 1:5000–1:25 000, at coarser scales also with 10 m contours); the form shows the symbol set and the size of the area on paper. The existing scales draw exactly as before"
   - date: "2026-12-17"
     scope: intl
     title: "Verze 4.55 – Baskicko: budovy z katastrů provincií Bizkaia, Gipuzkoa a Araba; města, kde OpenStreetMap budovy nemá, už nekreslí střechy jako zeleň a louku"

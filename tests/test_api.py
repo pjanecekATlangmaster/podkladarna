@@ -387,7 +387,7 @@ def test_map_options(client):
     assert body["contours_by_scale"]["10000"] == [5.0]
     assert body["default_contour_by_scale"]["4000"] == 2.5
     assert body["custom"]["step"] == 500
-    assert body["custom"]["ranges"] == {"sprint": [3000, 5000], "les": [5000, 15000], "mtbo": [5000, 25000]}
+    assert body["custom"]["ranges"] == {"sprint": [3000, 5000], "les": [5000, 25000], "mtbo": [5000, 25000]}
 
 
 @pytest.mark.parametrize(
@@ -398,12 +398,14 @@ def test_map_options(client):
         ("10000", {"map_types": ["les", "mtbo"]}, 200, ["les", "mtbo"]),
         ("10000", {"map_types": "xyz"}, 400, None),
         ("10000", {"map_types_form": "1"}, 400, None),  # GUI bez zaškrtnutí
-        # Vlastní měřítko posuvníkem: typ mapy z karty, rozsah podle typu, hrubší než 1:15 000 jen MTBO.
+        # Vlastní měřítko posuvníkem: typ mapy z karty, rozsah podle typu (les i MTBO do 1:25 000).
         ("12500", {"map_kind": "les"}, 200, ["les"]),
         ("20000", {"map_kind": "mtbo"}, 200, ["mtbo"]),
         ("3000", {"map_kind": "sprint"}, 200, None),
-        ("20000", {"map_kind": "mtbo", "map_types": ["les", "mtbo"]}, 400, None),
-        ("20000", {"map_kind": "les"}, 400, None),
+        ("20000", {"map_kind": "mtbo", "map_types": ["les", "mtbo"]}, 200, ["les", "mtbo"]),
+        ("20000", {"map_kind": "les", "map_types": ["les"]}, 200, ["les"]),
+        ("25500", {"map_kind": "les", "map_types": ["les"]}, 400, None),
+        ("20000", {"map_kind": "les"}, 200, ["les"]),  # API bez map_types: typ z karty
         ("12700", {}, 400, None),
     ],
 )

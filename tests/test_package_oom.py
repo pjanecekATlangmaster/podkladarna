@@ -68,8 +68,10 @@ def test_resolve_discipline_presets_map_types(scale, map_types, expected):
         (5000, None, None, "sprint_2_5m", ["sprint"], 2.5),  # bez karty do 1:5000 sprint
         (3000, "sprint", 2, "sprint_2m", ["sprint"], 2.0),
         (12500, "mtbo", None, "forest_10000", ["les", "mtbo"], 5.0),
-        (20000, "mtbo", None, "mtbo_15000", ["mtbo"], 10.0),
-        (17500, "mtbo", 5, "mtbo_15000", ["mtbo"], 5.0),
+        (20000, "mtbo", None, "mtbo_15000", ["les", "mtbo"], 10.0),  # filtr podle map_types
+        (17500, "mtbo", 5, "mtbo_15000", ["les", "mtbo"], 5.0),
+        (20000, "les", None, "mtbo_15000", ["les", "mtbo"], 10.0),  # les hrubší než 1:15 000 (raid)
+        (25000, "les", 5, "mtbo_15000", ["les", "mtbo"], 5.0),
     ],
 )
 def test_resolve_omap_job_custom_scale(scale, kind, contour, preset, tags, exp_contour):
@@ -85,7 +87,7 @@ def test_resolve_omap_job_custom_scale(scale, kind, contour, preset, tags, exp_c
 
 @pytest.mark.parametrize(
     "scale, kind, contour",
-    [(20000, "les", None), (6000, "sprint", None), (12700, "les", None), (30000, None, None), (20000, "mtbo", 2.5)],
+    [(25500, "les", None), (6000, "sprint", None), (12700, "les", None), (30000, None, None), (20000, "mtbo", 2.5)],
 )
 def test_resolve_omap_job_custom_scale_rejected(scale, kind, contour):
     from app.pipeline.job_options import load_presets

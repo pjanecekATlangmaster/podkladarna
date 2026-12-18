@@ -1694,7 +1694,11 @@ async def api_create_job(request: Request):
     if not preset_id.startswith("sprint"):
         map_types_raw = _form_list(form, "map_types")
         if "map_types" not in form and "map_types_form" not in form:
-            map_types = default_map_types(resolved["map_scale"])
+            # Karta les / MTBO (``map_kind``) určuje typ; bez ní výchozí podle měřítka.
+            if map_kind_raw and resolved["map_kind"] in ("les", "mtbo"):
+                map_types = [resolved["map_kind"]]
+            else:
+                map_types = default_map_types(resolved["map_scale"])
         else:
             map_types = parse_map_types(map_types_raw)
             if not map_types:
@@ -1702,9 +1706,6 @@ async def api_create_job(request: Request):
                     400,
                     i18n.Msg("api.job.map_type_missing"),
                 )
-        # Hrubší měřítko než 1:15 000 je jen pro MTBO (``SCALE_RANGES``).
-        if int(resolved["map_scale"]) > SCALE_RANGES["les"][1] and "les" in map_types:
-            raise HTTPException(400, i18n.Msg("api.job.forest_scale_max"))
 
     if (worker.is_busy() or worker.is_draining()) and not worker.can_accept_job():
         raise HTTPException(

@@ -484,3 +484,20 @@ def test_sheet_laz_version_check(
         assert not (folder / "DMPOK.zip").exists()
         if remote is not None:
             assert read_meta(folder)["DMPOK_remote"] == remote
+
+
+@pytest.mark.parametrize(
+    "scale, map_types, preset_id, expected",
+    [
+        (4000, None, "sprint_2_5m", 4),
+        (7500, ["les", "mtbo"], "forest_7500", 15),
+        (10000, ["les"], "forest_10000", 15),
+        (15000, ["les"], "mtbo_15000", 15),
+        (15000, ["mtbo"], "mtbo_15000", 20),
+        (20000, ["les"], "mtbo_15000", 20),  # les hrubší než 1:15 000 jako MTBO
+    ],
+)
+def test_selection_max_area_km2(scale, map_types, preset_id, expected):
+    from app.pipeline.fetch_openzu import selection_max_area_km2
+
+    assert selection_max_area_km2(scale, map_types, preset_id) == pytest.approx(expected)

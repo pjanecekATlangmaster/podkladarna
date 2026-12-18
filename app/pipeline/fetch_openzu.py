@@ -195,7 +195,7 @@ def selection_max_area_km2(
 ) -> float:
     """Strop plochy podle měřítka a typů map.
 
-    Sprint 4 km². 1:7500 vždy 15 km². Les bez MTBO 15 km². MTBO v 1:10 000 a 1:15 000 20 km².
+    Sprint 4 km². 1:7500 vždy 15 km². Les bez MTBO do 1:15 000 15 km². MTBO v 1:10 000 a hrubším a les hrubší než 1:15 000 20 km².
     """
     scale = int(scale)
     # U 1:15000 je kmenový preset mtbo_*, i když uživatel chce jen les. Rozhodují typy mapy.
@@ -207,7 +207,8 @@ def selection_max_area_km2(
     sprint = str(preset_id).startswith("sprint") or scale == 4000 or (not preset_id and scale <= 5000)
     if sprint:
         return sprint_max_area_km2()
-    if scale <= 7500 or not has_mtbo:
+    # Les hrubší než 1:15 000 (vlastní měřítko, Petr 2026-12-18) má strop jako MTBO.
+    if scale <= 7500 or (not has_mtbo and scale <= 15000):
         return forest_max_area_km2()
     return mtbo_max_area_km2()
 

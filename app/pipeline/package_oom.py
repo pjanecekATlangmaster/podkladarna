@@ -137,9 +137,11 @@ DEFAULT_CONTOUR_BY_SCALE: dict[int, float] = {
 SCALE_STEP = 500
 SCALE_RANGES: dict[str, tuple[int, int]] = {
     "sprint": (3000, 5000),
-    "les": (5000, 15000),
+    "les": (5000, 25000),  # Petr 2026-12-18: les jako MTBO (raid / horský běh v 1:20 000)
     "mtbo": (5000, 25000),
 }
+# Bez volby typu (presety, API bez ``map_kind``) se měřítko hrubší než toto bere jako MTBO.
+FOREST_DEFAULT_MAX_SCALE = 15000
 MIN_MAP_SCALE = min(lo for lo, _ in SCALE_RANGES.values())
 MAX_MAP_SCALE = max(hi for _, hi in SCALE_RANGES.values())
 MAP_KINDS: tuple[str, ...] = ("sprint", "les", "mtbo")
@@ -265,13 +267,13 @@ def map_kind_for(map_scale: object, preset_id: str | None = None, map_kind: obje
         return "sprint" if scale == 4000 else "les"
     if pid.startswith("sprint"):
         return "sprint"
-    if pid and scale > SCALE_RANGES["les"][1]:
+    if pid and scale > FOREST_DEFAULT_MAX_SCALE:
         return "mtbo"
     if pid:
         return "les"
     if scale and scale <= SCALE_RANGES["sprint"][1]:
         return "sprint"
-    return "mtbo" if scale > SCALE_RANGES["les"][1] else "les"
+    return "mtbo" if scale > FOREST_DEFAULT_MAX_SCALE else "les"
 
 
 def scale_in_range(map_scale: int, map_kind: str) -> bool:
@@ -430,7 +432,7 @@ def _custom_scale_disciplines(
 ) -> tuple[list[tuple[str, str, int]], str]:
     """Disciplíny vlastního měřítka: presety podle typu mapy, sady značek vybere ``symbol_set_path`` podle měřítka.
 
-    Les jen do 1:15 000, hrubší měřítko jen MTBO.
+    Hrubší než 1:15 000: kmenový preset MTBO jako u presetu 1:15 000, les jen s volbou typu (``map_types``).
     """
     if kind == "sprint":
         preferred = "sprint_2_5m" if abs(contour - 2.5) < 1e-6 else "sprint_2m"
@@ -442,8 +444,8 @@ def _custom_scale_disciplines(
     mtbo_id = _pick_preset(
         "mtbo_10000" if scale < 15000 else "mtbo_15000", ("mtbo_10000", "mtbo_15000"), presets
     )
-    if scale > SCALE_RANGES["les"][1]:
-        return [("mtbo", mtbo_id, scale)], mtbo_id
+    if scale > FOREST_DEFAULT_MAX_SCALE:
+        return [("les", forest_id, scale), ("mtbo", mtbo_id, scale)], mtbo_id
     return [("les", forest_id, scale), ("mtbo", mtbo_id, scale)], forest_id
 
 
