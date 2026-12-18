@@ -21,3 +21,6 @@ patches:
   - sources: [it_trentino]
     commit: 41f87ace1347b012bdb6825f6778f2c25741ef61
     note: "4.55.1: opakování žádosti merge po stavu -1 / 429 / 5xx a hláška výpadku zdroje (job cba444146f3a)"
+  - sources: [fr_lidarhd]
+    commit: ade289104f89a0270c15457e093503ac5bf895f1
+    note: "4.55.2: neúplná dlaždice WMS-R IGN se pozná a stáhne znovu (job 6a83dbe650c9)"
