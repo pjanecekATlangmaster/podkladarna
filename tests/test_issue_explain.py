@@ -79,6 +79,7 @@ def test_summary_severe_picks_strongest_advice():
         ("Výšková data (ch_swisstopo) nejsou k dispozici: HTTP 503", "dočasný výpadek"),
         ("Výšková data (it_trentino) nejsou k dispozici: Trentino: výšková služba má výpadek na své straně "
          "(stav merge -1, 4 pokusy); zkuste to později", "dočasný výpadek"),
+        ("Výšková data (pt_dgt) nejsou k dispozici: <urlopen error [Errno 113] No route to host>", "dočasný výpadek"),
         ("Výšková data (si_clss) nejsou k dispozici: HTTP Error 429: Too Many Requests", "dočasný výpadek"),
     ],
 )

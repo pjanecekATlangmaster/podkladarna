@@ -260,6 +260,8 @@ RULES: tuple[tuple[str, str], ...] = (
     ("Upozornění: mračno USGS 3DEP z roku {uy} – porost a stavby se od té doby mohly změnit",
      "Note: USGS 3DEP point cloud from {uy} – vegetation and buildings may have changed since"),
     ("Portugalsko: {pn} dlaždic MDT/MDS (z mezipaměti {pc})", "Portugal: {pn} MDT/MDS tiles ({pc} from cache)"),
+    ("Portugalsko přihlášení: přechodná chyba služby ({r}), pokus {n}", "Portugal login: temporary service error ({r}), attempt {n}"),
+    ("Portugalsko hledání: přechodná chyba služby ({r}), pokus {n}", "Portugal tile search: temporary service error ({r}), attempt {n}"),
     ("DSM = terén MML + výška porostu Metsäkeskus (1 m)", "DSM = MML terrain + Metsäkeskus canopy height (1 m)"),
     ("Výška porostu Metsäkeskus pro výřez chybí (latvusmalli je jen pro pevninské Finsko, ne Ålandy).",
      "Metsäkeskus canopy height is missing for the area (latvusmalli covers mainland Finland only, not Åland)."),

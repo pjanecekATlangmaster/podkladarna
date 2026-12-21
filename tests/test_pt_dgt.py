@@ -165,4 +165,38 @@ def test_provider_without_account_is_unavailable(tmp_path, monkeypatch):
 def test_probe_registered_for_portugal():
     probe = next(p for p in source_status.PROBES if p.key == "pt_elevation")
     assert probe.countries == ("PT",) and probe.fatal and probe.urls == (reference_pt.PT_ELEVATION_PROBE,)
-    assert probe.urls[0].endswith("/dgt-be/v1/collections/MDT-50cm")
+    assert probe.urls[0].endswith("/auth/login")  # přes přesměrování ověří i server účtů
+
+
+@pytest.mark.parametrize("fails, logged_in", [(1, True), (99, False)])
+def test_login_outage_is_retried_and_reported_as_outage(tmp_path, monkeypatch, fails, logged_in):
+    """Výpadek serveru účtů (No route to host): krátký se překlene, delší je výpadek zdroje, ne „výřez mimo pokrytí“."""
+    from urllib.error import URLError
+
+    from app import source_gate
+
+    calls = []
+
+    class _S:
+        def __init__(self, _ua):
+            pass
+
+        def login(self):
+            calls.append(1)
+            if len(calls) <= fails:
+                raise URLError(OSError(113, "No route to host"))
+
+        def search(self, collection, bbox):
+            return []
+
+    monkeypatch.setattr(reference_pt, "CddSession", _S)
+    monkeypatch.setattr(elevation_raster, "PT_RETRY_WAIT_S", 0)
+    monkeypatch.setattr(elevation_raster, "_buffered", lambda b, crs, buf: (-88000.0, -106000.0, -87000.0, -105000.0))
+    with pytest.raises(RuntimeError) as err:
+        elevation_raster.PROVIDERS["pt_dgt"]((0, 0, 1, 1), tmp_path)
+    if logged_in:
+        assert len(calls) == 2 and isinstance(err.value, elevation_raster.ElevationUnavailable)  # prázdné hledání
+        return
+    assert len(calls) == elevation_raster.PT_RETRIES + 1 and "No route to host" in str(err.value)
+    technical = f"Výšková data (pt_dgt) nejsou k dispozici: {err.value}"
+    assert source_gate.failed_job_outage("PT", technical, live=False).key == "pt_elevation"

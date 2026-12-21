@@ -168,7 +168,9 @@ _FAILURE_RULES: tuple[tuple[str, str], ...] = (
         r"Neúplné stažení|Stahování přerušeno|IncompleteRead|RemoteDisconnected|Remote end closed|"
         # Výpadek služby výšek mimo Česko (``source_gate.SERVICE_FAULT_TEXT``, Trentino stav -1, job cba444146f3a)
         # a omezení rychlosti: ne „výřez mimo pokrytí“, i když zdroj nejde potvrdit jako výpadek.
-        r"výšková služba má výpadek|HTTP Error 429|Too Many Requests",
+        r"výšková služba má výpadek|HTTP Error 429|Too Many Requests|"
+        # Chyba sítě u zdroje výšek mimo Česko (No route to host, DNS, TLS; Portugalsko 2026-12-21, job f62b4e969796).
+        r"Výšková data \(.+\) nejsou k dispozici: .*urlopen error",
         "download",
     ),
     (r"kódem -9|kódem 137|MemoryError|Cannot allocate", "memory"),
