@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import area_probe, countries, db, donations, failed_jobs, i18n, log_i18n, paid_flow, prefetch, samples_refresh, settings as app_settings, source_events, source_fixes, source_gate, source_status, user_sources, worker
+from app import area_probe, countries, db, donations, dtm_api, failed_jobs, i18n, log_i18n, paid_flow, prefetch, samples_refresh, settings as app_settings, source_events, source_fixes, source_gate, source_status, user_sources, worker
 from app.cleanup import maybe_purge_old_jobs, prune_caches, purge_old_jobs, start_cleanup_scheduler
 from app.client_ip import client_ip
 from app.feedback import (
@@ -894,6 +894,74 @@ def api_dtm_coverage(bbox: str, request: Request, country: str = ""):
     if bbox_exceeds_limit(*box):  # bez limitu by šly stránkované dotazy RÚIAN třeba pro celou ČR
         return {"available": False, "reason": "too_large", "units": []}
     return area_probe.dtm_coverage(box, timeout=area_probe.DEADLINE_S)
+
+
+def _dtm_api_client(request: Request) -> str:
+    """Služba výšek je jen pro klienty s klíčem (``X-Api-Key``); bez klíče i se špatným ``401``."""
+    name = _api_client_name(request)
+    if name is None:
+        raise HTTPException(401, i18n.Msg("api.key_invalid"))
+    return name
+
+
+def _dtm_error(err: dtm_api.DtmError) -> JSONResponse:
+    headers = {"Retry-After": str(dtm_api.retry_after_s() * 6)} if err.status in (429, 503) else None
+    return JSONResponse(err.payload(), status_code=err.status, headers=headers)
+
+
+def _header_text(value) -> str:
+    """Hodnota hlavičky X-Dtm-*: UTF-8 kódované procenty (hlavičky HTTP jsou jen latin-1)."""
+    return urllib.parse.quote(str(value or ""), safe=" ()/,.:;=+-_'©@")
+
+
+@app.get("/api/dtm/coverage")
+def api_dtm_service_coverage(bbox: str, request: Request):
+    """Výšky pro výřez přes API (Stavitel): zda a z jakého zdroje, bez stahování. ``bbox`` = W,S,E,N (WGS84)."""
+    _dtm_api_client(request)
+    try:
+        box = parse_bbox(bbox)
+    except FetchError as exc:
+        raise HTTPException(400, _exc_detail(exc)) from exc
+    try:
+        cov = dtm_api.resolve(box, dtm_api.bbox_area_km2(box))
+    except dtm_api.DtmError as err:
+        return err.payload()
+    return cov.payload()
+
+
+@app.get("/api/dtm")
+def api_dtm_service(bbox: str, crs: str, request: Request, res: float = 5.0):
+    """GeoTIFF terénu přesně na mřížce obálky v CRS klienta (``app.dtm_api``); dokud se počítá, ``202``."""
+    client = _dtm_api_client(request)
+    try:
+        grid = dtm_api.parse_grid(bbox, crs, res)
+        box = dtm_api.grid_wgs84(grid)
+        cov = dtm_api.resolve(box, dtm_api.bbox_area_km2(box))
+        key = grid.key(cov.source)
+        hit = dtm_api.cached_result(key)
+        if hit is None:
+            if not dtm_api.is_pending(key):
+                err = dtm_api.cached_error(key)
+                if err is not None:
+                    raise err
+                dtm_api.submit(key, cov.source, grid, client)
+            wait = dtm_api.retry_after_s()
+            return JSONResponse({"status": "pending", "retry_after": wait}, status_code=202,
+                                headers={"Retry-After": str(wait)})
+    except dtm_api.DtmError as err:
+        return _dtm_error(err)
+    tif, meta = hit
+    info = cov.payload()
+    headers = {
+        "X-Dtm-Source": cov.source,
+        "X-Dtm-Resolution": f"{grid.res:g}",
+        "X-Dtm-Years": _header_text(info.get("years")),
+        "X-Dtm-Attribution": _header_text(info.get("attribution")),
+        "X-Dtm-Vertical-Datum": _header_text(info.get("vertical_datum")),
+        "X-Dtm-Valid-Share": str(meta.get("valid_share", "")),
+        "Cache-Control": "private, max-age=86400",
+    }
+    return FileResponse(tif, media_type="image/tiff", filename="dtm.tif", headers=headers)
 
 
 def _country_licenses(country) -> dict | None:

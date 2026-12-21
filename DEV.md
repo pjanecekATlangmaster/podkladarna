@@ -380,6 +380,43 @@ Následující části API jsou **stabilní kontrakt**: bez dohody se nemění (
 - **Limit:** joby s klíčem mají vlastní limit místo limitu podle IP: `API_KEY_MAX_ACTIVE_JOBS` (3) běžících
   / čekajících a `API_KEY_MAX_JOBS_HOUR` (20) za hodinu, při překročení `429`. Plná fronta serveru dál vrací `503`.
 
+### Výšky terénu pro výřez (`GET /api/dtm*`, 4.57.0)
+
+Stavitel bere výšky mimo Česko z Podkladárny (v Česku dál přímo DMR 5G z ČÚZK). Kód `app/dtm_api.py`, testy
+`tests/test_api_contract.py` (`test_dtm_*`). Obě cesty jen s platným `X-Api-Key` (jinak `401`).
+
+- **`GET /api/dtm/coverage?bbox=W,S,E,N`** (WGS84), bez stahování:
+  `{"available": true, "country": "AT", "source": "at_bev", "resolution_m": 1.0, "years": null,
+  "vertical_datum": "GHA (Adria)", "attribution": "Elevation: ALS DTM and DSM, Datenquelle: BEV – …"}`
+  (`resolution_m` = nativní rozlišení zdroje, `years` z `elevation_years` země, může být `null`). Jinak
+  `{"available": false, "reason": …, "detail": …}`: `country` (mimo podporované země a **Česko**), `none` (země
+  bez zdroje výšek), `disabled` (země na serveru nezapnutá, zdroj bez otevřené licence – `license.class` ≠ `public`
+  v `configs/data_sources.yaml`, dnes ES-CL ITACyL –, ručně vypnutý `DTM_API_SOURCES_OFF`, nebo `DTM_API=0`),
+  `too_large` (nad strop plochy nebo dlaždic zdroje). Země = povolená země s největším podílem obálky (aspoň
+  polovina), bez ohledu na doménu (`offered_codes`, tj. `live` + beta z `COUNTRIES_BETA`, jen s daty na serveru).
+- **`GET /api/dtm?bbox=minx,miny,maxx,maxy&crs=EPSG:xxxx&res=5`**: `bbox` v `crs` (projekční CRS v metrech),
+  `res` 1–10 m. Odpověď `200` GeoTIFF: jedno pásmo float32, NoData −9999, bez komprese a bez dlaždic (čte Pillow),
+  georeference v `crs`, přesně na obálce: šířka = `round((maxx − minx) / res)`, výška obdobně, řádek 0 nahoře
+  (= `maxy`); velikost buňky = obálka / počet buněk (u obálky, která není násobkem `res`, se nepatrně liší).
+  Výšky v národním výškovém systému (elipsoidické zdroje převedené kvazigeoidem jako u jobu), díry pod budovami
+  a vodou zalité do 250 m jako u jobu; NoData jen mimo data zdroje.
+  Hlavičky: `X-Dtm-Source`, `X-Dtm-Resolution` (požadované `res`), `X-Dtm-Years`, `X-Dtm-Attribution`,
+  `X-Dtm-Vertical-Datum`, `X-Dtm-Valid-Share` (podíl buněk s daty před zalitím). Textové hodnoty jsou UTF-8
+  kódované procenty (`urllib.parse.unquote`), hlavičky HTTP jsou jen latin-1.
+- **Průběh:** první dotaz výpočet zařadí a vrátí `202` + `Retry-After` (s) a `{"status": "pending"}`; klient
+  opakuje stejný dotaz, hotový výsledek přijde z cache (`DATA_ROOT/cache/dtm_api/<klíč>/`, klíč = zdroj, CRS,
+  obálka, `res`; `DTM_API_CACHE_DAYS` 30, strop `DTM_API_CACHE_MAX_GB` 2, nejdéle nepoužité pryč). Mimo data zdroje
+  `404` (`reason` jako u coverage, `none` = v obálce méně než 5 % buněk s daty), výpadek zdroje `503`
+  (`source_unavailable`, `timeout`, `busy` = plná fronta; chyba se pamatuje 2 min), jiná chyba `500` (10 min).
+  Chybné parametry `400`, nad strop `413` (`too_large`): plocha nad `DTM_API_MAX_KM2` (výchozí 25 km² =
+  největší job, Petr 2026-12-21), mřížka nad `DTM_API_MAX_PX` (4000) buněk na stranu, nebo nad strop dlaždic zdroje.
+- **Limity:** nové výpočty (ne odpovědi z cache) `DTM_API_MAX_PER_HOUR` (30) za hodinu na klíč → `429`
+  (`rate_limited`); souběžně `DTM_API_CONCURRENCY` (1) procesů, fronta `DTM_API_QUEUE_MAX` (10), limit výpočtu
+  `DTM_API_TIMEOUT_MIN` (20). Výpočet je samostatný proces `python -m app.dtm_api <složka>` s `nice 10`
+  a `PODKLADARNA_JOB_CRS` = CRS klienta (zdroje počítají v souřadnicích jobu), stejné cache dlaždic zdrojů jako
+  joby. Zdroje stahují i model povrchu (DSM), který se zahodí – zátěž zdroje je jako u přípravy výšek jobu.
+- **Slovensko** (`sk_ugkk_local`) funguje jen na ostré A (data na disku); Stavitel má volat ostrou instanci.
+
 ## SMTP a privátní joby
 
 Checkbox **„Privátní režim generování mapy…“** vyžaduje e-mail. Job se neobjeví ve veřejném `/api/jobs`, UI neukáže náhled ani ZIP. Po `done` worker pošle plain-text e-mail s odkazem `/d/{token}` (platí `PRIVATE_JOB_RETENTION_HOURS`, default 48). Expirované privátní joby maže startup/cleanup sweep (a 410 při přístupu po splatnosti).

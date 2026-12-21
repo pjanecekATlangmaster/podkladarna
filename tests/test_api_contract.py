@@ -5,6 +5,7 @@ Popis: DEV.md „API pro externí klienty (Stavitel) – stabilní kontrakt“.
 from __future__ import annotations
 
 import importlib
+from pathlib import Path
 import zipfile
 
 import pytest
@@ -208,3 +209,148 @@ def test_omap_stem_rules():
 
     assert omap_map_stem("Česká lípa park") == "CeskaLipaPar"
     assert omap_map_stem("") == "Mapa"
+
+
+# --------------------------------------------------------------------------- služba výšek (GET /api/dtm*)
+
+AT_BBOX_WGS = "16.30,48.20,16.32,48.21"  # Vídeň
+AT_GRID = {"bbox": "600000,5340000,602000,5341000", "crs": "EPSG:25833", "res": "5"}
+
+
+@pytest.fixture()
+def dtm_client(api_client, monkeypatch):
+    from app import countries, dtm_api
+
+    monkeypatch.setattr(countries, "offered_codes", lambda: frozenset({"CZ", "AT", "ES-CL"}))
+    monkeypatch.setattr(dtm_api, "_queue", __import__("collections").deque())
+    monkeypatch.setattr(dtm_api, "_running", {})
+    monkeypatch.setattr(dtm_api, "_starts", {})
+    computed: list[str] = []
+
+    def fake_start_next():
+        # Místo procesu se zdrojem rovnou zapíše výsledek (síť ani GDAL v testu nejsou).
+        while dtm_api._queue:
+            key = dtm_api._queue.popleft()
+            d = dtm_api.entry_dir(key)
+            (d / dtm_api.RESULT_NAME).write_bytes(b"II*\x00fake-tiff")
+            (d / dtm_api.META_NAME).write_text('{"valid_share": 1.0}', encoding="utf-8")
+            computed.append(key)
+
+    monkeypatch.setattr(dtm_api, "_start_next", fake_start_next)
+    api_client.computed = computed
+    return api_client
+
+
+def _dtm_get(client, path, key: str | None = API_KEY, **params):
+    return client.get(path, params=params, headers={"X-Api-Key": key} if key is not None else {})
+
+
+@pytest.mark.parametrize("path", ["/api/dtm/coverage", "/api/dtm"])
+@pytest.mark.parametrize("key", [None, "spatny-klic"])
+def test_dtm_requires_key(dtm_client, path, key):
+    r = _dtm_get(dtm_client, path, key=key, bbox=AT_BBOX_WGS, crs="EPSG:25833")
+    assert r.status_code == 401
+
+
+@pytest.mark.parametrize(
+    "bbox, available, reason, source",
+    [
+        (AT_BBOX_WGS, True, None, "at_bev"),
+        (BBOX, False, "country", None),  # Česko bere Stavitel přímo z ČÚZK
+        ("-4.75,41.63,-4.73,41.64", False, "disabled", None),  # ITACyL jen nekomerčně (license restricted)
+        ("-30.00,10.00,-29.98,10.01", False, "country", None),  # oceán
+        ("16.00,48.00,16.50,48.30", False, "too_large", None),  # nad 25 km²
+    ],
+)
+def test_dtm_coverage(dtm_client, bbox, available, reason, source):
+    r = _dtm_get(dtm_client, "/api/dtm/coverage", bbox=bbox)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["available"] is available
+    if available:
+        assert body["country"] == "AT" and body["source"] == source
+        assert body["resolution_m"] == 1.0 and body["vertical_datum"] == "GHA (Adria)"
+        assert "BEV" in body["attribution"]
+    else:
+        assert body["reason"] == reason
+
+
+def test_dtm_coverage_country_not_enabled(dtm_client, monkeypatch):
+    from app import countries
+
+    monkeypatch.setattr(countries, "offered_codes", lambda: frozenset({"CZ"}))
+    body = _dtm_get(dtm_client, "/api/dtm/coverage", bbox=AT_BBOX_WGS).json()
+    assert body == {**body, "available": False, "reason": "disabled"}
+
+
+@pytest.mark.parametrize(
+    "params, status",
+    [
+        ({**AT_GRID, "crs": "EPSG:4326"}, 400),  # zeměpisné souřadnice
+        ({**AT_GRID, "crs": "UTM33"}, 400),
+        ({**AT_GRID, "res": "20"}, 400),
+        ({**AT_GRID, "bbox": "602000,5340000,600000,5341000"}, 400),
+        ({**AT_GRID, "bbox": "600000,5340000,605000,5345000", "res": "1"}, 413),  # 5000 px
+        ({**AT_GRID, "bbox": "590000,5330000,600000,5340000", "res": "5"}, 413),  # 100 km²
+        ({**AT_GRID, "bbox": "-460000,-1050000,-458000,-1049000", "crs": "EPSG:5514"}, 404),  # Praha
+    ],
+)
+def test_dtm_bad_request(dtm_client, params, status):
+    r = _dtm_get(dtm_client, "/api/dtm", **params)
+    assert r.status_code == status, r.text
+    assert r.json().get("reason") or r.json().get("detail")
+
+
+def test_dtm_pending_then_tiff(dtm_client):
+    first = _dtm_get(dtm_client, "/api/dtm", **AT_GRID)
+    assert first.status_code == 202
+    assert int(first.headers["Retry-After"]) > 0
+    ok = _dtm_get(dtm_client, "/api/dtm", **AT_GRID)
+    assert ok.status_code == 200
+    assert ok.headers["content-type"] == "image/tiff"
+    assert ok.content == b"II*\x00fake-tiff"
+    assert ok.headers["X-Dtm-Source"] == "at_bev"
+    assert ok.headers["X-Dtm-Resolution"] == "5"
+    import urllib.parse
+
+    assert "BEV" in urllib.parse.unquote(ok.headers["X-Dtm-Attribution"])
+    assert len(dtm_client.computed) == 1  # druhý dotaz z cache
+
+
+def test_dtm_cached_error_and_rate_limit(dtm_client, monkeypatch):
+    from app import dtm_api
+
+    grid = dtm_api.parse_grid(AT_GRID["bbox"], AT_GRID["crs"], AT_GRID["res"])
+    key = grid.key("at_bev")
+    dtm_api._write_error(dtm_api.entry_dir(key), dtm_api.DtmError(404, "none", "no data"))
+    r = _dtm_get(dtm_client, "/api/dtm", **AT_GRID)
+    assert r.status_code == 404 and r.json()["reason"] == "none"
+    monkeypatch.setenv("DTM_API_MAX_PER_HOUR", "1")
+    assert _dtm_get(dtm_client, "/api/dtm", **{**AT_GRID, "res": "2"}).status_code == 202
+    limited = _dtm_get(dtm_client, "/api/dtm", **{**AT_GRID, "res": "4"})
+    assert limited.status_code == 429 and limited.json()["reason"] == "rate_limited"
+
+
+def test_dtm_grid_exact(monkeypatch, tmp_path):
+    """Mřížka přesně na obálce: -te obálka, -ts round(šířka / res), float32, NoData −9999."""
+    from app import dtm_api
+    from app.pipeline import elevation_raster, prepare_lidar
+
+    grid = dtm_api.Grid("EPSG:25833", 600000.0, 5340000.0, 602003.0, 5341000.0, 5.0)
+    assert (grid.width, grid.height) == (401, 200)
+    seen: list[list[str]] = []
+
+    def fake_run(cmd, log=None):
+        seen.append(cmd)
+        Path(cmd[-1]).write_bytes(b"x")
+
+    monkeypatch.setattr(prepare_lidar, "run_cmd", fake_run)
+    monkeypatch.setattr(elevation_raster, "_gdal_tool", lambda name: name)
+    monkeypatch.setattr(elevation_raster, "_is_krovak", lambda _p: False)
+    dtm_api._warp_exact(tmp_path / "src.tif", tmp_path / "out.tif", grid, resampling="average")
+    cmd = seen[0]
+    te = cmd.index("-te")
+    assert cmd[te + 1:te + 5] == ["600000.000", "5340000.000", "602003.000", "5341000.000"]
+    ts = cmd.index("-ts")
+    assert cmd[ts + 1:ts + 3] == ["401", "200"]
+    assert "-tr" not in cmd and cmd[cmd.index("-dstnodata") + 1] == "-9999"
