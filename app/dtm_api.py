@@ -9,8 +9,8 @@ v ``configs/countries.yaml``) a vrátí GeoTIFF terénu přesně na mřížce ob
   šířka = round((maxx − minx) / res)), výšky v národním výškovém systému. Dokud se počítá, ``202`` + ``Retry-After``.
 
 Výpočet běží v samostatném procesu ``python -m app.dtm_api <složka>`` s ``PODKLADARNA_JOB_CRS`` = CRS klienta
-(zdroje i ``_warp_to_grid`` počítají v souřadnicích jobu z ``crs_5514``, proces webu je v S-JTSK), s nižší
-prioritou a nejvýš ``DTM_API_CONCURRENCY`` naráz. Výsledek se drží v ``DATA_ROOT/cache/dtm_api/<klíč>/`` podle
+(zdroje i ``_warp_to_grid`` počítají v souřadnicích jobu z ``crs_5514``, proces webu je v S-JTSK), souběžně
+s jobem a nejvýš ``DTM_API_CONCURRENCY`` naráz. Výsledek se drží v ``DATA_ROOT/cache/dtm_api/<klíč>/`` podle
 (zdroj, CRS, obálka, res). Česko služba nedává (``reason: country``, klient bere DMR 5G přímo z ČÚZK), takže
 český build ani dotazy pro Česko se nemění. Zdroje s omezenou licencí (``license.class`` jiná než ``public``
 v ``configs/data_sources.yaml``, např. ITACyL jen nekomerčně) se nevydávají (``reason: disabled``).
@@ -25,12 +25,14 @@ import logging
 import math
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
 import time
 from collections import deque
 from dataclasses import dataclass
+from datetime import date
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -189,8 +191,12 @@ def source_licensed(source: str) -> bool:
     return _license_classes().get(source) == "public"
 
 
-def _attribution(country) -> str:
-    lines = list(getattr(country, "attribution", ()) or ())
+def _attribution(country, day: date) -> str:
+    """Řádek atribuce výšek; ``[data year]`` / ``[data date]`` = den stažení dat (jako ``attribution_lines`` jobu)."""
+    lines = [
+        line.replace("[data year]", str(day.year)).replace("[data date]", day.isoformat())
+        for line in getattr(country, "attribution", ()) or ()
+    ]
     for line in lines:
         low = line.lower()
         if "elevation" in low or "dmr" in low or "dhm" in low or "lidar" in low:
@@ -203,7 +209,8 @@ class Coverage:
     country: Any
     source: str
 
-    def payload(self) -> dict[str, Any]:
+    def payload(self, day: date | None = None) -> dict[str, Any]:
+        """``day`` = den stažení dat pro atribuci (výchozí dnes)."""
         res, vertical = SOURCE_INFO.get(self.source, (1.0, None))
         if vertical is None and self.source.startswith("de_"):
             vertical = DE_VERTICAL
@@ -214,7 +221,7 @@ class Coverage:
             "resolution_m": res,
             "years": self.country.elevation_years or None,
             "vertical_datum": vertical,
-            "attribution": _attribution(self.country),
+            "attribution": _attribution(self.country, day or date.today()),
         }
 
 
@@ -324,6 +331,11 @@ def parse_grid(bbox: str, crs: str, res: str | float) -> Grid:
     return grid
 
 
+def grid_area_km2(grid: Grid) -> float:
+    """Plocha obálky v CRS klienta. Obálka mřížky ve WGS84 je kvůli stočení sítě větší (5 × 5 km i o 7 %)."""
+    return (grid.maxx - grid.minx) * (grid.maxy - grid.miny) / 1e6
+
+
 def grid_wgs84(grid: Grid) -> tuple[float, float, float, float]:
     """Obálka mřížky ve WGS84 (hrany, ne jen rohy)."""
     from pyproj import Transformer
@@ -338,6 +350,8 @@ def grid_wgs84(grid: Grid) -> tuple[float, float, float, float]:
             lon, lat = t.transform(px, py)
             xs.append(lon)
             ys.append(lat)
+    if not all(math.isfinite(v) for v in (*xs, *ys)):
+        raise DtmError(400, "bad_request", f"bbox is outside the area of {grid.crs}")
     return min(xs), min(ys), max(xs), max(ys)
 
 
@@ -472,6 +486,18 @@ def _write_error(d: Path, err: DtmError) -> None:
     )
 
 
+def _kill(proc: subprocess.Popen) -> None:
+    """Ukončí výpočet i s nástroji GDAL, které spustil (vlastní skupina procesů)."""
+    try:
+        if os.name != "nt":
+            os.killpg(proc.pid, signal.SIGKILL)
+        else:
+            proc.kill()
+    except OSError:
+        pass
+    proc.wait()
+
+
 def _run(key: str) -> None:
     d = entry_dir(key)
     proc: subprocess.Popen | None = None
@@ -487,7 +513,8 @@ def _run(key: str) -> None:
         try:
             proc.wait(timeout=timeout_s())
         except subprocess.TimeoutExpired:
-            proc.kill()
+            _kill(proc)
+            shutil.rmtree(d / "work", ignore_errors=True)
             _write_error(d, DtmError(503, "timeout", "elevation source did not finish in time"))
         if not (d / RESULT_NAME).is_file() and not (d / ERROR_NAME).is_file():
             _write_error(d, DtmError(500, "error", f"elevation process failed (exit {proc.returncode})"))
@@ -496,7 +523,7 @@ def _run(key: str) -> None:
         _write_error(d, DtmError(500, "error", str(exc)))
     finally:
         if proc is not None and proc.poll() is None:
-            proc.kill()
+            _kill(proc)
         with _lock:
             _running.pop(key, None)
         try:
@@ -605,6 +632,9 @@ def compute(d: Path) -> None:
         bounds = (grid.minx - buf, grid.miny - buf, grid.maxx + buf, grid.maxy + buf)
         (work / "src").mkdir()
         src = provider(bounds, work / "src", log)
+        if any("zůstanou elipsoidické" in line for line in lines):
+            # Job by pokračoval s varováním; tady by se výšky o ~45 m jinde vydávaly z cache 30 dní.
+            raise DtmError(503, "source_unavailable", "geoid grid is not available, try again later")
         native = SOURCE_INFO.get(source, (1.0, None))[0]
         resampling = "average" if grid.res >= 2 * native else "bilinear"
         raw = _warp_exact(src.dtm, work / "dtm_raw.tif", grid, resampling=resampling, log=log)

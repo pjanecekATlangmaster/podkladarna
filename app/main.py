@@ -9,7 +9,7 @@ import re
 import threading
 import traceback
 import urllib.parse
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.exceptions import RequestValidationError
@@ -935,8 +935,7 @@ def api_dtm_service(bbox: str, crs: str, request: Request, res: float = 5.0):
     client = _dtm_api_client(request)
     try:
         grid = dtm_api.parse_grid(bbox, crs, res)
-        box = dtm_api.grid_wgs84(grid)
-        cov = dtm_api.resolve(box, dtm_api.bbox_area_km2(box))
+        cov = dtm_api.resolve(dtm_api.grid_wgs84(grid), dtm_api.grid_area_km2(grid))
         key = grid.key(cov.source)
         hit = dtm_api.cached_result(key)
         if hit is None:
@@ -951,7 +950,7 @@ def api_dtm_service(bbox: str, crs: str, request: Request, res: float = 5.0):
     except dtm_api.DtmError as err:
         return _dtm_error(err)
     tif, meta = hit
-    info = cov.payload()
+    info = cov.payload(date.fromtimestamp(tif.stat().st_mtime))
     headers = {
         "X-Dtm-Source": cov.source,
         "X-Dtm-Resolution": f"{grid.res:g}",

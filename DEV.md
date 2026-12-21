@@ -408,7 +408,7 @@ Stavitel bere výšky mimo Česko z Podkladárny (v Česku dál přímo DMR 5G z
   obálka, `res`; `DTM_API_CACHE_DAYS` 30, strop `DTM_API_CACHE_MAX_GB` 2, nejdéle nepoužité pryč). Mimo data zdroje
   `404` (`reason` jako u coverage, `none` = v obálce méně než 5 % buněk s daty), výpadek zdroje `503`
   (`source_unavailable`, `timeout`, `busy` = plná fronta; chyba se pamatuje 2 min), jiná chyba `500` (10 min).
-  Chybné parametry `400`, nad strop `413` (`too_large`): plocha nad `DTM_API_MAX_KM2` (výchozí 25 km² =
+  Chybné parametry `400`, nad strop `413` (`too_large`): plocha obálky v `crs` (u coverage ve WGS84) nad `DTM_API_MAX_KM2` (výchozí 25 km² =
   největší job, Petr 2026-12-21), mřížka nad `DTM_API_MAX_PX` (4000) buněk na stranu, nebo nad strop dlaždic zdroje.
 - **Limity:** nové výpočty (ne odpovědi z cache) `DTM_API_MAX_PER_HOUR` (30) za hodinu na klíč → `429`
   (`rate_limited`); souběžně `DTM_API_CONCURRENCY` (1) procesů, fronta `DTM_API_QUEUE_MAX` (10), limit výpočtu

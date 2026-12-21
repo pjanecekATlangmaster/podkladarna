@@ -293,12 +293,44 @@ def test_dtm_coverage_country_not_enabled(dtm_client, monkeypatch):
         ({**AT_GRID, "bbox": "600000,5340000,605000,5345000", "res": "1"}, 413),  # 5000 px
         ({**AT_GRID, "bbox": "590000,5330000,600000,5340000", "res": "5"}, 413),  # 100 km²
         ({**AT_GRID, "bbox": "-460000,-1050000,-458000,-1049000", "crs": "EPSG:5514"}, 404),  # Praha
+        ({**AT_GRID, "bbox": "590000,5330000,595000,5335000"}, 202),  # přesně 25 km² (obálka ve WGS84 je větší)
+        ({**AT_GRID, "bbox": "1000000000,1000000000,1000001000,1000001000", "crs": "EPSG:3035"}, 400),  # mimo CRS
     ],
 )
 def test_dtm_bad_request(dtm_client, params, status):
     r = _dtm_get(dtm_client, "/api/dtm", **params)
     assert r.status_code == status, r.text
-    assert r.json().get("reason") or r.json().get("detail")
+    assert status == 202 or r.json().get("reason") or r.json().get("detail")
+
+
+def test_dtm_attribution_has_data_date():
+    """Citace s datem dat (IGN, Dolní Sasko…) jde ke klientovi vyplněná, ne se zástupným textem."""
+    from datetime import date
+
+    from app import countries, dtm_api
+
+    for c in countries.load_countries().values():
+        assert "[data" not in dtm_api._attribution(c, date(2026, 12, 21)), c.code
+    france = dtm_api._attribution(countries.load_countries()["FR"], date(2026, 12, 21))
+    assert "2026-12-21" in france
+
+
+def test_dtm_ellipsoidal_heights_are_not_served(monkeypatch, tmp_path):
+    """Bez mřížky geoidu jsou výšky o ~45 m jinde: výpadek (503), ne výsledek do cache."""
+    from app import dtm_api
+    from app.pipeline import elevation_raster
+
+    def provider(bounds, out_dir, log=None):
+        log("⚠ Geoid EGM08-REDNAP se nestáhl (x): výšky zůstanou elipsoidické (o ~50 m vyšší).")
+        return elevation_raster.SourceRasters(dtm=out_dir / "x.tif")
+
+    monkeypatch.setattr(elevation_raster, "resolve_provider", lambda source, log=None: provider)
+    grid = dtm_api.Grid("EPSG:25830", 600000.0, 4740000.0, 601000.0, 4741000.0, 5.0)
+    (tmp_path / dtm_api.REQUEST_NAME).write_text(
+        __import__("json").dumps({"source": "es_nav", **grid.as_dict()}), encoding="utf-8")
+    dtm_api.compute(tmp_path)
+    assert '"status": 503' in (tmp_path / dtm_api.ERROR_NAME).read_text(encoding="utf-8")
+    assert not (tmp_path / dtm_api.RESULT_NAME).exists()
 
 
 def test_dtm_pending_then_tiff(dtm_client):
