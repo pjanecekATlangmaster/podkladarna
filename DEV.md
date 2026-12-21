@@ -412,8 +412,8 @@ Stavitel bere výšky mimo Česko z Podkladárny (v Česku dál přímo DMR 5G z
   největší job, Petr 2026-12-21), mřížka nad `DTM_API_MAX_PX` (4000) buněk na stranu, nebo nad strop dlaždic zdroje.
 - **Limity:** nové výpočty (ne odpovědi z cache) `DTM_API_MAX_PER_HOUR` (30) za hodinu na klíč → `429`
   (`rate_limited`); souběžně `DTM_API_CONCURRENCY` (1) procesů, fronta `DTM_API_QUEUE_MAX` (10), limit výpočtu
-  `DTM_API_TIMEOUT_MIN` (20). Výpočet je samostatný proces `python -m app.dtm_api <složka>` s `nice 10`
-  a `PODKLADARNA_JOB_CRS` = CRS klienta (zdroje počítají v souřadnicích jobu), stejné cache dlaždic zdrojů jako
+  `DTM_API_TIMEOUT_MIN` (20). Výpočet je samostatný proces `python -m app.dtm_api <složka>` mimo frontu jobů: na běžící job
+  nečeká a běží souběžně s ním, bez snížené priority (Petr 2026-12-21; `DTM_API_NICE` > 0 ji sníží), `PODKLADARNA_JOB_CRS` = CRS klienta (zdroje počítají v souřadnicích jobu), stejné cache dlaždic zdrojů jako
   joby. Zdroje stahují i model povrchu (DSM), který se zahodí – zátěž zdroje je jako u přípravy výšek jobu.
 - **Slovensko** (`sk_ugkk_local`) funguje jen na ostré A (data na disku); Stavitel má volat ostrou instanci.
 

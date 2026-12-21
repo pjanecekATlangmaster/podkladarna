@@ -455,9 +455,12 @@ def _child_env(crs: str) -> dict[str, str]:
 
 
 def _cmd(d: Path) -> list[str]:
+    """Výpočet neběží ve frontě jobů ani nečeká na běžící job (Petr 2026-12-21: Stavitel nesmí čekat půl hodiny);
+    výchozí bez snížené priority, ``DTM_API_NICE`` > 0 ji sníží."""
     cmd = [sys.executable, "-m", "app.dtm_api", str(d)]
-    if os.name != "nt" and shutil.which("nice"):
-        cmd = ["nice", "-n", "10", *cmd]
+    nice = int(_env_float("DTM_API_NICE", 0))
+    if nice > 0 and os.name != "nt" and shutil.which("nice"):
+        cmd = ["nice", "-n", str(nice), *cmd]
     return cmd
 
 
