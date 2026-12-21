@@ -4202,6 +4202,7 @@ PT_MAX_TILE_BYTES = 60_000_000  # dlaždice má ~16 MB (2 000 × 2 000 Float32 b
 PT_MAX_TILES = 400  # MTBO ~100 km² + okraj; víc je chyba hledání
 PT_WORKERS = 2
 PT_RETRIES = 2
+PT_RETRY_WAIT_S = 5.0  # pauza před dalším pokusem o přihlášení / hledání (násobí se pořadím pokusu)
 
 
 def pt_tile_dir(key: str) -> Path:
@@ -4217,6 +4218,39 @@ def _pt_tile_file(kind: str, item: dict) -> Path | None:
         return None
     version = re.sub(r"[^0-9A-Za-z]", "", str((item.get("properties") or {}).get("version") or "0"))[:8] or "0"
     return pt_tile_dir(key) / f"{kind}_v{version}.tif"
+
+
+def _pt_outage(what: str, reason: str) -> RuntimeError:
+    """Výpadek služby DGT po vyčerpání pokusů; text pozná ``source_gate.SERVICE_FAULT_TEXT`` (ne „výřez mimo pokrytí“)."""
+    return RuntimeError(
+        f"Portugalsko {what}: výšková služba má výpadek na své straně ({reason}, {PT_RETRIES + 1} pokusy); zkuste to později"
+    )
+
+
+def _pt_call(what: str, func, *args, log=None):
+    """Dotaz na Centro de Dados s opakováním po chybě sítě, 429 a 5xx.
+
+    Přihlášení běží na jiném serveru (``auth.cdd…``) než katalog a umí vypadnout samo (2026-12-21, job f62b4e969796:
+    „No route to host“, zatímco katalog odpovídal)."""
+    import http.client
+    import time
+    import urllib.error
+
+    for attempt in range(PT_RETRIES + 1):
+        try:
+            return func(*args)
+        except urllib.error.HTTPError as exc:
+            if not (exc.code == 429 or exc.code >= 500):
+                raise
+            reason, cause = f"HTTP {exc.code}", exc
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as exc:
+            reason, cause = str(getattr(exc, "reason", None) or exc or type(exc).__name__), exc
+        if attempt >= PT_RETRIES:
+            raise _pt_outage(what, reason) from cause
+        if log:
+            log(f"  Portugalsko {what}: přechodná chyba služby ({reason}), pokus {attempt + 2}/{PT_RETRIES + 1}")
+        time.sleep(PT_RETRY_WAIT_S * (attempt + 1))
+    raise AssertionError("nedosažitelné")
 
 
 def _pt_fetch_tile(session, kind: str, item: dict, dest: Path, *, log=None) -> Path:
@@ -4252,11 +4286,13 @@ def _pt_fetch_tile(session, kind: str, item: dict, dest: Path, *, log=None) -> P
                         fh.write(chunk)
                 break
             except urllib.error.HTTPError as exc:
-                if attempt >= PT_RETRIES or not (exc.code == 429 or exc.code >= 500):
+                if not (exc.code == 429 or exc.code >= 500):
                     raise RuntimeError(f"Portugalsko {item.get('id')}: HTTP {exc.code}") from None
+                if attempt >= PT_RETRIES:
+                    raise _pt_outage(str(item.get("id")), f"HTTP {exc.code}") from None
             except (urllib.error.URLError, TimeoutError, ConnectionError) as exc:
                 if attempt >= PT_RETRIES:
-                    raise RuntimeError(f"Portugalsko {item.get('id')}: {type(exc).__name__}") from None
+                    raise _pt_outage(str(item.get("id")), type(exc).__name__) from None
             time.sleep(3.0 * (attempt + 1))
         fd, tname = tempfile.mkstemp(prefix=f".{kind}-", suffix=".tif", dir=folder)
         os.close(fd)
@@ -4289,12 +4325,12 @@ def pt_dgt_provider(bounds, out_dir: Path, log=None) -> SourceRasters:
     bbox_wgs84 = _bounds_in(window, PT_CRS, "EPSG:4326")
     session = CddSession(USER_AGENT)
     try:
-        session.login()
+        _pt_call("přihlášení", session.login, log=log)
     except PtAuthError as exc:
         raise ElevationUnavailable(f"Centro de Dados DGT: {exc}") from None
     wanted: dict[str, list[tuple[dict, Path]]] = {}
     for kind, collection in PT_COLLECTIONS.items():
-        items = sorted(session.search(collection, bbox_wgs84), key=lambda it: str(it.get("id", "")))
+        items = sorted(_pt_call("hledání", session.search, collection, bbox_wgs84, log=log), key=lambda it: str(it.get("id", "")))
         if len(items) > PT_MAX_TILES:
             raise RuntimeError(f"Portugalsko: hledání vrátilo {len(items)} dlaždic {collection} (strop {PT_MAX_TILES})")
         wanted[kind] = [(it, f) for it in items if (f := _pt_tile_file(kind, it)) is not None]

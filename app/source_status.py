@@ -454,7 +454,7 @@ PROBES: tuple[Probe, ...] = (
         fatal=True,
         countries=("NO",),
     ),
-    # Portugalsko: veřejný popis kolekce MDT v Centro de Dados (hledání a stažení chce účet, ``reference_pt``).
+    # Portugalsko: přihlašovací stránka Centro de Dados (katalog i server účtů, bez údajů; ``reference_pt``).
     Probe(
         "pt_elevation",
         "Výšky LiDAR DGT (Centro de Dados) – terén a povrch",

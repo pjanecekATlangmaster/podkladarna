@@ -28,8 +28,9 @@ PT_LOGIN = f"{PT_CDD}/auth/login"
 PT_COLLECTIONS = {"dtm": "MDT-50cm", "dsm": "MDS-50cm"}
 PT_USER_ENV = "PT_DGT_USER"
 PT_PASSWORD_ENV = "PT_DGT_PASSWORD"
-# Sonda: veřejný popis kolekce terénu (bez přihlášení; hledání a stažení chce účet).
-PT_ELEVATION_PROBE = f"{PT_API}/collections/{PT_COLLECTIONS['dtm']}"
+# Sonda: přihlašovací stránka. Přesměruje z katalogu na server účtů (auth.cdd…), takže ověří oba; samotný katalog
+# odpovídal i při výpadku přihlášení (2026-12-21, job f62b4e969796) a job se zbytečně založil. Údaje se neposílají.
+PT_ELEVATION_PROBE = PT_LOGIN
 
 SEARCH_LIMIT = 100
 SEARCH_MAX_PAGES = 20  # 2 000 dlaždic ~1 km² na kolekci: víc je chyba stránkování, ne výřez
