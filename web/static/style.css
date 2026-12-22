@@ -1710,3 +1710,7 @@ select:focus-visible {
 .scale-custom-head b { font-size: 1.15rem; }
 .scale-custom input[type="range"] { width: 100%; margin: 0.35rem 0 0.1rem; }
 .scale-custom .hint { margin: 0.15rem 0; }
+.user-sources select { display: block; max-width: 100%; margin-top: 0.2rem; }
+.user-sources input[type="text"] { display: block; max-width: 10rem; margin-top: 0.2rem; }
+.data-portal { margin: 0.2rem 0 0.5rem; padding-left: 1.2rem; font-size: 0.9em; }
+.data-portal[hidden] { display: none; }

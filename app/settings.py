@@ -8,7 +8,7 @@ from app.tool_env import apply_local_gis_env
 
 APP_ROOT = Path(__file__).resolve().parent.parent
 CONFIG_DIR = APP_ROOT / "configs"
-APP_VERSION = "4.58.0"
+APP_VERSION = "4.60.0"
 
 # Product defaults for NAS Docker when compose injects empty SMTP_HOST= /
 # PUBLIC_BASE_URL= and host .env never got the SMTP lines. Not secrets.
@@ -288,8 +288,9 @@ if not PUBLIC_BASE_URL and _running_in_docker():
 PRIVATE_JOB_RETENTION_HOURS = int(
     os.environ.get("PRIVATE_JOB_RETENTION_HOURS", "48")
 )
-# Vlastní výšková data zadavatele (Omapic mimo Česko, app/user_sources.py): vypnuto, dokud se nezapne `USER_SOURCES=1`.
-USER_SOURCES_ENABLED = os.environ.get("USER_SOURCES", "0").strip().lower() in ("1", "true", "yes", "on")
+# Vlastní výšková data zadavatele (Omapic mimo Česko, app/user_sources.py): na testu B zapnuto, na ostré vypnuto,
+# dokud se nezapne `USER_SOURCES=1` (data/.env).
+USER_SOURCES_ENABLED = os.environ.get("USER_SOURCES", "1" if INSTANCE_CHANNEL == "test" else "0").strip().lower() in ("1", "true", "yes", "on")
 # Strop obou nahraných GeoTIFFů dohromady v MB (Cloudflare zdarma propustí tělo požadavku do 100 MB).
 USER_SOURCE_MAX_MB = int(os.environ.get("USER_SOURCE_MAX_MB", "95"))
 # Ukázkové ZIPy (``SAMPLES_DIR``) se přegenerují na serveru samy (app.samples_refresh, Petr 2026-11-19):

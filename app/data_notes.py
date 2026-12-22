@@ -59,10 +59,10 @@ def probe_notes(country: Country | None) -> dict[str, Any] | None:
 
 def meta_lines(meta: dict | None, lang: str) -> list[str]:
     """Důsledky dat do README ZIPu z metadat jobu (Česko a starší metadata bez země nic)."""
-    from app.countries import load_countries
+    from app.countries import country_by_code
 
     meta = meta or {}
-    country = load_countries().get(str(meta.get("country") or DEFAULT_COUNTRY))
+    country = country_by_code(str(meta.get("country") or DEFAULT_COUNTRY))
     return text_lines(country, lang, sprint=str(meta.get("preset_id") or "").startswith("sprint"))
 
 

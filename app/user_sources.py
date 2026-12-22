@@ -1,15 +1,16 @@
 """Vlastní výšková data zadavatele (Omapic mimo Česko, návrh evropa-data/uzivatelske-zdroje-navrh.md, Petr 2026-11-18).
 
 Některé zdroje nesmíme stahovat a sdílet za sebe (licence vázaná na uživatele, placená data) nebo je nejde číst
-po výřezech. Zadavatel si je stáhne sám a k jobu nahraje dva malé GeoTIFFy: terén (DTM) a povrch (DSM). Použijí se
-jen pro jeho job:
+po výřezech. Zadavatel si je stáhne sám a k jobu nahraje GeoTIFFy terénu (DTM) a povrchu (DSM) – každý jako jeden soubor
+nebo několik sousedních dlaždic, jak je vydává portál. Použijí se jen pro jeho job. Výřez smí ležet i mimo země, které
+Omapic nabízí (``countries.own_data_country``: kresba z OSM, souřadnice WGS 84 / UTM):
 
 - soubor je nedůvěryhodný: kontroluje se hlavička TIFF, otevírá jen ovladač GTiff (žádné VRT ani ``/vsi*`` odkazy),
   bez síťového přístupu GDAL, v samostatném procesu s časovým a paměťovým limitem; dál se pracuje jen s čistou
   kopií oříznutou na výřez (``gdal_translate``), originál se hned maže;
 - uložení jen ve složce jobu ``jobs/<id>/user_sources/{dtm,dsm}/`` (nikdy pod ``cache/``), job je vždy soukromý,
   nenabízí se k převzetí dat a nededuplikuje se s jiným jobem;
-- po doběhnutí jobu (úspěch i chyba) se nahraná data i jejich zdrojové VRT smažou (``cleanup_job``), nespuštěné
+- po doběhnutí jobu (úspěch i chyba) se nahraná data i vše z nich odvozené v ``work/`` smaže (``cleanup_job``), nespuštěné
   nahrávky po ``STAGING_MAX_AGE_S`` (``prune_staging``);
 - log jobu nese jen velikost, CRS a rozlišení – žádné názvy souborů ani metadata z TIFF tagů.
 
@@ -23,6 +24,7 @@ import logging
 import os
 import shutil
 import subprocess
+import threading
 import time
 import uuid
 from dataclasses import dataclass
@@ -43,14 +45,23 @@ SOURCES_DIR_NAME = "user_sources"
 STAGING_DIR_NAME = "user_uploads"
 # Cloudflare (zdarma) propustí tělo požadavku do 100 MB → oba soubory dohromady pod tímto stropem.
 MAX_TOTAL_MB = settings.USER_SOURCE_MAX_MB
+MAX_FILES_PER_KIND = 40
 MAX_SIDE_PX = 20_000
+MAX_TOTAL_PX = 400_000_000  # součet dlaždic jednoho druhu
 PIXEL_MIN_M = 0.1
 PIXEL_MAX_M = 5.0
-MIN_COVERAGE = 0.9
+MIN_COVERAGE = 0.5  # podíl výřezu s platnými výškami, jako u národních zdrojů (pobřeží: moře výšky nemá)
 CROP_BUFFER_M = 200.0
 ELEV_MIN_M = -500.0
 ELEV_MAX_M = 9000.0
-CHECK_TIMEOUT_S = 120
+CHECK_TIMEOUT_S = 60
+CHECK_TOTAL_S = 80  # celá kontrola; Cloudflare ukončí požadavek po 100 s
+MAX_PARALLEL_CHECKS = 2  # každá smí vzít až CHECK_MEMORY_BYTES
+MIN_FREE_BYTES = 3 * 1024**3  # volno na disku před přijetím dat (nahrávka, čistá kopie a rezerva pro běžící joby)
+# DSM musí být v průměru nad DTM (o koruny a střechy): níž = prohozené soubory, totéž číslo = dvakrát stejný soubor.
+# Na holé ploše se obě sady liší jen o šum v centimetrech, ten projde.
+SWAPPED_BELOW_M = -0.1
+SAME_WITHIN_M = 0.0005
 CHECK_MEMORY_BYTES = 2 * 1024**3
 STAGING_MAX_AGE_S = 2 * 3600
 _CHUNK = 1024 * 1024
@@ -75,13 +86,35 @@ class RasterInfo:
     height: int
     coverage: float
     size_mb: float
+    files: int = 1
+    mean_m: float | None = None
 
     def log_text(self) -> str:
-        return f"{self.epsg}, {self.pixel_m:g} m, pokrytí výřezu {self.coverage:.0%}, {self.size_mb:.0f} MB"
+        tiles = f"{self.files} dlaždic, " if self.files > 1 else ""
+        return f"{tiles}{self.epsg}, {self.pixel_m:g} m, pokrytí výřezu {self.coverage:.0%}, {self.size_mb:.0f} MB"
+
+
+_checks = threading.BoundedSemaphore(MAX_PARALLEL_CHECKS)
 
 
 def enabled() -> bool:
     return settings.USER_SOURCES_ENABLED
+
+
+def has_free_space() -> bool:
+    """Je na disku s daty místo na nahrávku? Neznámé volné místo neblokuje."""
+    from app import disk_space
+
+    free = disk_space.free_bytes()
+    return free is None or free >= MIN_FREE_BYTES
+
+
+def active_job_of(client_ip: str | None, email: str | None) -> bool:
+    """Má zadavatel (IP nebo e-mail) už čekající či běžící job s vlastními daty? Nahrávky čekají na disku, proto
+    nejvýš jeden naráz."""
+    from app import db
+
+    return db.has_active_user_sources_job(client_ip, email)
 
 
 def staging_root() -> Path:
@@ -152,8 +185,13 @@ def _limit_resources() -> None:  # pragma: no cover – běží v potomkovi
         pass
 
 
-def _run_gdal(cmd: list[str]) -> subprocess.CompletedProcess:
+def _run_gdal(cmd: list[str], *, deadline: float | None = None) -> subprocess.CompletedProcess:
     """GDAL nástroj nad nedůvěryhodným souborem: vlastní proces, limit času a paměti, bez sítě."""
+    timeout = float(CHECK_TIMEOUT_S)
+    if deadline is not None:
+        timeout = min(timeout, deadline - time.monotonic())
+        if timeout <= 0:
+            raise UserSourceError("api.user_sources.too_slow")
     kwargs: dict[str, Any] = {}
     if os.name == "posix":
         kwargs["preexec_fn"] = _limit_resources
@@ -164,11 +202,11 @@ def _run_gdal(cmd: list[str]) -> subprocess.CompletedProcess:
             text=True,
             capture_output=True,
             env=_gdal_env(),
-            timeout=CHECK_TIMEOUT_S,
+            timeout=timeout,
             **kwargs,
         )
     except subprocess.TimeoutExpired as exc:
-        raise UserSourceError("api.user_sources.unreadable") from exc
+        raise UserSourceError("api.user_sources.too_slow") from exc
     if result.returncode != 0:
         raise UserSourceError("api.user_sources.unreadable")
     return result
@@ -200,6 +238,25 @@ def _crs_check(wkt: str) -> str:
     return f"EPSG:{epsg}" if epsg else "vlastní CRS"
 
 
+def parse_user_epsg(raw: str | None) -> int | None:
+    """Kód EPSG z formuláře pro soubory bez CRS (``2326``, ``EPSG:2326``); prázdné = None, nesmysl = chyba."""
+    text = str(raw or "").strip().upper().removeprefix("EPSG:").strip()
+    if not text:
+        return None
+    if not text.isdigit() or not 1024 <= int(text) <= 999_999:
+        raise UserSourceError("api.user_sources.bad_epsg")
+    return int(text)
+
+
+def _wkt_of_epsg(epsg: int) -> str:
+    from pyproj import CRS
+
+    try:
+        return CRS.from_epsg(epsg).to_wkt()
+    except Exception as exc:  # noqa: BLE001 – neznámý kód
+        raise UserSourceError("api.user_sources.bad_epsg") from exc
+
+
 def bbox_in_crs(bbox_wgs84, wkt: str) -> tuple[float, float, float, float]:
     from pyproj import CRS, Transformer
 
@@ -207,20 +264,32 @@ def bbox_in_crs(bbox_wgs84, wkt: str) -> tuple[float, float, float, float]:
     return tuple(tr.transform_bounds(*bbox_wgs84, densify_pts=21))  # type: ignore[return-value]
 
 
-def coverage_share(raster_bounds, area_bounds) -> float:
-    rx0, ry0, rx1, ry1 = raster_bounds
-    ax0, ay0, ax1, ay1 = area_bounds
-    area = max(ax1 - ax0, 0.0) * max(ay1 - ay0, 0.0)
-    if area <= 0:
+def coverage_share(rasters, area_bounds) -> float:
+    """Podíl plochy výřezu pod sjednocením obdélníků ``rasters`` (sousední dlaždice se smí překrývat)."""
+    from shapely.geometry import box
+    from shapely.ops import unary_union
+
+    area = box(*area_bounds)
+    if area.area <= 0:
         return 0.0
-    ix = max(min(rx1, ax1) - max(rx0, ax0), 0.0)
-    iy = max(min(ry1, ay1) - max(ry0, ay0), 0.0)
-    return ix * iy / area
+    return unary_union([box(*r) for r in rasters]).intersection(area).area / area.area
 
 
-def inspect(path: Path, bbox_wgs84) -> tuple[RasterInfo, dict]:
-    """Kontrola nahraného TIFFu (jen ovladač GTiff) → informace a ``gdalinfo`` JSON. Vyhazuje ``UserSourceError``."""
-    res = _run_gdal([_gdal_tool("gdalinfo"), "-json", "-mm", "-if", "GTiff", "-nofl", str(path)])
+@dataclass
+class _Tile:
+    path: Path
+    wkt: str
+    crs_missing: bool
+    epsg: str
+    pixel: float
+    size: tuple[int, int]
+    bounds: tuple[float, float, float, float]
+    nodata: Any
+
+
+def inspect(path: Path, *, epsg: int | None = None, deadline: float | None = None) -> _Tile:
+    """Kontrola jednoho nahraného TIFFu podle hlavičky (jen ovladač GTiff, nečte rastr). ``UserSourceError`` při chybě."""
+    res = _run_gdal([_gdal_tool("gdalinfo"), "-json", "-if", "GTiff", "-nofl", "-nogcp", str(path)], deadline=deadline)
     try:
         info = json.loads(res.stdout)
     except ValueError as exc:
@@ -236,82 +305,134 @@ def inspect(path: Path, bbox_wgs84) -> tuple[RasterInfo, dict]:
     bands = info.get("bands") or []
     if not bands:
         raise UserSourceError("api.user_sources.unreadable")
+    if len(bands) > 2 or str(bands[0].get("type") or "") in ("Byte", "UInt8", "Int8"):
+        raise UserSourceError("api.user_sources.picture")  # obarvený náhled nebo stínovaný reliéf
     gt = info.get("geoTransform") or []
     if len(gt) != 6 or abs(float(gt[2])) > 1e-9 or abs(float(gt[4])) > 1e-9:
         raise UserSourceError("api.user_sources.rotated")
     wkt = str((info.get("coordinateSystem") or {}).get("wkt") or "")
-    epsg = _crs_check(wkt)
+    crs_missing = not wkt.strip()
+    if crs_missing and epsg is not None:
+        wkt = _wkt_of_epsg(epsg)
+    label = _crs_check(wkt)
     pixel = abs(float(gt[1]))
     if not (PIXEL_MIN_M <= pixel <= PIXEL_MAX_M) or not (PIXEL_MIN_M <= abs(float(gt[5])) <= PIXEL_MAX_M):
         raise UserSourceError("api.user_sources.resolution", min=PIXEL_MIN_M, max=PIXEL_MAX_M)
-    band = bands[0]
-    lo, hi = band.get("computedMin"), band.get("computedMax")
-    if lo is None or hi is None or float(lo) < ELEV_MIN_M or float(hi) > ELEV_MAX_M:
-        raise UserSourceError("api.user_sources.values")
     x0, y0 = float(gt[0]), float(gt[3])
     x1, y1 = x0 + width * float(gt[1]), y0 + height * float(gt[5])
-    raster_bounds = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
-    try:
-        area = bbox_in_crs(bbox_wgs84, wkt)
-    except Exception as exc:  # noqa: BLE001
-        raise UserSourceError("api.user_sources.no_crs") from exc
-    share = coverage_share(raster_bounds, area)
-    if share < MIN_COVERAGE:
-        raise UserSourceError("api.user_sources.coverage", share=round(share * 100), min=round(MIN_COVERAGE * 100))
-    size_mb = path.stat().st_size / 1e6 if path.exists() else 0.0
-    return RasterInfo(epsg, pixel, width, height, share, size_mb), {"wkt": wkt, "area": area}
+    bounds = (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1))
+    return _Tile(path, wkt, crs_missing, label, pixel, (width, height), bounds, bands[0].get("noDataValue"))
 
 
-def clean_copy(src: Path, dest: Path, area: tuple[float, float, float, float]) -> Path:
-    """Čistá kopie: první pásmo, Float32, oříznuté na výřez s přesahem; originál se smaže."""
-    ax0, ay0, ax1, ay1 = area
+def clean_copy(tile: _Tile, dest: Path, area, *, deadline: float | None = None) -> bool:
+    """Čistá kopie: první pásmo, Float32, oříznuté na výřez s přesahem; originál se smaže. Dlaždice mimo → False.
+
+    Okno se ořízne i rozsahem rastru: mimo něj by ``gdal_translate`` bez NoData zapsal výšku 0 m.
+    """
     b = CROP_BUFFER_M
-    dest.parent.mkdir(parents=True, exist_ok=True)
+    x0, y0 = max(area[0] - b, tile.bounds[0]), max(area[1] - b, tile.bounds[1])
+    x1, y1 = min(area[2] + b, tile.bounds[2]), min(area[3] + b, tile.bounds[3])
     try:
-        _run_gdal(
-            [
-                _gdal_tool("gdal_translate"),
-                "-q",
-                "-if",
-                "GTiff",
-                "-of",
-                "GTiff",
-                "-b",
-                "1",
-                "-ot",
-                "Float32",
-                "-projwin",
-                *(f"{v:.3f}" for v in (ax0 - b, ay1 + b, ax1 + b, ay0 - b)),
-                "-co",
-                "COMPRESS=DEFLATE",
-                "-co",
-                "TILED=YES",
-                "-co",
-                "BIGTIFF=IF_SAFER",
-                str(src),
-                str(dest),
-            ]
-        )
+        if x1 - x0 < tile.pixel or y1 - y0 < tile.pixel:
+            return False
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        cmd = [_gdal_tool("gdal_translate"), "-q", "-if", "GTiff", "-of", "GTiff", "-b", "1", "-ot", "Float32", "-nogcp"]
+        if tile.crs_missing:
+            cmd += ["-a_srs", tile.wkt]
+        cmd += ["-projwin", *(f"{v:.3f}" for v in (x0, y1, x1, y0))]
+        cmd += ["-co", "COMPRESS=DEFLATE", "-co", "TILED=YES", "-co", "BIGTIFF=IF_SAFER", str(tile.path), str(dest)]
+        _run_gdal(cmd, deadline=deadline)
     finally:
-        src.unlink(missing_ok=True)
+        tile.path.unlink(missing_ok=True)
     if not dest.is_file() or dest.stat().st_size < 200:
         raise UserSourceError("api.user_sources.unreadable")
-    return dest
+    return True
 
 
-def prepare(staging: Path, bbox_wgs84) -> dict[str, RasterInfo]:
-    """Kontrola a čistá kopie obou nahraných souborů ve ``staging/<kind>.upload`` → ``staging/<kind>/<kind>.tif``."""
-    out: dict[str, RasterInfo] = {}
-    for kind in KINDS:
-        raw = staging / f"{kind}.upload"
-        try:
-            info, meta = inspect(raw, bbox_wgs84)
-        except UserSourceError as exc:
-            exc.params.setdefault("kind", kind.upper())
-            raise
-        clean_copy(raw, staging / kind / f"{kind}.tif", meta["area"])
-        out[kind] = info
-    return out
+def _stats(path: Path, *, deadline: float | None = None) -> tuple[float, float, float, float] | None:
+    """(min, max, průměr, podíl platných pixelů 0–1) čisté kopie; None = samé NoData."""
+    res = _run_gdal([_gdal_tool("gdalinfo"), "-json", "-stats", "-if", "GTiff", str(path)], deadline=deadline)
+    try:
+        meta = ((json.loads(res.stdout).get("bands") or [{}])[0].get("metadata") or {}).get("") or {}
+        return (
+            float(meta["STATISTICS_MINIMUM"]),
+            float(meta["STATISTICS_MAXIMUM"]),
+            float(meta["STATISTICS_MEAN"]),
+            float(meta.get("STATISTICS_VALID_PERCENT", 100.0)) / 100.0,
+        )
+    except (KeyError, ValueError):
+        return None
+
+
+def _prepare_kind(staging: Path, kind: str, bbox_wgs84, epsg: int | None, deadline: float) -> RasterInfo:
+    raws = sorted(staging.glob(f"{kind}_*.upload"))
+    size_mb = sum(p.stat().st_size for p in raws) / 1e6
+    tiles = [inspect(p, epsg=epsg, deadline=deadline) for p in raws]
+    if not tiles:
+        raise UserSourceError("api.user_sources.both_required")
+    if sum(t.size[0] * t.size[1] for t in tiles) > MAX_TOTAL_PX:
+        raise UserSourceError("api.user_sources.dimensions", max=MAX_SIDE_PX)
+    # Mozaika (gdalbuildvrt) cizí systém nebo výrazně jiné rozlišení tiše vynechá nebo zhrubí.
+    if len({t.epsg for t in tiles}) > 1 or max(t.pixel for t in tiles) > 1.01 * min(t.pixel for t in tiles):
+        raise UserSourceError("api.user_sources.mixed_tiles")
+    try:
+        area = bbox_in_crs(bbox_wgs84, tiles[0].wkt)
+    except Exception as exc:  # noqa: BLE001
+        raise UserSourceError("api.user_sources.no_crs") from exc
+    used: list[tuple[_Tile, Path]] = []
+    for i, tile in enumerate(tiles):
+        dest = staging / kind / f"{kind}_{i:02d}.tif"
+        if clean_copy(tile, dest, area, deadline=deadline):
+            used.append((tile, dest))
+    weight = valid = total = 0.0  # váha dlaždice = její plocha v oříznutém okně
+    for tile, dest in used:
+        st = _stats(dest, deadline=deadline)
+        px = _overlap(tile.bounds, area, CROP_BUFFER_M)
+        total += px
+        if st is None:
+            continue
+        lo, hi, mean, share = st
+        if lo < ELEV_MIN_M or hi > ELEV_MAX_M:
+            raise UserSourceError("api.user_sources.values")
+        valid += px * share
+        weight += px * share * mean
+    covered = coverage_share([t.bounds for t, _ in used], area) if used else 0.0
+    share = covered * (valid / total if total > 0 else 0.0)
+    if share < MIN_COVERAGE:
+        raise UserSourceError("api.user_sources.coverage", share=round(share * 100), min=round(MIN_COVERAGE * 100))
+    first = tiles[0]
+    return RasterInfo(
+        first.epsg, first.pixel, first.size[0], first.size[1], share, size_mb, len(used), weight / valid if valid else None
+    )
+
+
+def _overlap(bounds, area, buffer: float) -> float:
+    w = min(bounds[2], area[2] + buffer) - max(bounds[0], area[0] - buffer)
+    h = min(bounds[3], area[3] + buffer) - max(bounds[1], area[1] - buffer)
+    return max(w, 0.0) * max(h, 0.0)
+
+
+def prepare(staging: Path, bbox_wgs84, *, epsg: int | None = None) -> dict[str, RasterInfo]:
+    """Kontrola a čisté kopie nahraných souborů ``staging/<kind>_<n>.upload`` → ``staging/<kind>/*.tif``."""
+    if not _checks.acquire(timeout=20):
+        raise UserSourceError("api.user_sources.busy")
+    try:
+        deadline = time.monotonic() + CHECK_TOTAL_S
+        out: dict[str, RasterInfo] = {}
+        for kind in KINDS:
+            try:
+                out[kind] = _prepare_kind(staging, kind, bbox_wgs84, epsg, deadline)
+            except UserSourceError as exc:
+                exc.params.setdefault("kind", kind.upper())
+                raise
+        dtm, dsm = out["dtm"].mean_m, out["dsm"].mean_m
+        # Průměry jen srovnatelné: obě sady kryjí výřez skoro stejně (jinak by rozhodl jiný kus terénu).
+        if dtm is not None and dsm is not None and abs(out["dtm"].coverage - out["dsm"].coverage) < 0.02:
+            if dsm - dtm < SWAPPED_BELOW_M or abs(dsm - dtm) < SAME_WITHIN_M:
+                raise UserSourceError("api.user_sources.swapped", kind="DSM")
+        return out
+    finally:
+        _checks.release()
 
 
 def attach(staging: Path, job_dir: Path) -> Path:
@@ -334,16 +455,18 @@ def discard(staging: Path | None) -> None:
 
 
 def cleanup_job(job_dir: Path) -> bool:
-    """Smaže nahraná data jobu a zdrojové VRT, které na ně odkazují; vrací True, pokud něco smazal."""
-    removed = False
+    """Smaže nahraná data jobu i vše z nich odvozené ve ``work/`` (rastry terénu a porostu); vrací True, pokud něco smazal.
+
+    Zůstane jen výstup zadavatele (ZIP, náhled) do konce platnosti soukromého odkazu a souhrny (``disk_space.WORK_KEEP``).
+    """
+    from app.disk_space import trim_job_work
+
     src = job_sources_dir(job_dir)
-    if src.exists():
-        shutil.rmtree(src, ignore_errors=True)
-        removed = True
-    dem_src = Path(job_dir) / "work" / "dem" / "src"
-    if removed and dem_src.exists():
-        shutil.rmtree(dem_src, ignore_errors=True)
-    return removed
+    if not src.exists():
+        return False
+    trim_job_work(Path(job_dir))
+    shutil.rmtree(src, ignore_errors=True)
+    return True
 
 
 def prune_staging(*, now: float | None = None) -> int:

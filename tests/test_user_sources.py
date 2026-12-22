@@ -5,6 +5,8 @@ from __future__ import annotations
 import io
 import json
 import os
+import shutil
+import subprocess
 import time
 from pathlib import Path
 
@@ -44,7 +46,7 @@ def _stub_gdal(monkeypatch, info):
         stdout = json.dumps(info)
 
     monkeypatch.setattr(user_sources, "_gdal_tool", lambda name: name)
-    monkeypatch.setattr(user_sources, "_run_gdal", lambda cmd: _Res())
+    monkeypatch.setattr(user_sources, "_run_gdal", lambda cmd, **_k: _Res())
 
 
 def test_save_upload_checks_header_and_size(tmp_path):
@@ -66,10 +68,10 @@ def test_save_upload_checks_header_and_size(tmp_path):
         ({"files": ["dtm.upload", "dtm.upload.ovr"]}, "not_geotiff"),  # žádné soubory vedle
         ({"size": [30_000, 100]}, "dimensions"),
         ({"geoTransform": [0, 1.0, 0.2, 0, 0.0, -1.0]}, "rotated"),
+        ({"geoTransform": [0, 10.0, 0.0, 0, 0.0, -10.0]}, "resolution"),
         ({"coordinateSystem": {"wkt": ""}}, "no_crs"),
         ({"coordinateSystem": {"wkt": "EPSG:4326"}}, "not_projected"),
-        ({"bands": [{"computedMin": -32768.0, "computedMax": 300.0}]}, "values"),  # NoData bez značky
-        ({"bands": [{"computedMin": None, "computedMax": None}]}, "values"),
+        ({"bands": [{"type": "Byte"}] * 3}, "picture"),  # obarvený náhled místo výšek
     ],
 )
 def test_inspect_rejects_bad_rasters(monkeypatch, tmp_path, over, key):
@@ -80,35 +82,97 @@ def test_inspect_rejects_bad_rasters(monkeypatch, tmp_path, over, key):
     path = tmp_path / "dtm.upload"
     path.write_bytes(TIFF)
     if key is None:
-        result, meta = user_sources.inspect(path, LYON)
-        assert result.epsg == "EPSG:2154" and result.coverage == pytest.approx(1.0)
-        assert "dtm" not in result.log_text()  # do logu jen technické údaje
+        tile = user_sources.inspect(path)
+        assert tile.epsg == "EPSG:2154" and tile.pixel == 1.0 and not tile.crs_missing
         return
     with pytest.raises(user_sources.UserSourceError) as exc:
-        user_sources.inspect(path, LYON)
+        user_sources.inspect(path)
     assert exc.value.key == f"api.user_sources.{key}"
 
 
-def test_inspect_rejects_low_coverage_and_pixel(monkeypatch, tmp_path):
-    path = tmp_path / "dtm.upload"
-    path.write_bytes(TIFF)
-    info = _gdalinfo()
-    info["size"] = [info["size"][0] // 3, info["size"][1]]
-    _stub_gdal(monkeypatch, info)
-    with pytest.raises(user_sources.UserSourceError) as exc:
-        user_sources.inspect(path, LYON)
-    assert exc.value.key == "api.user_sources.coverage" and exc.value.params["share"] < 90
-    info = _gdalinfo()
-    info["geoTransform"] = [*info["geoTransform"][:1], 10.0, 0.0, info["geoTransform"][3], 0.0, -10.0]
-    _stub_gdal(monkeypatch, info)
-    with pytest.raises(user_sources.UserSourceError) as exc:
-        user_sources.inspect(path, LYON)
-    assert exc.value.key == "api.user_sources.resolution"
-
-
 def test_coverage_share():
-    assert user_sources.coverage_share((0, 0, 10, 10), (5, 0, 15, 10)) == pytest.approx(0.5)
-    assert user_sources.coverage_share((0, 0, 10, 10), (20, 20, 30, 30)) == 0.0
+    assert user_sources.coverage_share([(0, 0, 10, 10)], (5, 0, 15, 10)) == pytest.approx(0.5)
+    assert user_sources.coverage_share([(0, 0, 10, 10), (8, 0, 20, 10)], (5, 0, 15, 10)) == pytest.approx(1.0)
+    assert user_sources.coverage_share([(0, 0, 10, 10)], (20, 20, 30, 30)) == 0.0
+
+
+@pytest.mark.parametrize("raw, expected", [("", None), ("2326", 2326), (" epsg:2326 ", 2326), ("abc", "bad"), ("7", "bad")])
+def test_parse_user_epsg(raw, expected):
+    if expected == "bad":
+        with pytest.raises(user_sources.UserSourceError):
+            user_sources.parse_user_epsg(raw)
+    else:
+        assert user_sources.parse_user_epsg(raw) == expected
+
+
+# --- skutečné GDAL (v kontejneru aplikace vždy; bez nástrojů se přeskočí) ---------------------------------
+
+HONGKONG = (114.170, 22.270, 114.176, 22.275)
+needs_gdal = pytest.mark.skipif(
+    not (shutil.which("gdal_translate") and shutil.which("gdalinfo")), reason="bez nástrojů GDAL"
+)
+
+
+def _write_tile(path: Path, x0, y1, w, h, value, *, epsg=2326, nodata_share=0.0, px=2.0, tagged_nodata=True):
+    """GeoTIFF Float32 z XYZ mřížky přes gdal_translate (AAIGrid), ať test nepotřebuje osgeo."""
+    asc = path.with_suffix(".asc")
+    empty = int(w * nodata_share)
+    row = " ".join(["-9999"] * empty + [f"{value + 0.01 * (i % 7):.2f}" for i in range(w - empty)])
+    head = f"ncols {w}\nnrows {h}\nxllcorner {x0}\nyllcorner {y1 - h * px}\ncellsize {px}\n"
+    asc.write_text(head + ("NODATA_value -9999\n" if tagged_nodata else "") + "\n".join([row] * h) + "\n")
+    cmd = ["gdal_translate", "-q", "-of", "GTiff", "-ot", "Float32"] + (["-a_srs", f"EPSG:{epsg}"] if epsg else [])
+    subprocess.run([*cmd, str(asc), str(path)], check=True)
+    asc.unlink()
+
+
+def _tiles(staging: Path, *, dsm=112.0, dtm=100.0, **kw):
+    """Výřez v Hongkongu rozdělený na dvě sousední dlaždice terénu i povrchu."""
+    x0, y0, x1, y1 = user_sources.bbox_in_crs(HONGKONG, _wkt(2326))
+    w, h = int((x1 - x0) / 2 / 2) + 60, int((y1 - y0) / 2) + 120
+    for kind, value in (("dtm", dtm), ("dsm", dsm)):
+        for i in range(2):
+            _write_tile(staging / f"{kind}_{i:02d}.upload", x0 - 100 + i * w * 2.0, y1 + 100, w, h, value, **kw)
+
+
+@needs_gdal
+def test_prepare_real_tiles_outside_countries(tmp_path):
+    _tiles(tmp_path)
+    info = user_sources.prepare(tmp_path, HONGKONG)
+    assert info["dtm"].epsg == "EPSG:2326" and info["dtm"].files == 2
+    assert info["dtm"].coverage == pytest.approx(1.0, abs=0.01)
+    assert info["dsm"].mean_m - info["dtm"].mean_m == pytest.approx(12.0, abs=0.1)
+    assert len(list((tmp_path / "dsm").glob("*.tif"))) == 2 and not list(tmp_path.glob("*.upload"))
+    assert "2 dlaždic" in info["dtm"].log_text() and str(tmp_path) not in info["dtm"].log_text()
+
+
+@needs_gdal
+@pytest.mark.parametrize(
+    "kw, epsg, key",
+    [
+        ({"dsm": 90.0}, None, "swapped"),
+        ({"dsm": 100.0}, None, "swapped"),  # dvakrát tentýž soubor
+        ({"nodata_share": 0.8}, None, "coverage"),  # rozsah sedí, ale výšky chybí
+        ({"nodata_share": 0.3}, None, None),  # pobřeží: moře bez výšek
+        ({"nodata_share": 0.3, "tagged_nodata": False}, None, "values"),
+        ({"epsg": None}, None, "no_crs"),
+        ({"epsg": None}, 2326, None),  # CRS doplněný z formuláře
+    ],
+)
+def test_prepare_real_problems(tmp_path, kw, epsg, key):
+    _tiles(tmp_path, **kw)
+    if key is None:
+        assert user_sources.prepare(tmp_path, HONGKONG, epsg=epsg)["dtm"].epsg == "EPSG:2326"
+        return
+    with pytest.raises(user_sources.UserSourceError) as exc:
+        user_sources.prepare(tmp_path, HONGKONG, epsg=epsg)
+    assert exc.value.key == f"api.user_sources.{key}"
+
+
+@needs_gdal
+def test_prepare_does_not_pad_with_zero(tmp_path):
+    """Data končí uvnitř přesahu výřezu a nemají NoData: čistá kopie nesmí mimo ně dostat výšku 0 m."""
+    _tiles(tmp_path, tagged_nodata=False)
+    assert user_sources.prepare(tmp_path, HONGKONG)["dtm"].mean_m == pytest.approx(100.03, abs=0.02)
 
 
 def test_lifecycle_attach_cleanup_and_prune(data_dir):
@@ -120,12 +184,17 @@ def test_lifecycle_attach_cleanup_and_prune(data_dir):
         (staging / kind / f"{kind}.tif").write_bytes(TIFF)
     job_dir = settings.JOBS_DIR / "abc123"
     (job_dir / "work" / "dem" / "src").mkdir(parents=True)
+    (job_dir / "work" / "dem" / "dem_filled.tif").write_bytes(TIFF)  # odvozený terén
+    (job_dir / "work" / "build_stats.json").write_text("{}")
+    (job_dir / "output").mkdir()
+    (job_dir / "output" / "podkladarna_output.zip").write_bytes(b"zip")
     dest = user_sources.attach(staging, job_dir)
     assert (dest / "dtm" / "dtm.tif").is_file() and not staging.exists()
     # Zdroj výšek jobu míří do složky jobu, nikdy do cache.
     assert "cache" not in str(dest.relative_to(settings.DATA_ROOT))
     assert user_sources.cleanup_job(job_dir) is True
-    assert not dest.exists() and not (job_dir / "work" / "dem" / "src").exists()
+    assert not dest.exists() and [p.name for p in (job_dir / "work").iterdir()] == ["build_stats.json"]
+    assert (job_dir / "output" / "podkladarna_output.zip").is_file()  # hotová mapa zůstává
     assert user_sources.cleanup_job(job_dir) is False
 
     old = user_sources.new_staging_dir()
@@ -196,10 +265,10 @@ def test_api_creates_private_job_and_skips_coverage_block(client, monkeypatch):
     monkeypatch.setattr(main.worker, "enqueue", lambda *_a, **_k: None)
     monkeypatch.setattr(main.worker, "queue_position", lambda *_a, **_k: 0)
 
-    def fake_prepare(staging, bbox):
+    def fake_prepare(staging, bbox, *, epsg=None):
         info = user_sources.RasterInfo("EPSG:2154", 1.0, 1200, 900, 1.0, 3.0)
         for kind in user_sources.KINDS:
-            assert (staging / f"{kind}.upload").read_bytes() == TIFF
+            assert (staging / f"{kind}_00.upload").read_bytes() == TIFF
             (staging / kind).mkdir()
             (staging / kind / f"{kind}.tif").write_bytes(TIFF)
         return {kind: info for kind in user_sources.KINDS}
@@ -222,9 +291,16 @@ def test_api_creates_private_job_and_skips_coverage_block(client, monkeypatch):
     log = (settings.JOBS_DIR / job["id"] / "log.txt").read_text(encoding="utf-8")
     assert "vlastní data zadavatele" in log and "a.tif" not in log
     assert not any(user_sources.staging_root().iterdir())
-    # Druhý stejný výřez se se soukromými daty neslučuje.
-    r2 = _post(client, FILES, user_sources_consent="1", private="1", notify_email="a@b.cz")
-    assert r2.status_code == 200 and r2.json()["id"] != job["id"]
+    # Nahrávky čekají na disku: další mapa z vlastních dat až po doběhnutí první, pak se s ní neslučuje.
+    again = {"user_sources_consent": "1", "private": "1", "notify_email": "A@b.cz"}
+    r2 = _post(client, FILES, **again)
+    assert r2.status_code == 429 and r2.json()["code"] == "api.user_sources.one_at_a_time"
+    db.update_job(job["id"], status="done")
+    monkeypatch.setattr(user_sources, "has_free_space", lambda: False)
+    assert _post(client, FILES, **again).json()["code"] == "api.user_sources.no_space"
+    monkeypatch.setattr(user_sources, "has_free_space", lambda: True)
+    r3 = _post(client, FILES, **again)
+    assert r3.status_code == 200 and r3.json()["id"] != job["id"]
 
 
 def test_api_reports_invalid_file(client, monkeypatch):
@@ -275,3 +351,77 @@ def test_index_upload_block_only_on_intl_site(client, monkeypatch, sites, on, sh
     assert guide.status_code == (200 if shown else 404)
     if shown:
         assert "gdalwarp" in guide.text and "{{" not in guide.text
+
+
+def test_area_outside_countries_only_with_own_data(client, monkeypatch):
+    """Hongkong není nabízená země: s nahráním vlastních výšek projde (UTM, kresba z OSM), jinak jako dosud ne."""
+    import app.main as main
+    from app import countries, db
+
+    monkeypatch.setenv("COUNTRIES_BETA", "FR")
+    monkeypatch.setenv("SITES", "testserver=cs:free:*")
+    monkeypatch.setattr(main, "check_create_job", lambda *_a, **_k: None)
+    monkeypatch.setattr(main.worker, "enqueue", lambda *_a, **_k: None)
+    monkeypatch.setattr(main.worker, "queue_position", lambda *_a, **_k: 0)
+    box = ",".join(str(v) for v in HONGKONG)
+
+    monkeypatch.setattr(user_sources, "enabled", lambda: False)
+    assert client.get(f"/api/sheets?bbox={box}").status_code == 400
+    assert "own_data" not in client.get("/api/coverage").json()
+
+    monkeypatch.setattr(user_sources, "enabled", lambda: True)
+    assert client.get("/api/coverage").json()["own_data"] is True
+    sheets = client.get(f"/api/sheets?bbox={box}").json()
+    assert sheets["country"] == "XX" and sheets["own_data_required"] is True and not sheets["too_large"]
+    # Nabízená země se nemění.
+    lyon = client.get(f"/api/sheets?bbox={','.join(str(v) for v in LYON)}").json()
+    assert lyon["country"] == "FR" and "own_data_required" not in lyon
+
+    data = {"user_sources_consent": "1", "private": "1", "notify_email": "a@b.cz", "bbox": box}
+    assert _post(client, [], **data).json()["code"] == "api.user_sources.needed"
+
+    def fake_prepare(staging, bbox, *, epsg=None):
+        assert epsg == 2326
+        for kind in user_sources.KINDS:
+            (staging / kind).mkdir()
+        return {k: user_sources.RasterInfo("EPSG:2326", 0.5, 10, 10, 1.0, 3.0) for k in user_sources.KINDS}
+
+    monkeypatch.setattr(user_sources, "prepare", fake_prepare)
+    r = _post(client, FILES, user_epsg="2326", **data)
+    assert r.status_code == 200, r.text
+    opts = db.get_job(r.json()["id"])["options"]
+    assert opts["country"] == "XX" and country_profile.elevation_source(opts) == "user_upload"
+    country = country_profile.job_country(opts)
+    assert country.job_crs(HONGKONG) == "EPSG:32650" and not country_profile.uses_cz_sources(opts)
+    assert countries.utm_wgs84_label((174.7, -36.9, 174.8, -36.8)) == "EPSG:32760"
+    # Výřez v Česku vlastní data nikdy nedostane.
+    assert client.get("/api/sheets?bbox=14.38,50.03,14.39,50.04").json().get("country") != "XX"
+
+
+def test_citation_names_own_elevation():
+    """Mapa z vlastních výšek nesmí uvádět výškový zdroj země; ostatní zdroje a Česko beze změny."""
+    plain, own = {"country": "FR"}, {"country": "FR", "user_sources": True}
+    assert any(line.startswith("Elevation: LiDAR HD") for line in country_profile.attribution_lines(plain))
+    lines = country_profile.attribution_lines(own)
+    assert lines[0].startswith("Elevation: supplied by") and not any("LiDAR HD MNT" in ln for ln in lines)
+    assert any("BD TOPO" in line for line in lines)
+    assert "own data" in country_profile.citation(own) and "own data" not in country_profile.citation(plain)
+    cz = {"country": "CZ"}
+    assert country_profile.citation({**cz, "user_sources": True}) == country_profile.citation(cz)
+
+
+def test_data_portals_from_registry(client, monkeypatch):
+    """Výběr státu nabízí portály z registru zdrojů (Hongkong), jen veřejné https adresy a v jazyce stránky."""
+    from app import data_portals
+
+    en = data_portals.portals("en")
+    names = [p["country"] for p in en]
+    assert "Hong Kong" in names and names == sorted(names, key=str.casefold)
+    assert len(names) == len(data_portals.portals("cs"))
+    assert all(ln["url"].startswith("https://") and ln["note"] for p in en for ln in p["links"])
+
+    monkeypatch.setenv("SITES", "testserver=cs:free:*")
+    monkeypatch.setattr(user_sources, "enabled", lambda: True)
+    for path in ("/", "/own-data"):
+        html = client.get(path).text
+        assert "Hongkong" in html and "portal.csdi.gov.hk" in html and "PODKLADARNA_DATA_PORTALS" not in html

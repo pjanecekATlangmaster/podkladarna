@@ -832,6 +832,23 @@ def count_active_jobs_for_ip(client_ip: str) -> int:
     return int(row[0]) if row else 0
 
 
+def has_active_user_sources_job(client_ip: str | None, email: str | None) -> bool:
+    """Běží / čeká job s vlastními daty zadavatele (``app.user_sources``) z téže IP nebo pro týž e-mail?"""
+    with connect() as conn:
+        row = conn.execute(
+            """
+            SELECT 1 FROM jobs
+            WHERE status IN ('pending', 'queued', 'running')
+              AND json_extract(options_json, '$.user_sources') = 1
+              AND (json_extract(options_json, '$.client_ip') = ?
+                   OR LOWER(TRIM(COALESCE(json_extract(options_json, '$.notify_email'), ''))) = ?)
+            LIMIT 1
+            """,
+            (client_ip or "\x00", (email or "").strip().lower() or "\x00"),
+        ).fetchone()
+    return row is not None
+
+
 def count_active_api_jobs() -> int:
     """Běžící / čekající joby založené API klíčem (`options.api_client`)."""
     with connect() as conn:
