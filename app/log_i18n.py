@@ -822,10 +822,10 @@ def _bg(value: str) -> str:
 @lru_cache(maxsize=1)
 def _country_names() -> dict[str, str]:
     try:
-        from app.countries import load_countries
+        from app.countries import load_countries, own_data_country
 
         names: dict[str, str] = {}
-        for c in load_countries().values():
+        for c in (*load_countries().values(), own_data_country()):
             cs, en = c.name("cs"), c.name("en")
             names[cs] = en
             if cs.count(" – ") == en.count(" – "):

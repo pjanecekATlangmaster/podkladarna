@@ -825,8 +825,9 @@ BR-SC:
   data_notes: [old, photo_terrain]
   technical_map: none
   cz_sources: false
-  # Licence: metadata SIG@SC „O acesso ao dado é livre“; UDESC GeoLab k témuž MDT výslovně i komerční užití a odvozená díla s uvedením zdroje (ověřeno 2026-12-22).
-  citation: "Base map: Omapic · Governo de Santa Catarina · OSM, [year]"
+  # Licence: metadata SIG@SC „O acesso ao dado é livre“ (MDT i MDS); výslovně komerční užití a odvozená díla potvrzuje jen UDESC GeoLab
+  # (stažení tam jen po přihlášení) a jen pro MDT, ne pro MDS. Stahovací stránka SIG@SC chce Gov.BR, WCS ne. Petr 2026-12-22: zapojit jako betu i s tímto rizikem.
+  citation: "Base map: Omapic · Governo de Santa Catarina – IDESC / SEPLAN · OSM, [year]"
   attribution:
-    - "Elevation: MDT and MDS 1 m (Levantamento Aerofotogramétrico 2010–2012), Governo do Estado de Santa Catarina – SIG@SC, processed."
+    - "Elevation: MDT and MDS 1 m (Levantamento Aerofotogramétrico 2010–2012), Governo de Santa Catarina – IDESC / SEPLAN, processed."
     - "OSM © OpenStreetMap contributors (ODbL)."

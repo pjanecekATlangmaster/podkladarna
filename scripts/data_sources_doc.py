@@ -42,7 +42,7 @@ STATUS = {"used": "napojeno", "off": "vypnuto", "candidate": "kandidát", "rejec
 EXTRA_NAMES = {
     "PL": "Polsko", "UK": "Spojené království", "DK": "Dánsko", "SE": "Švédsko", "NO": "Norsko",
     "ES": "Španělsko", "SI": "Slovinsko", "LV": "Lotyšsko", "LU": "Lucembursko", "PT": "Portugalsko",
-    "LT": "Litva", "IE": "Irsko", "MT": "Malta",
+    "LT": "Litva", "IE": "Irsko", "MT": "Malta", "HK": "Hongkong", "DE-TH": "Německo – Durynsko",
 }
 
 
@@ -71,6 +71,8 @@ def _row(s: dict) -> str:
     if s.get("info") and s["info"] != s["url"]:
         source += f" · [info]({s['info']})"
     status = STATUS[s["status"]] + f" ({s['role']})"
+    if s.get("download"):
+        status += f"<br>[portál ke stažení]({s['download']['url']}) pro vlastní data v Omapic"
     if s.get("image_in_zip"):
         status += f"<br>obrázek v ZIPu: {IMAGE_IN_ZIP[s['image_in_zip']]}"
     if probes_of(s):

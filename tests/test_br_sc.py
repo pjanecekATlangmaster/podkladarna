@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from app import countries, data_notes, source_status
+from app import countries, data_notes, dtm_api, source_status
 from app.pipeline import elevation_raster as er
 from app.pipeline import reference_br as br
 
@@ -12,6 +12,7 @@ def test_profile_and_probe():
     c = countries.load_countries()["BR-SC"]
     assert c.elevation == "br_sc" and c.crs == br.SC_CRS and not c.cz_sources and c.status == "beta"
     assert "br_sc" in er.PROVIDERS
+    assert not dtm_api.source_licensed("br_sc")  # licence povrchu není výslovně otevřená → jen mapy, ne API výšek
     assert data_notes.note_keys(c) == ["old", "photo_terrain", "photo"]
     p = next(p for p in source_status.PROBES if p.key == "brsc_elevation")
     assert p.countries == ("BR-SC",) and p.fatal and p.urls == (br.SC_ELEVATION_PROBE,)

@@ -27,28 +27,42 @@
       The same works for your own data, for example from a drone survey or from your municipality.
     </p>
 
-    <h2>Where such data come from</h2>
-    <p>Examples. The licence is always that of the provider; check it before you upload.</p>
+    <h2>Where to download elevation</h2>
+    <p>
+      The portals we know of. You download the data yourself, at your own responsibility and under the licence of the
+      source; check it before you upload. Any sign-in or robot check on the portal is yours to complete.
+    </p>
+    <!-- PODKLADARNA_DATA_PORTALS -->
+    <p>Other options:</p>
     <ul>
-      <li><strong>Slovenia</strong> – national LiDAR (ARSO / GURS) is open data (CC BY) that we don't download automatically yet; it comes as point cloud and terrain model tiles.</li>
       <li><strong>Finland</strong> – dense laser scanning 5 p/m² of the National Land Survey (MML) needs a permit
         and may be used only inside the permit holder's organisation. Upload it only for your own (club) map.</li>
-      <li><strong>Wallonia (Belgium)</strong> – SPW elevation models, published only as large province archives.</li>
       <li><strong>Hungary, Croatia</strong> – national LiDAR is sold; the licence belongs to the buyer.</li>
-      <li><strong>Scotland</strong> – some LiDAR phases have a non-commercial licence only.</li>
       <li><strong>Anywhere</strong> – a drone survey, data from a local authority or a forest owner.</li>
     </ul>
 
+    <h2>Example: Hong Kong</h2>
+    <ol>
+      <li>Mark your area on the main page. It lies outside the covered territory, so the page asks for your own elevation.</li>
+      <li>Open the <a href="https://portal.csdi.gov.hk/geoportal/?datasetId=cedd_rcd_1629267205233_87895" target="_blank" rel="noopener noreferrer">CSDI Portal, LiDAR Data</a>
+        (CEDD) and read the terms of use.</li>
+      <li>Download the terrain tiles (2020 DTM) and surface tiles (2020 DSM) that cover the area and unpack the ZIPs.</li>
+      <li>Select all terrain .tif files in the Terrain field and all surface .tif files in the Surface field. No need to merge them.</li>
+      <li>If you are told that a file has no coordinate system, enter EPSG code 2326 (Hong Kong 1980 Grid).</li>
+      <li>Confirm your right to use the data, enter your e-mail and start the map. Credit CEDD in the map as the elevation source.</li>
+    </ol>
+    <p>Outside covered countries the map is drawn from OpenStreetMap only and uses WGS 84 / UTM coordinates.</p>
+
     <h2>What to upload</h2>
     <ul>
-      <li>Two files: <strong>terrain</strong> (DTM, bare ground) and <strong>surface</strong> (DSM, including trees
+      <li><strong>Terrain</strong> (DTM, bare ground) and <strong>surface</strong> (DSM, including trees
         and buildings). Vegetation is computed from their difference, so both are needed.</li>
-      <li>Each one a single GeoTIFF (.tif) with one band of heights in metres and a NoData value. No VRT, ZIP or
-        side files.</li>
-      <li>A projected coordinate system in metres (for example UTM or the national grid), stored in the file,
-        best with an EPSG code. Not degrees, not rotated.</li>
-      <li>Resolution 0.1 to 5 m per pixel, covering at least 90 % of the map area.</li>
-      <li>At most {{MAX_MB}} MB both files together, which is why the data must be cropped to the area.</li>
+      <li>Each one as a single GeoTIFF (.tif) or at most {{MAX_FILES}} neighbouring tiles of one dataset. Heights in metres
+        in the first band and a NoData value. No VRT, ZIP, side files or coloured previews.</li>
+      <li>A projected coordinate system in metres (for example UTM or the national grid), stored in the file. If it is
+        missing, enter the EPSG code in the form. Not degrees, not rotated.</li>
+      <li>Resolution 0.1 to 5 m per pixel, with valid heights on at least half of the map area.</li>
+      <li>At most {{MAX_MB}} MB for all files together; crop larger data to the area.</li>
     </ul>
 
     <h2>How to crop the data to your area</h2>
@@ -65,6 +79,10 @@
     </p>
     <pre><code>gdalwarp -te_srs EPSG:4326 -te W S E N -co COMPRESS=DEFLATE -co TILED=YES dtm_source.tif dtm.tif
 gdalwarp -te_srs EPSG:4326 -te W S E N -co COMPRESS=DEFLATE -co TILED=YES dsm_source.tif dsm.tif</code></pre>
+    <p>
+      Merge a large number of tiles first: <code>gdalbuildvrt dtm.vrt dtm_folder/*.tif</code>, then use
+      <code>dtm.vrt</code> as the source in the command above.
+    </p>
     <h3>From a point cloud (LAS / LAZ)</h3>
     <p>
       If you only have a point cloud, make the two rasters first, for example in QGIS 3.32 or newer
@@ -77,7 +95,9 @@ gdalwarp -te_srs EPSG:4326 -te W S E N -co COMPRESS=DEFLATE -co TILED=YES dsm_so
       <li>A map from your own data is always private; the download link comes by e-mail.</li>
       <li>The files are checked in an isolated process, cropped to your area and used only for this map.</li>
       <li>They are never cached, never shown to anyone and never used for another map. They are deleted when the
-        map is finished, even if it fails.</li>
+        map is finished, including all intermediate results, even if the map fails. The finished map stays under the
+        private link until it expires.</li>
+      <li>Only one map from your own data is computed for you at a time.</li>
       <li>By uploading you confirm that you have the right to use the data and hand them over for processing.</li>
     </ul>
   </main>

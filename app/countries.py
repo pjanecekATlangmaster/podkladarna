@@ -31,6 +31,10 @@ DEFAULT_COUNTRY = "CZ"
 # Aspoň polovina výřezu ve vybrané zemi; od FULL_SHARE výše se přesah neohlašuje (tolerance polygonu).
 MIN_SHARE = 0.5
 FULL_SHARE = 0.99
+# Výřez mimo všechny nabízené země, který jde spočítat jen z vlastních výšek zadavatele (``app.user_sources``):
+# kresba z OSM, souřadnice WGS 84 / UTM podle středu výřezu. Není v ``countries.yaml``, doména ji nenabízí jako zemi.
+OWN_DATA_COUNTRY = "XX"
+UTM_WGS84 = "UTM-WGS84"
 # ``crs`` země bez jednoho systému (USA): souřadnice jobu = NAD83 / UTM zóna středu výřezu.
 UTM_NAD83 = "UTM-NAD83"
 
@@ -139,6 +143,8 @@ class Country:
             from app.pipeline.reference_us import utm_label
 
             return utm_label(bbox)
+        if self.crs.upper() == UTM_WGS84:
+            return utm_wgs84_label(bbox) if bbox else ""
         return self.crs
 
     def technical_map_covers(self, bbox) -> bool:
@@ -146,6 +152,13 @@ class Country:
         if not self.technical_map_area or not bbox:
             return True
         return rings_share(tuple(float(v) for v in bbox), self.technical_map_area) > 0.0
+
+
+def utm_wgs84_label(bbox) -> str:
+    """WGS 84 / UTM zóna středu výřezu (EPSG:326xx sever, 327xx jih)."""
+    w, s, e, n = (float(v) for v in bbox)
+    zone = max(1, min(60, int(((w + e) / 2.0 + 180.0) // 6.0) + 1))
+    return f"EPSG:{(32600 if (s + n) / 2.0 >= 0 else 32700) + zone}"
 
 
 def _rings_geojson(rings) -> dict[str, Any]:
@@ -215,6 +228,30 @@ def load_countries() -> dict[str, Country]:
             country = replace(country, view=(s, w, n, e))
         out[code] = country
     return out
+
+
+@lru_cache(maxsize=1)
+def own_data_country() -> Country:
+    """„Země“ výřezu mimo nabízené země: výšky jen z vlastních dat zadavatele, kresba z OSM."""
+    return Country(
+        code=OWN_DATA_COUNTRY,
+        names={"cs": "vlastní výšková data", "en": "own elevation data"},
+        status="own",
+        crs=UTM_WGS84,
+        rings=(((-180.0, -80.0), (180.0, -80.0), (180.0, 84.0), (-180.0, 84.0), (-180.0, -80.0)),),
+        view=(-60.0, -180.0, 80.0, 180.0),
+        elevation="none",
+        cz_sources=False,
+        technical_map="none",
+        attribution=("OSM © OpenStreetMap contributors (ODbL).",),
+        citation="Base map: Omapic · OSM, [year]",
+    )
+
+
+def country_by_code(code: str | None) -> Country | None:
+    """Země jobu podle kódu včetně ``OWN_DATA_COUNTRY``."""
+    code = (code or DEFAULT_COUNTRY).strip().upper()
+    return own_data_country() if code == OWN_DATA_COUNTRY else load_countries().get(code)
 
 
 # Zdroje výšek z ručně stažených celostátních dat na disku (``DATA_ROOT/<složka>/dtm`` a ``…/dsm``, GeoTIFF).
@@ -379,11 +416,22 @@ def check_bbox(
     bbox: tuple[float, float, float, float],
     site: Any = None,
     country_code: str | None = None,
+    *,
+    own_data: bool = False,
 ) -> tuple[Country, float]:
     """Ověří výřez proti povolenému území; vrátí (zemi, podíl výřezu v ní) nebo vyhodí ``CountryError``.
 
-    Bez ``country_code`` se vezme povolená země s největším podílem výřezu.
+    Bez ``country_code`` se vezme povolená země s největším podílem výřezu. ``own_data`` (doména s nahráním
+    vlastních výšek): výřez, který do žádné nabízené země nepatří, vrátí ``own_data_country``.
     """
+    if own_data and (country_code or "").strip().upper() in ("", OWN_DATA_COUNTRY):
+        try:
+            return check_bbox(bbox, site)
+        except CountryError:
+            own = own_data_country()
+            if bbox_share(bbox, own) >= FULL_SHARE:
+                return own, 1.0
+            raise
     allowed = allowed_countries(site)
     if not allowed:
         raise CountryError(i18n.Msg("api.country.none_allowed"))

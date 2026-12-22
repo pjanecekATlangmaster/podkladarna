@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import area_probe, countries, db, donations, dtm_api, failed_jobs, i18n, log_i18n, paid_flow, prefetch, samples_refresh, settings as app_settings, source_events, source_fixes, source_gate, source_status, user_sources, worker
+from app import area_probe, countries, data_portals, db, donations, dtm_api, failed_jobs, i18n, log_i18n, paid_flow, prefetch, samples_refresh, settings as app_settings, source_events, source_fixes, source_gate, source_status, user_sources, worker
 from app.cleanup import maybe_purge_old_jobs, prune_caches, purge_old_jobs, start_cleanup_scheduler
 from app.client_ip import client_ip
 from app.feedback import (
@@ -564,22 +564,34 @@ def intl_site(request: Request) -> bool:
     return i18n.is_intl_site(i18n.site_for_request(request))
 
 
+def own_data_offered(request: Request) -> bool:
+    """Nabízí doména nahrání vlastních výšek (``USER_SOURCES``, Omapic, bez placené objednávky)?"""
+    return user_sources.enabled() and intl_site(request) and not paid_flow.active_for(request)
+
+
 def user_sources_form_html(request: Request, lang: str) -> str:
     """Nahrání vlastních výšek zadavatele (``app.user_sources``) nad volbou Soukromě: jen Omapic
     (doména i pro jiné země), se zapnutým ``USER_SOURCES`` a mimo placenou objednávku. Česká doména beze změny;
     web pole ukazuje jen u výřezu mimo Česko."""
-    if not user_sources.enabled() or not intl_site(request) or paid_flow.active_for(request):
+    if not own_data_offered(request):
         return ""
     mb = int(user_sources.MAX_TOTAL_MB)
-    limits = html_escape(i18n.t("web.page.user_sources.limits", lang, max=mb))
-    return f"""<details class="advanced-options user-sources" id="user-sources" data-max-mb="{mb}" hidden>
+    limits = html_escape(
+        i18n.t("web.page.user_sources.limits", lang, max=mb, files=user_sources.MAX_FILES_PER_KIND)
+    )
+    return f"""<details class="advanced-options user-sources" id="user-sources" data-max-mb="{mb}" data-max-files="{user_sources.MAX_FILES_PER_KIND}" hidden>
           <summary>{{{{h:web.page.user_sources.title}}}}</summary>
           <p class="hint">{{{{h:web.page.user_sources.intro}}}}</p>
+          {data_portals.select_html(lang)}
+          <p class="hint">{{{{h:web.page.user_sources.responsibility}}}}</p>
           <label>{{{{h:web.page.user_sources.dtm}}}}
-            <input type="file" name="user_dtm" id="user_dtm" accept=".tif,.tiff,image/tiff" />
+            <input type="file" name="user_dtm" id="user_dtm" accept=".tif,.tiff,image/tiff" multiple />
           </label>
           <label>{{{{h:web.page.user_sources.dsm}}}}
-            <input type="file" name="user_dsm" id="user_dsm" accept=".tif,.tiff,image/tiff" />
+            <input type="file" name="user_dsm" id="user_dsm" accept=".tif,.tiff,image/tiff" multiple />
+          </label>
+          <label>{{{{h:web.page.user_sources.epsg}}}}
+            <input type="text" name="user_epsg" id="user_epsg" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="2326" />
           </label>
           <p class="hint">{limits} <a href="/own-data" target="_blank" rel="noopener">{{{{h:web.page.user_sources.guide}}}}</a></p>
           <p class="hint user-sources-cmd-wrap" id="user-sources-cmd-wrap" hidden>{{{{h:web.page.user_sources.cmd}}}}
@@ -676,6 +688,8 @@ def own_data_page(request: Request) -> HTMLResponse:
         raise HTTPException(404)
     html = _page_source("own-data.html", request)
     html = html.replace("{{APP_VERSION}}", APP_VERSION).replace("{{MAX_MB}}", str(int(user_sources.MAX_TOTAL_MB)))
+    html = html.replace("{{MAX_FILES}}", str(user_sources.MAX_FILES_PER_KIND))
+    html = html.replace("<!-- PODKLADARNA_DATA_PORTALS -->", data_portals.list_html(i18n.resolve_lang(request)[0]))
     v = urllib.parse.quote(APP_VERSION, safe="")
     html = html.replace('href="/static/style.css"', f'href="/static/style.css?v={v}"')
     return _localized_html(request, html)
@@ -721,7 +735,7 @@ def api_source_status(request: Request, country: str | None = None):
     zdrojů v jazyce stránky (čeština beze změny)."""
     ttl = app_settings.SOURCE_CHECK_TTL_MIN
     code = str(country or "").strip().upper()
-    if code not in countries.offered_codes():
+    if code not in countries.offered_codes() and not (code == countries.OWN_DATA_COUNTRY and own_data_offered(request)):
         code = countries.DEFAULT_COUNTRY
     checking = source_status.refresh_if_stale()
     snap = _source_snapshot(code, request)
@@ -743,7 +757,7 @@ def api_source_status_recheck(request: Request, country: str | None = None):
 
     Každý zdroj nejvýš jednou za ``source_gate.RECHECK_MIN_S`` (víc návštěvníků = jeden dotaz na cizí server)."""
     code = str(country or "").strip().upper()
-    if code not in countries.offered_codes():
+    if code not in countries.offered_codes() and not (code == countries.OWN_DATA_COUNTRY and own_data_offered(request)):
         code = countries.DEFAULT_COUNTRY
     out = source_gate.recheck(code) if app_settings.SOURCE_CHECK_TTL_MIN > 0 else {"rechecked": [], "throttled": False}
     snap = _source_snapshot(code, request)
@@ -870,7 +884,9 @@ def _check_country(
 ) -> tuple[countries.Country, float]:
     """Výřez proti povolenému území domény (polygon země, aspoň polovina výřezu v ní) – vždy na serveru."""
     try:
-        return countries.check_bbox(bbox, i18n.site_for_request(request), country or None)
+        return countries.check_bbox(
+            bbox, i18n.site_for_request(request), country or None, own_data=own_data_offered(request)
+        )
     except countries.CountryError as exc:
         raise HTTPException(400, exc.args[0]) from exc
 
@@ -878,7 +894,10 @@ def _check_country(
 @app.get("/api/coverage")
 def api_coverage(request: Request):
     """Povolené země domény s obrysem hranice (mapa v GUI: pohyb, maska mimo území)."""
-    return countries.coverage_payload(i18n.site_for_request(request), i18n.resolve_lang(request)[0])
+    data = countries.coverage_payload(i18n.site_for_request(request), i18n.resolve_lang(request)[0])
+    if own_data_offered(request):
+        data["own_data"] = True  # výřez smí být kdekoli, mimo nabízené země jen s vlastními výškami
+    return data
 
 
 @app.get("/api/dtm_coverage")
@@ -1033,6 +1052,9 @@ def _sheets_payload(bbox: str, request: Request, country: str = "") -> dict:
                 sprint_max=float(sprint_max_area_km2()),
             ),
         }
+    own_only = job_country.code == countries.OWN_DATA_COUNTRY
+    if own_only:
+        country_info["own_data_required"] = True  # GUI: bez nahraných výšek nejde spustit
     probe = _area_probe(job_country, (west, south, east, north), include_dtm=False)
     if probe.get("block") is not None:
         return {
@@ -1163,6 +1185,8 @@ def _sheets_payload(bbox: str, request: Request, country: str = "") -> dict:
             if sheets
             else i18n.Msg("api.sheets.none")
             if lidar_sheets
+            else i18n.Msg("api.sheets.own_data")
+            if own_only
             else i18n.Msg("api.sheets.raster", country=job_country.msg_name())
         ),
         # Mimo Česko výšky z rastru země bez listů SM5: GUI pak nežádá aspoň jeden list.
@@ -1669,7 +1693,7 @@ def can_reuse_lidar(prev: dict | None, bbox: list[float], country: str) -> bool:
     return prev_country == country and db.bbox_close(opts.get("bbox_wgs84") or [], bbox)
 
 
-def _stage_user_sources(uploads: dict[str, UploadFile], bbox) -> tuple[Path, dict]:
+def _stage_user_sources(uploads: dict[str, list[UploadFile]], bbox, epsg: int | None = None) -> tuple[Path, dict]:
     """Uloží a zkontroluje vlastní výšková data zadavatele (``app.user_sources``) do dočasné složky.
 
     Vrací (složka, informace podle druhu). Při chybě složku smaže a vyhodí ``UserSourceError``.
@@ -1678,18 +1702,20 @@ def _stage_user_sources(uploads: dict[str, UploadFile], bbox) -> tuple[Path, dic
     budget = user_sources.MAX_TOTAL_MB * 1_000_000
     try:
         for kind in user_sources.KINDS:
-            upload = uploads[kind]
-            try:
-                budget -= user_sources.save_upload(upload.file, staging / f"{kind}.upload", max_bytes=budget)
-            except user_sources.UserSourceError as exc:
-                exc.params.setdefault("kind", kind.upper())
-                raise
-            finally:
+            for i, upload in enumerate(uploads[kind]):
                 try:
-                    upload.file.close()
-                except Exception:  # noqa: BLE001
-                    pass
-        return staging, user_sources.prepare(staging, bbox)
+                    budget -= user_sources.save_upload(
+                        upload.file, staging / f"{kind}_{i:02d}.upload", max_bytes=budget
+                    )
+                except user_sources.UserSourceError as exc:
+                    exc.params.setdefault("kind", kind.upper())
+                    raise
+                finally:
+                    try:
+                        upload.file.close()
+                    except Exception:  # noqa: BLE001
+                        pass
+        return staging, user_sources.prepare(staging, bbox, epsg=epsg)
     except BaseException:
         user_sources.discard(staging)
         raise
@@ -1697,7 +1723,7 @@ def _stage_user_sources(uploads: dict[str, UploadFile], bbox) -> tuple[Path, dic
 
 def _user_source_error(exc: "user_sources.UserSourceError") -> HTTPException:
     params = {"kind": "", "max": 0, "min": 0, "share": 0, **exc.params}
-    return HTTPException(400, i18n.Msg(exc.key, **params))
+    return HTTPException(503 if exc.key == "api.user_sources.busy" else 400, i18n.Msg(exc.key, **params))
 
 
 @app.post("/api/jobs")
@@ -1791,6 +1817,9 @@ async def api_create_job(request: Request):
     # Vlastní výšková data zadavatele (``app.user_sources``): jen Omapic mimo Česko, za vypínačem USER_SOURCES.
     user_uploads = {kind: _upload_files(form, f"user_{kind}") for kind in user_sources.KINDS}
     has_user_sources = any(user_uploads.values())
+    user_epsg: int | None = None
+    if job_country.code == countries.OWN_DATA_COUNTRY and not has_user_sources:
+        raise HTTPException(400, i18n.Msg("api.user_sources.needed"))
     if has_user_sources:
         if (
             not user_sources.enabled()
@@ -1800,8 +1829,14 @@ async def api_create_job(request: Request):
             raise HTTPException(400, i18n.Msg("api.job.upload_unsupported"))
         if not api_client and paid_flow.active_for(request):
             raise HTTPException(400, i18n.Msg("api.user_sources.paid_unsupported"))
-        if any(len(user_uploads[kind]) != 1 for kind in user_sources.KINDS):
+        if not all(user_uploads.values()):
             raise HTTPException(400, i18n.Msg("api.user_sources.both_required"))
+        if any(len(files) > user_sources.MAX_FILES_PER_KIND for files in user_uploads.values()):
+            raise HTTPException(400, i18n.Msg("api.user_sources.too_many_files", max=user_sources.MAX_FILES_PER_KIND))
+        try:
+            user_epsg = user_sources.parse_user_epsg(_form_str(form, "user_epsg"))
+        except user_sources.UserSourceError as exc:
+            raise _user_source_error(exc) from exc
         if _form_str(form, "user_sources_consent").strip().lower() not in {"1", "true", "yes", "on"}:
             raise HTTPException(400, i18n.Msg("api.user_sources.consent_required"))
     # DTM obcí jen u výřezu v limitu (stránkované dotazy RÚIAN by šly pro libovolně velké území).
@@ -2035,6 +2070,11 @@ async def api_create_job(request: Request):
     if has_user_sources and not options.get("private"):
         # Vlastní data: výsledek jen zadavateli (soukromý job s odkazem e-mailem), nikdy ve veřejném seznamu.
         raise HTTPException(400, i18n.Msg("api.user_sources.private_required"))
+    if has_user_sources:
+        if user_sources.active_job_of(remote_ip, options.get("notify_email")):
+            raise HTTPException(429, i18n.Msg("api.user_sources.one_at_a_time"))
+        if not user_sources.has_free_space():
+            raise HTTPException(503, i18n.Msg("api.user_sources.no_space"))
     reuse_id = _form_str(form, "reuse_job_id").strip()
     if reuse_id and not has_user_sources:
         try:
@@ -2065,7 +2105,7 @@ async def api_create_job(request: Request):
     if has_user_sources:
         try:
             user_staging, user_info = await run_in_threadpool(
-                _stage_user_sources, {k: v[0] for k, v in user_uploads.items()}, tuple(bbox)
+                _stage_user_sources, user_uploads, tuple(bbox), user_epsg
             )
         except user_sources.UserSourceError as exc:
             raise _user_source_error(exc) from exc
