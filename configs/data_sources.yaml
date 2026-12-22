@@ -4616,3 +4616,55 @@ sources:
   checked: 'Claude 2026-12-22: záznam v Registry of Open Data; licence dat nejasná, nezapojeno.'
   issues:
   - 'Licence GPL v3 se na data nehodí; před zapojením se zeptat města.'
+
+- id: br_sc_sigsc_elevation
+  countries:
+  - BR-SC
+  kinds:
+  - elevation
+  name: MDT a MDS 1 m, Levantamento Aerofotogramétrico 2010–2012 (WCS SIG@SC)
+  provider: Governo do Estado de Santa Catarina (SIG@SC, IDESC / SEPLAN)
+  url: https://sigsc.sc.gov.br/sigserver/wcs?service=WCS&version=1.0.0&request=GetCapabilities
+  info: https://sigsc.sc.gov.br/
+  role: výšky
+  status: used
+  code: app/pipeline/elevation_raster.py (br_sc), app/pipeline/reference_br.py
+  provider_key: br_sc
+  probe: brsc_elevation
+  license:
+    class: public
+    name: volný přístup („O acesso ao dado é livre“), uvést zdroj
+    url: https://geolab.faed.udesc.br/index.php/downloads/download-mdt
+    attribution: Governo do Estado de Santa Catarina – SIG@SC (IDESC / SEPLAN)
+  access: free
+  checked: 'Claude 2026-12-22 (z cloudu): WCS 1.0.0 vrací GeoTIFF Float32 1 m v EPSG:31982 bez účtu (Fees a AccessConstraints
+    NONE), okno 2 × 2 km 5–20 s; výšky pokrývají 99 % státu, mořská hladina a pobřežní nížiny kolem 0 m = nadmořské výšky.
+    Metadata PDF SIG@SC u MDT i MDS: „O acesso ao dado é livre“. UDESC GeoLab (2026) k témuž MDT: volně i pro komerční
+    aplikace a odvozená díla s uvedením zdroje.'
+  issues:
+  - Modely jsou z leteckých snímků (stereofotogrammetrie 2010–2012, přesnost 1 m), ne z laseru; pod hustým lesem je terén jen interpolovaný.
+  - 'Stahovací stránka portálu (/download) chce přihlášení Gov.BR; WCS je na téže veřejné adrese jako uváděné WMS a WMTS, ale na stránce služeb jmenovitě uvedený není – může zmizet.'
+  - Díry (moře, spáry mezi listy desítky metrů) mají hodnotu 0 místo NoData, čistí je ``reference_br.sc_clean``.
+  - Služba přes http vrací 503, jen https.
+
+- id: hk_cedd_lidar
+  countries:
+  - HK
+  kinds:
+  - elevation
+  - point_cloud
+  name: LiDAR celého Hongkongu 2010 a 2020 (LAS, DTM a DSM)
+  provider: Civil Engineering and Development Department (CEDD), HKSAR
+  url: https://sdportal.cedd.gov.hk/#/en/
+  info: https://portal.csdi.gov.hk/csdi-webpage/dataset/cedd_rcd_1629267205233_87895
+  role: výšky
+  status: rejected
+  license:
+    class: public
+    name: podmínky GEO Data Portal (i komerčně, uvést zdroj)
+    url: https://www.ginfo.cedd.gov.hk/GEOOpenData/eng/TnC.aspx
+    attribution: Government of the HKSAR, CEDD
+  access: free
+  checked: 'Claude 2026-12-22: portál pustí ke stahování až po opsání CAPTCHA a volbě typu uživatele, větší objem na žádost.'
+  issues:
+  - CAPTCHA před stahováním, automaticky nejde a neobchází se. Volně jen DTM 5 m Lands Department bez povrchu.

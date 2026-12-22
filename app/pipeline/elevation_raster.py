@@ -4115,6 +4115,40 @@ PROVIDERS["jp_kanagawa"] = jp_rinya_provider("jp_kanagawa")
 PROVIDERS["jp_toyama"] = jp_rinya_provider("jp_toyama")
 
 
+# --------------------------------------------------------------------------- BR-SC: MDT + MDS 1 m (SIG@SC, WCS)
+
+
+def br_sc_provider(bounds, out_dir: Path, log=None) -> SourceRasters:
+    """Santa Catarina: MDT (terén) a MDS (povrch) 1 m z WCS SIG@SC po dlaždicích 2 km, nuly a nesmysly → NoData."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.pipeline.reference_br import SC_BUFFER_M, SC_COVERAGES, SC_CRS, SC_MAX_SIDE_M, sc_clean, sc_url
+
+    boxes = tile_boxes(_bounds_in(bounds, CRS_WKT, SC_CRS), max_side=SC_MAX_SIDE_M, buffer=SC_BUFFER_M, step=1.0)
+    jobs = [(kind, k, box) for kind in SC_COVERAGES for k, box in enumerate(boxes)]
+
+    def fetch(job) -> Path:
+        kind, k, box = job
+        raw = _download_retry(sc_url(kind, box), out_dir / f"br_sc_{kind}_{k}_raw.tif", log=log)
+        dest = out_dir / f"br_sc_{kind}_{k}.tif"
+        _write_tif(dest, sc_clean(_read(raw), NODATA), box[0], box[3], SC_CRS)
+        raw.unlink(missing_ok=True)
+        return dest
+
+    with ThreadPoolExecutor(max_workers=_workers("br_sc", 2), thread_name_prefix="br-sc") as ex:
+        tiles = list(ex.map(fetch, jobs))
+    out = {}
+    for kind in SC_COVERAGES:
+        vrt = out_dir / f"br_sc_{kind}.vrt"
+        mine = [str(t) for (k, _i, _b), t in zip(jobs, tiles) if k == kind]
+        run_cmd([_gdal_tool("gdalbuildvrt"), "-a_srs", SC_CRS, str(vrt), *mine], log=log)
+        out[kind] = vrt
+    return SourceRasters(out["dtm"], out["dsm"])
+
+
+PROVIDERS["br_sc"] = br_sc_provider
+
+
 # --------------------------------------------------------------------------- ES-VC: ICV listy MTN50 (MDT a MDS 1 m)
 
 VC_INDEX_MAX_AGE_DAYS = 30
@@ -4809,6 +4843,7 @@ SOURCE_LABELS = {
     "jp_hyogo": "DEM a DSM 0,5 m, prefektura Hjógo",
     "jp_kanagawa": "DEM a DSM z LiDARu, prefektura Kanagawa",
     "jp_toyama": "DEM a DCHM z LiDARu, prefektura Tojama",
+    "br_sc": "MDT a MDS 1 m z leteckých snímků, SIG@SC",
     "es_vc": "MDT a MDS LiDAR 2015–17, Institut Cartogràfic Valencià",
     "es_cl": "mračno PNOA-LiDAR 2025, Junta de Castilla y León (ITACyL)",
     USER_UPLOAD: "vlastní data zadavatele",

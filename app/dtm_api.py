@@ -82,6 +82,7 @@ SOURCE_INFO: dict[str, tuple[float, str | None]] = {
     "jp_hyogo": (0.5, "T.P. (Tokyo Peil)"),
     "jp_kanagawa": (1.0, "T.P. (Tokyo Peil)"),
     "jp_toyama": (1.0, "T.P. (Tokyo Peil)"),
+    "br_sc": (1.0, "Imbituba"),
     "es_nav": (1.0, "REDNAP (Alicante)"),
     "es_pv": (1.0, "REDNAP (Alicante)"),
     "es_an": (1.0, "REDNAP (Alicante)"),

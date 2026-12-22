@@ -69,6 +69,7 @@ from app.pipeline.reference_by import BY_ELEVATION_PROBE, BY_ORTHO_PROBE
 from app.pipeline.reference_gb import GB_EA_PROBE, SCT_ELEVATION_PROBE, WLS_ELEVATION_PROBE
 from app.pipeline.reference_pl import PL_ELEVATION_PROBE, PL_ORTHO_PROBE, PL_SHEET_PROBE
 from app.pipeline.reference_lu import LU_ELEVATION_PROBE, LU_ORTHO_PROBE
+from app.pipeline.reference_br import SC_ELEVATION_PROBE
 from app.pipeline.reference_ca import CA_ELEVATION_PROBE
 from app.pipeline.reference_jp import HYOGO_PROBE, KANAGAWA_PROBE, TOYAMA_PROBE
 from app.pipeline.reference_nz import NZ_ELEVATION_PROBE
@@ -620,6 +621,15 @@ PROBES: tuple[Probe, ...] = (
         "Bez výšek se mapa nevytvoří (terén ani výška porostu).",
         fatal=True,
         countries=("JP-16",),
+    ),
+    # Santa Catarina: GET okna 50 × 50 m terénu z WCS SIG@SC.
+    Probe(
+        "brsc_elevation",
+        "Výšky SIG@SC (Santa Catarina, Brazílie) – MDT a MDS 1 m",
+        (SC_ELEVATION_PROBE,),
+        "Bez výšek se mapa nevytvoří (terén ani výška porostu).",
+        fatal=True,
+        countries=("BR-SC",),
     ),
     # Valencie: HEAD jednoho listu MDT ICV (úložiště souborů; seznam listů z WFS je v cache 30 dní).
     Probe(

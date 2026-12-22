@@ -2,7 +2,7 @@
 # status: live (lze vybrat) | beta (jen s COUNTRIES_BETA, na testu B výchozí `*`, a jen na doméně se zemí v SITES – nikdy na české `:CZ`) | off.
 # citation / attribution: citace zdrojů podle licencí místních dat (README, CO_JE_PODKLADARNA, .omap).
 # Zahraniční mapy dělá mezinárodní verze Omapic: citace a attribution anglicky; citace „Base map: Omapic · …, [year]“ (jako anglická licence).
-# elevation: zdroj výšek (cz_openzu | sk_ugkk | nl_ahn | ch_swisstopo | at_bev | de_berlin | de_nrw | pl_gugik | gb_ea | de_by | de_st | de_mv | de_ni | de_bb | de_rp | de_bw | dk_dhm | no_hoyde | pt_dgt | si_arso | si_clss | gb_sct | gb_wls | es_nav | es_pv | es_an | es_ct | es_vc | es_cl | nz_linz | ca_hrdem | jp_hyogo | jp_kanagawa | jp_toyama | de_sh | fr_lidarhd | lu_act | us_3dep | sk_ugkk_local | local:<složka v DATA_ROOT> | none); cz_sources: české vektory a podklady (ZABAGED, RÚIAN, DTM …).
+# elevation: zdroj výšek (cz_openzu | sk_ugkk | nl_ahn | ch_swisstopo | at_bev | de_berlin | de_nrw | pl_gugik | gb_ea | de_by | de_st | de_mv | de_ni | de_bb | de_rp | de_bw | dk_dhm | no_hoyde | pt_dgt | si_arso | si_clss | gb_sct | gb_wls | es_nav | es_pv | es_an | es_ct | es_vc | es_cl | nz_linz | ca_hrdem | br_sc | jp_hyogo | jp_kanagawa | jp_toyama | de_sh | fr_lidarhd | lu_act | us_3dep | sk_ugkk_local | local:<složka v DATA_ROOT> | none); cz_sources: české vektory a podklady (ZABAGED, RÚIAN, DTM …).
 # technical_map: obdoba české DTM pro kresbu (cz_dtm | nl_bgt | ch_av | at_fmzk | de_sb | de_alkis | fr_pdv | fr_bdtopo | es_catastro | none) – budovy, silnice, chodníky, parkoviště, ploty.
 # Povolené území požadavku = země domény (SITES, `*` = všechny) ∩ země se status live; bez SITES jen CZ.
 # technical_map_gaps: polygon částí země bez technické mapy (kreslí se tam jen z OSM; mapa v GUI je odliší barvou).
@@ -812,4 +812,21 @@ JP-16:
   citation: "Base map: Omapic · Toyama Prefecture, Forestry Agency · OSM, [year]"
   attribution:
     - "Elevation: Toyama Prefecture DEM and DCHM (富山県・DEM, DCHM（林野庁加工）), processed by the Forestry Agency of Japan, Public Data License 1.0, further processed."
+    - "OSM © OpenStreetMap contributors (ODbL)."
+BR-SC:
+  name: {cs: Brazílie – Santa Catarina, en: Brazil – Santa Catarina, pt: Brasil – Santa Catarina}
+  status: beta              # 2026-12-22; terén i povrch bez účtu, ale z leteckých snímků (ne z laseru), kresba z OSM
+  crs: EPSG:31982           # SIRGAS 2000 / UTM 22S (nativní systém dat), výšky nad mořem (Imbituba)
+  boundary: countries/br_sc.geojson  # IBGE malha estadual, +300 m, zjednodušeno 150 m; výšky pokrývají 99 % státu
+  view: [-29.36, -53.84, -25.95, -48.36]
+  green: photo              # MDS ze snímků: zeleň podle podílu nízkého patra
+  elevation: br_sc          # MDT + MDS 1 m z WCS SIG@SC (díry = 0 → NoData)
+  elevation_years: "2010–2012"
+  data_notes: [old, photo_terrain]
+  technical_map: none
+  cz_sources: false
+  # Licence: metadata SIG@SC „O acesso ao dado é livre“; UDESC GeoLab k témuž MDT výslovně i komerční užití a odvozená díla s uvedením zdroje (ověřeno 2026-12-22).
+  citation: "Base map: Omapic · Governo de Santa Catarina · OSM, [year]"
+  attribution:
+    - "Elevation: MDT and MDS 1 m (Levantamento Aerofotogramétrico 2010–2012), Governo do Estado de Santa Catarina – SIG@SC, processed."
     - "OSM © OpenStreetMap contributors (ODbL)."

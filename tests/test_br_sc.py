@@ -1,0 +1,55 @@
+"""Santa Catarina (Brazílie): profil, hranice, sonda a výšky SIG@SC z WCS (díry = 0 → NoData)."""
+
+import numpy as np
+import pytest
+
+from app import countries, data_notes, source_status
+from app.pipeline import elevation_raster as er
+from app.pipeline import reference_br as br
+
+
+def test_profile_and_probe():
+    c = countries.load_countries()["BR-SC"]
+    assert c.elevation == "br_sc" and c.crs == br.SC_CRS and not c.cz_sources and c.status == "beta"
+    assert "br_sc" in er.PROVIDERS
+    assert data_notes.note_keys(c) == ["old", "photo_terrain", "photo"]
+    p = next(p for p in source_status.PROBES if p.key == "brsc_elevation")
+    assert p.countries == ("BR-SC",) and p.fatal and p.urls == (br.SC_ELEVATION_PROBE,)
+
+
+@pytest.mark.parametrize(
+    "bbox,inside",
+    [
+        ((-48.53, -27.61, -48.51, -27.59), True),  # Florianópolis
+        ((-50.33, -27.82, -50.31, -27.80), True),  # Lages
+        ((-49.28, -25.44, -49.26, -25.42), False),  # Curitiba (Paraná)
+        ((14.40, 50.07, 14.42, 50.09), False),  # Praha
+    ],
+)
+def test_boundary(bbox, inside):
+    assert (countries.bbox_share(bbox, countries.load_countries()["BR-SC"]) > 0.9) is inside
+
+
+def test_url_and_clean():
+    url = br.sc_url("dsm", (743000.0, 6945000.0, 745000.0, 6946500.0))
+    assert "COVERAGE=SIGSC:MDS-2012" in url and "BBOX=743000,6945000,745000,6946500&WIDTH=2000&HEIGHT=1500" in url
+    grid = np.array([[0.0, -9999.0, -32767.0], [76075.0, np.nan, 0.06], [955.5, 1827.0, np.inf]], dtype="float32")
+    assert br.sc_clean(grid, er.NODATA).tolist() == [
+        [er.NODATA] * 3, [er.NODATA, er.NODATA, pytest.approx(0.06)], [955.5, 1827.0, er.NODATA]]
+
+
+def test_provider_tiles_and_nodata(tmp_path, monkeypatch):
+    """Okno přes 2 km jde po dlaždicích, nuly se zapíšou jako NoData a dlaždice nesou svůj levý horní roh."""
+    monkeypatch.setattr(er, "_bounds_in", lambda *a: (743000.0, 6945000.0, 746000.0, 6946000.0))
+    written, commands = {}, []
+    monkeypatch.setattr(er, "_download_retry", lambda url, dest, log=None: (dest.write_bytes(b"x"), dest)[1])
+    monkeypatch.setattr(er, "_read", lambda p: np.array([[0.0, 12.5]], dtype="float32"))
+    monkeypatch.setattr(er, "_write_tif", lambda dest, grid, left, top, crs: written.update({dest.name: (grid.tolist(), left, top, crs)}))
+    monkeypatch.setattr(er, "_gdal_tool", lambda name: name)
+    monkeypatch.setattr(er, "run_cmd", lambda cmd, log=None: commands.append(cmd))
+    res = er.PROVIDERS["br_sc"]((0, 0, 1, 1), tmp_path)
+    assert res.dtm.name == "br_sc_dtm.vrt" and res.dsm.name == "br_sc_dsm.vrt" and res.vertical_offset is None
+    assert sorted(written) == ["br_sc_dsm_0.tif", "br_sc_dsm_1.tif", "br_sc_dtm_0.tif", "br_sc_dtm_1.tif"]
+    assert written["br_sc_dtm_0.tif"] == ([[er.NODATA, 12.5]], 742980.0, 6946020.0, br.SC_CRS)
+    assert [len([a for a in c if a.endswith(".tif")]) for c in commands] == [2, 2]
+    assert not list(tmp_path.glob("*_raw.tif"))

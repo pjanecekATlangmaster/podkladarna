@@ -172,6 +172,8 @@ PHRASES: tuple[tuple[str, str], ...] = (
     ("prefektury Tojama", "Toyama Prefecture"),
     ("dlaždice 1 m, Japonsko", "1 m tiles, Japan"),
     ("LiDAR, Japonsko", "LiDAR, Japan"),
+    ("státu Santa Catarina", "of Santa Catarina State"),
+    ("z leteckých snímků, Brazílie", "from aerial images, Brazil"),
     ("celostátní mozaika LiDARu, Nový Zéland", "national LiDAR mosaic, New Zealand"),
     ("vlastních dat zadavatele", "the requester's own data"),
     ("výška porostu", "canopy height"),

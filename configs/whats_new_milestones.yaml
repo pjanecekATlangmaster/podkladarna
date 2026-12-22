@@ -9,6 +9,10 @@
 milestones:
   - date: "2026-12-22"
     scope: intl
+    title: "Verze 4.59 – Brazílie (beta), stát Santa Catarina: terén a výška porostu 1 m ze státního leteckého snímkování 2010–2012 (pod hustým lesem jen přibližné vrstevnice), kresba z OpenStreetMap"
+    title_en: "Version 4.59 – Brazil (beta), the state of Santa Catarina: 1 m terrain and vegetation height from the state aerial survey of 2010–2012 (contours under dense forest are only approximate), drawing from OpenStreetMap"
+  - date: "2026-12-22"
+    scope: intl
     title: "Verze 4.58 – Japonsko (beta), první tři prefektury: Hjógo (pohoří Rokkó, vnitrozemí a ostrov Awadži, bez center měst na pobřeží), Kanagawa s Hakone, Kamakurou a Jokohamou a lesy prefektury Tojama; terén a výška porostu z leteckého LiDARu, kresba z OpenStreetMap"
     title_en: "Version 4.58 – Japan (beta), the first three prefectures: Hyogo (the Rokko mountains, inland areas and Awaji Island, without the coastal city centres), Kanagawa with Hakone, Kamakura and Yokohama, and the forests of Toyama; terrain and vegetation height from aerial LiDAR, drawing from OpenStreetMap"
   - date: "2026-12-18"
