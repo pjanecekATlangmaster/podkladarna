@@ -27,6 +27,9 @@
 #   probe      klíč nebo seznam klíčů sond v app/source_status.py (hlídání výpadků)
 #   license    class public (otevřená, i komerčně) | restricted (podmínky, poplatek, smlouva, NC) | unknown;
 #              name, url, attribution (požadovaná citace)
+#   dtm_api    true = terén smí ven přes GET /api/dtm, i když license.class není public (API dává jen terén; důvod do issues)
+#              Podkladárna i Omapic jsou nekomerční, příspěvek je dobrovolný a jde na provoz serveru (Petr 2026-12-22): zákaz
+#              komerčního užití (NC) sám zdroj nevylučuje, ale zapisuje se jako restricted a jeho podmínky se předávají uživateli.
 #   access     free (bez registrace) | email (výdej na e-mail) | api_key | account | contract (smlouva / poplatek)
 #   checked    datum a jak byla licence ověřena; „neověřeno“ = převzato z podkladů, na stránce poskytovatele
 #              neověřeno
@@ -4699,6 +4702,7 @@ sources:
   code: app/pipeline/elevation_raster.py (br_sc), app/pipeline/reference_br.py
   provider_key: br_sc
   probe: brsc_elevation
+  dtm_api: true
   license:
     class: unknown
     name: volný přístup („O acesso ao dado é livre“), uvést zdroj; komerční užití výslovně jen u MDT
@@ -4713,9 +4717,29 @@ sources:
   - Modely jsou z leteckých snímků (stereofotogrammetrie 2010–2012, přesnost 1 m), ne z laseru; pod hustým lesem je terén jen interpolovaný.
   - 'Stahovací stránka portálu (/download) chce přihlášení Gov.BR; WCS je na téže veřejné adrese jako uváděné WMS a WMTS, ale na stránce služeb jmenovitě uvedený není – může zmizet nebo úřad může namítnout obcházení přihlášení (Petr 2026-12-22 riziko přijal).'
   - Přihlášení chce i stahování na stránce UDESC GeoLab; její souhlas s komerčním a odvozeným užitím platí jen pro MDT, pro povrch (MDS) výslovný souhlas není.
-  - 'Třída licence „unknown“: surové výšky proto nejdou do API výšek (``/api/dtm``), jen do map.'
+  - 'API výšek (``/api/dtm``) vydává jen terén, u kterého UDESC užití i odvozeniny výslovně povoluje, proto ``dtm_api: true``.'
   - Díry (moře, spáry mezi listy desítky metrů) mají hodnotu 0 místo NoData, čistí je ``reference_br.sc_clean``.
   - Služba přes http vrací 503, jen https.
+
+- id: br_salvador_lidar
+  countries: ["BR"]
+  kinds: [elevation, point_cloud]
+  name: Salvador – MDT a MDS 0,5 m a mračno LAS, LiDAR 2017
+  provider: Prefeitura Municipal de Salvador (SEFAZ, Núcleo de Geodados)
+  url: https://cartografia.salvador.ba.gov.br/dados-geoespaciais/baixar-dados-geoespaciais/
+  info: https://cartografia.salvador.ba.gov.br/wp-content/uploads/2025/08/Metadado_MDS.pdf
+  role: výšky
+  status: rejected
+  license:
+    class: restricted
+    name: přístup neomezený, data se nesmí komercionalizovat, povinná citace
+    url: https://cartografia.salvador.ba.gov.br/wp-content/uploads/2025/08/Metadado_MDS.pdf
+    attribution: Prefeitura Municipal de Salvador
+  access: account
+  checked: "Claude 2026-12-22: metadata MDS a MDT (PDF) a formulář ke stažení; data nestažena"
+  issues:
+  - Každé stažení vyžaduje formulář s brazilským daňovým číslem CPF / CNPJ, jménem, e-mailem a účelem – automaticky nejde a neobchází se.
+  - Zákaz komerčního užití by nevadil (provoz je nekomerční). Web z cloudu často neodpovídá.
 
 - id: hk_cedd_lidar
   countries: ["HK"]

@@ -12,7 +12,8 @@ def test_profile_and_probe():
     c = countries.load_countries()["BR-SC"]
     assert c.elevation == "br_sc" and c.crs == br.SC_CRS and not c.cz_sources and c.status == "beta"
     assert "br_sc" in er.PROVIDERS
-    assert not dtm_api.source_licensed("br_sc")  # licence povrchu není výslovně otevřená → jen mapy, ne API výšek
+    assert dtm_api.source_licensed("br_sc")  # API dává jen terén, jeho licence je otevřená (registr dtm_api: true)
+    assert not dtm_api.source_licensed("es_cl")  # jen nekomerční licence bez výslovného povolení
     assert data_notes.note_keys(c) == ["old", "photo_terrain", "photo"]
     p = next(p for p in source_status.PROBES if p.key == "brsc_elevation")
     assert p.countries == ("BR-SC",) and p.fatal and p.urls == (br.SC_ELEVATION_PROBE,)

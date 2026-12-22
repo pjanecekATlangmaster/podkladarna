@@ -13,7 +13,8 @@ Výpočet běží v samostatném procesu ``python -m app.dtm_api <složka>`` s `
 s jobem a nejvýš ``DTM_API_CONCURRENCY`` naráz. Výsledek se drží v ``DATA_ROOT/cache/dtm_api/<klíč>/`` podle
 (zdroj, CRS, obálka, res). Česko služba nedává (``reason: country``, klient bere DMR 5G přímo z ČÚZK), takže
 český build ani dotazy pro Česko se nemění. Zdroje s omezenou licencí (``license.class`` jiná než ``public``
-v ``configs/data_sources.yaml``, např. ITACyL jen nekomerčně) se nevydávají (``reason: disabled``).
+v ``configs/data_sources.yaml``, např. ITACyL jen nekomerčně) se nevydávají (``reason: disabled``),
+pokud záznam nemá ``dtm_api: true`` (API dává jen terén, takže stačí otevřená licence terénu: Santa Catarina).
 Popis kontraktu: DEV.md „API pro externí klienty“, testy ``tests/test_api_contract.py``.
 """
 
@@ -171,8 +172,8 @@ class DtmError(Exception):
 
 
 @lru_cache(maxsize=1)
-def _license_classes() -> dict[str, str]:
-    """``provider_key`` → ``license.class`` z registru zdrojů (jen zdroje výšek)."""
+def _licensed_sources() -> dict[str, bool]:
+    """``provider_key`` → smí se terén vydat (``license.class: public`` nebo ``dtm_api: true``), jen zdroje výšek."""
     import yaml
 
     path = Path(settings.APP_ROOT) / "configs" / "data_sources.yaml"
@@ -180,19 +181,21 @@ def _license_classes() -> dict[str, str]:
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError):
         return {}
-    out: dict[str, str] = {}
+    out: dict[str, bool] = {}
     for item in data.get("sources") or []:
         if not isinstance(item, dict) or not item.get("provider_key"):
             continue
         kinds = item.get("kinds") or []
         if "elevation" not in kinds and "point_cloud" not in kinds:
             continue
-        out[str(item["provider_key"])] = str((item.get("license") or {}).get("class") or "unknown")
+        out[str(item["provider_key"])] = (
+            item.get("dtm_api") is True or (item.get("license") or {}).get("class") == "public"
+        )
     return out
 
 
 def source_licensed(source: str) -> bool:
-    return _license_classes().get(source) == "public"
+    return _licensed_sources().get(source, False)
 
 
 def _attribution(country, day: date) -> str:
