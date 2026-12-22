@@ -60,6 +60,7 @@ Ověřeno: datum a způsob ověření licence; „neověřeno“ = převzato z p
 | JP-28 Japonsko – Hjógo | beta | `jp_hyogo` | `none` | 1 | 1 |
 | JP-14 Japonsko – Kanagawa | beta | `jp_kanagawa` | `none` | 1 | 1 |
 | JP-16 Japonsko – Tojama | beta | `jp_toyama` | `none` | 1 | 1 |
+| BR-SC Brazílie – Santa Catarina | beta | `br_sc` | `none` | 1 | 1 |
 | AU AU | kandidát | `–` | `–` | 2 | 2 |
 | BR BR | kandidát | `–` | `–` | 1 | 1 |
 | DE-TH Německo – Durynsko | kandidát | `–` | `–` | 1 | 1 |
@@ -576,6 +577,14 @@ Stav `beta`, CRS `EPSG:6675`. Citace v mapě: „Base map: Omapic · Toyama Pref
 | Druh dat | Zdroj a server | Licence | Přístup | Stav | Problémy a poznámky | Ověřeno |
 |---|---|---|---|---|---|---|
 | výšky (DTM/DSM), výška porostu | **DEM a výška porostu DCHM prefektury Tojama jako dlaždice PNG (zoom 8–18)**<br>Prefektura Tojama, zpracovala Lesnická agentura Japonska<br><https://rinya-geospatial.com/tiles/dem_16/{z}/{x}/{y}.png> · [info](https://www.geospatial.jp/ckan/dataset/rinya-toyama-maptiles) | 🟢 public – [Public Data License 1.0 (slučitelná s CC BY 4.0)](https://www.digital.go.jp/resources/open_data/public_data_license_v1.0)<br>citace: „富山県・DEM, DCHM（林野庁加工）, processed“ | volný | napojeno (výšky)<br>sonda `jp16_elevation` | • Složeno z náletů více let, rok výřezu není uvedený; na hranách náletů mohou být švy (poskytovatel upozorňuje). | Claude 2026-12-22 (z cloudu): bez klíče, dlaždice zoomu 17 (~1 m), pokrytí ~2 550 km² (lesy a podhůří, ne město Tojama ani nejvyšší hory). PDL 1.0 podle stránky datové sady. |
+
+## BR-SC – Brazílie – Santa Catarina
+
+Stav `beta`, CRS `EPSG:31982`. Citace v mapě: „Base map: Omapic · Governo de Santa Catarina – IDESC / SEPLAN · OSM, [year]“.
+
+| Druh dat | Zdroj a server | Licence | Přístup | Stav | Problémy a poznámky | Ověřeno |
+|---|---|---|---|---|---|---|
+| výšky (DTM/DSM) | **MDT a MDS 1 m, Levantamento Aerofotogramétrico 2010–2012 (WCS SIG@SC)**<br>Governo do Estado de Santa Catarina (SIG@SC, IDESC / SEPLAN)<br><https://sigsc.sc.gov.br/sigserver/wcs?service=WCS&version=1.0.0&request=GetCapabilities> · [info](https://sigsc.sc.gov.br/) | ⚪ nejasná – [volný přístup („O acesso ao dado é livre“), uvést zdroj; komerční užití výslovně jen u MDT](https://geolab.faed.udesc.br/index.php/downloads/download-mdt)<br>citace: „Governo de Santa Catarina – IDESC / SEPLAN“ | volný | napojeno (výšky)<br>sonda `brsc_elevation` | • Modely jsou z leteckých snímků (stereofotogrammetrie 2010–2012, přesnost 1 m), ne z laseru; pod hustým lesem je terén jen interpolovaný.<br>• Stahovací stránka portálu (/download) chce přihlášení Gov.BR; WCS je na téže veřejné adrese jako uváděné WMS a WMTS, ale na stránce služeb jmenovitě uvedený není – může zmizet nebo úřad může namítnout obcházení přihlášení (Petr 2026-12-22 riziko přijal).<br>• Přihlášení chce i stahování na stránce UDESC GeoLab; její souhlas s komerčním a odvozeným užitím platí jen pro MDT, pro povrch (MDS) výslovný souhlas není.<br>• Třída licence „unknown“: surové výšky proto nejdou do API výšek (``/api/dtm``), jen do map.<br>• Díry (moře, spáry mezi listy desítky metrů) mají hodnotu 0 místo NoData, čistí je ``reference_br.sc_clean``.<br>• Služba přes http vrací 503, jen https. | Claude 2026-12-22 (z cloudu): WCS 1.0.0 vrací GeoTIFF Float32 1 m v EPSG:31982 bez účtu (Fees a AccessConstraints NONE), okno 2 × 2 km 5–20 s; výšky pokrývají 99 % státu, mořská hladina a pobřežní nížiny kolem 0 m = nadmořské výšky. Metadata PDF SIG@SC u MDT i MDS: „O acesso ao dado é livre“. UDESC GeoLab (2026) k témuž MDT (ne k MDS): volně i pro komerční aplikace a odvozená díla s uvedením zdroje. Petr 2026-12-22: zapojit jako betu i s rizikem přístupu a licence. |
 
 ## AU – AU
 

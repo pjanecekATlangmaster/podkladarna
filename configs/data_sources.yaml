@@ -4685,6 +4685,38 @@ sources:
   issues:
   - 'Licence GPL v3 se na data nehodí; před zapojením se zeptat města.'
 
+- id: br_sc_sigsc_elevation
+  countries:
+  - BR-SC
+  kinds:
+  - elevation
+  name: MDT a MDS 1 m, Levantamento Aerofotogramétrico 2010–2012 (WCS SIG@SC)
+  provider: Governo do Estado de Santa Catarina (SIG@SC, IDESC / SEPLAN)
+  url: https://sigsc.sc.gov.br/sigserver/wcs?service=WCS&version=1.0.0&request=GetCapabilities
+  info: https://sigsc.sc.gov.br/
+  role: výšky
+  status: used
+  code: app/pipeline/elevation_raster.py (br_sc), app/pipeline/reference_br.py
+  provider_key: br_sc
+  probe: brsc_elevation
+  license:
+    class: unknown
+    name: volný přístup („O acesso ao dado é livre“), uvést zdroj; komerční užití výslovně jen u MDT
+    url: https://geolab.faed.udesc.br/index.php/downloads/download-mdt
+    attribution: Governo de Santa Catarina – IDESC / SEPLAN
+  access: free
+  checked: 'Claude 2026-12-22 (z cloudu): WCS 1.0.0 vrací GeoTIFF Float32 1 m v EPSG:31982 bez účtu (Fees a AccessConstraints
+    NONE), okno 2 × 2 km 5–20 s; výšky pokrývají 99 % státu, mořská hladina a pobřežní nížiny kolem 0 m = nadmořské výšky.
+    Metadata PDF SIG@SC u MDT i MDS: „O acesso ao dado é livre“. UDESC GeoLab (2026) k témuž MDT (ne k MDS):
+    volně i pro komerční aplikace a odvozená díla s uvedením zdroje. Petr 2026-12-22: zapojit jako betu i s rizikem přístupu a licence.'
+  issues:
+  - Modely jsou z leteckých snímků (stereofotogrammetrie 2010–2012, přesnost 1 m), ne z laseru; pod hustým lesem je terén jen interpolovaný.
+  - 'Stahovací stránka portálu (/download) chce přihlášení Gov.BR; WCS je na téže veřejné adrese jako uváděné WMS a WMTS, ale na stránce služeb jmenovitě uvedený není – může zmizet nebo úřad může namítnout obcházení přihlášení (Petr 2026-12-22 riziko přijal).'
+  - Přihlášení chce i stahování na stránce UDESC GeoLab; její souhlas s komerčním a odvozeným užitím platí jen pro MDT, pro povrch (MDS) výslovný souhlas není.
+  - 'Třída licence „unknown“: surové výšky proto nejdou do API výšek (``/api/dtm``), jen do map.'
+  - Díry (moře, spáry mezi listy desítky metrů) mají hodnotu 0 místo NoData, čistí je ``reference_br.sc_clean``.
+  - Služba přes http vrací 503, jen https.
+
 - id: hk_cedd_lidar
   countries: ["HK"]
   kinds: [elevation]

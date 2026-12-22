@@ -236,6 +236,7 @@ ELEVATION_LABELS = {"user_upload": "vlastních dat zadavatele", "nl_ahn": "AHN (
     "jp_hyogo": "DEM a DSM 0,5 m prefektury Hjógo (LiDAR, Japonsko)",
     "jp_kanagawa": "DEM a DSM prefektury Kanagawa (LiDAR, dlaždice 1 m, Japonsko)",
     "jp_toyama": "DEM a DCHM prefektury Tojama (LiDAR, dlaždice 1 m, Japonsko)",
+    "br_sc": "MDT a MDS 1 m státu Santa Catarina (SIG@SC, z leteckých snímků, Brazílie)",
     "es_vc": "MDT a MDS LiDAR 2015–17 Valencijského společenství (ICV, 1 m)",
     "es_cl": "mračna PNOA-LiDAR 2025 Kastilie a Leónu (ITACyL, ~15 bodů/m², terén a povrch 1 m)",
     "de_by": "DGM1 a DOM20 LDBV Bayern (1 m, povrch z letních snímků)",
