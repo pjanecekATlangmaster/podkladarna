@@ -1,5 +1,5 @@
 # Registr zdrojů dat po zemích (Petr 2026-11-16). Jediné místo pro přehled: země, druh dat, server, licence,
-# přístup a známé problémy. Aplikace z něj za běhu čte jen `reference_keys` a `image_in_zip`; adresy serverů dál žijí v kódu (moduly v `code`).
+# přístup a známé problémy. Aplikace z něj za běhu čte jen `reference_keys`, `image_in_zip` a `download`; adresy serverů dál žijí v kódu (moduly v `code`).
 # Dokument docs/zdroje-dat.md se generuje: `python scripts/data_sources_doc.py` (test hlídá, že sedí).
 # tests/test_data_sources.py hlídá i to, že každá země z countries.yaml, každý zdroj výšek / technické mapy
 # (`provider_key`) a každá sonda stavu zdrojů (`probe`, app/source_status.py) tu má záznam.
@@ -19,6 +19,8 @@
 #              zůstává; unclear = zatím přibalit a zeptat se Petra). Aplikace tato pole čte (app/pipeline/zip_images.py).
 #   image_in_zip_note  proč (interní poznámka)
 #   zip_notice  u forbidden: texty vysvětlení v ZIPu (cs / en: name, why, online = jak si podklad načíst sám)
+#   download   portál, kde si uživatel výšky stáhne sám (nahrání vlastních dat v Omapic, app/data_portals.py): country a note
+#              v jazycích, url veřejné stránky pro člověka; jen kde je terén i povrch (nebo mračno) a Omapic je sám nestahuje
 #   status     used (napojeno) | candidate (zjištěno, nenapojeno) | off (napojeno, vypnuto) | rejected (nevhodné)
 #   code       kde je v kódu (u used / off)
 #   provider_key klíč `elevation` / `technical_map` v countries.yaml (jen u zdrojů, které ho mají)
@@ -1951,6 +1953,12 @@ sources:
   info: https://www.lantmateriet.se/globalassets/geodata/geodataprodukter/anvandningsvillkor-for-laserdata-nedladdning-skog.pdf
   role: výšky
   status: candidate
+  download:
+    country: {cs: "Švédsko", en: "Sweden"}
+    url: https://geotorget.lantmateriet.se/
+    note:
+      cs: "Lantmäteriet, Geotorget: terén 1 m (Markhöjdmodell) a povrch (Ythöjdmodell); zdarma, vyžaduje účet."
+      en: "Lantmäteriet, Geotorget: 1 m terrain (Markhöjdmodell) and surface (Ythöjdmodell); free, account required."
   license:
     class: public
     name: CC BY 4.0 (mračno; u Markhöjdmodell jiný dokument podmínek)
@@ -2089,6 +2097,12 @@ sources:
   info: https://centrodedescargas.cnig.es/CentroDescargas/servicios-web
   role: výšky
   status: candidate
+  download:
+    country: {cs: "Španělsko – ostatní regiony", en: "Spain – other regions"}
+    url: https://centrodedescargas.cnig.es/CentroDescargas/home
+    note:
+      cs: "CNIG, Centro de Descargas: terén (MDT) i povrch (MDS) 0,5 m po listech; stránka ověřuje, že nejste robot."
+      en: "CNIG download centre: 0.5 m terrain (MDT) and surface (MDS) by sheet; the site checks that you are not a robot."
   license:
     class: public
     name: CC BY 4.0
@@ -2376,6 +2390,12 @@ sources:
   info: https://www.lgia.gov.lv/lv/atvertie-dati
   role: výšky
   status: candidate
+  download:
+    country: {cs: "Lotyšsko", en: "Latvia"}
+    url: https://www.lgia.gov.lv/lv/atvertie-dati
+    note:
+      cs: "LĢIA, otevřená data: mračno bodů LAS po listech 1 km; terén a povrch je potřeba z něj udělat."
+      en: "LĢIA open data: LAS point cloud in 1 km sheets; you have to make the terrain and surface rasters from it."
   license:
     class: public
     name: CC BY 4.0
@@ -2768,6 +2788,12 @@ sources:
   info: https://geoportail.wallonie.be/lidar
   role: výšky
   status: candidate
+  download:
+    country: {cs: "Belgie – Valonsko", en: "Belgium – Wallonia"}
+    url: https://geoportail.wallonie.be/lidar
+    note:
+      cs: "SPW: terén (MNT) i povrch (MNS) 0,5 m; velké balíky po provinciích, nebo výřez na e-mail."
+      en: "SPW: 0.5 m terrain (MNT) and surface (MNS); large archives by province, or an extract sent by e-mail."
   license:
     class: public
     name: CC BY 4.0
@@ -3626,6 +3652,12 @@ sources:
   info: https://www.geoportal.lt/geoportal/en/aktualijos
   role: výšky
   status: candidate
+  download:
+    country: {cs: "Litva", en: "Lithuania"}
+    url: https://www.geoportal.lt/geoportal/en/
+    note:
+      cs: "Litevský geoportál: mračno bodů LAZ na objednávku území, vyžaduje účet; terén a povrch je potřeba z něj udělat."
+      en: "Lithuanian geoportal: LAZ point cloud ordered by area, account required; you have to make the rasters from it."
   license:
     class: unknown
     name: na data.gov.lt nevyplněno (přístup „vieši“)
@@ -4010,6 +4042,12 @@ sources:
   info: https://data.gov.ie/dataset/open-topographic-lidar-data
   role: výšky
   status: candidate
+  download:
+    country: {cs: "Irsko", en: "Ireland"}
+    url: https://data.gov.ie/dataset/open-topographic-lidar-data
+    note:
+      cs: "Geological Survey Ireland: terén i povrch jako GeoTIFF, jen část země (města, pobřeží)."
+      en: "Geological Survey Ireland: terrain and surface GeoTIFF, only part of the country (towns, coast)."
   license:
     class: public
     name: CC BY 4.0
@@ -4258,6 +4296,12 @@ sources:
   info: https://gn.mase.gov.it/portale/distribuzione-dati-pst
   role: výšky
   status: candidate
+  download:
+    country: {cs: "Itálie – mimo Trentino", en: "Italy – outside Trentino"}
+    url: https://sim.mase.gov.it/pst/
+    note:
+      cs: "Ministerstvo životního prostředí (PST): terén i povrch 1–2 m, jen údolí řek, pobřeží a riziková území."
+      en: "Ministry of the Environment (PST): 1–2 m terrain and surface, only river valleys, coast and risk areas."
   license:
     class: public
     name: CC BY 4.0
@@ -4332,6 +4376,12 @@ sources:
   info: https://portal.data.gov.mt/dataset/digital-surface-model-2018
   role: výšky
   status: candidate
+  download:
+    country: {cs: "Malta", en: "Malta"}
+    url: https://portal.data.gov.mt/dataset/digital-surface-model-2018
+    note:
+      cs: "Otevřená data Malty: terén i povrch 1 m z roku 2018."
+      en: "Malta open data: 1 m terrain and surface from 2018."
   license:
     class: public
     name: Creative Commons Attribution 4.0
@@ -4358,6 +4408,12 @@ sources:
   info: https://admin.opendatani.gov.uk/
   role: výšky
   status: candidate
+  download:
+    country: {cs: "Severní Irsko", en: "Northern Ireland"}
+    url: https://admin.opendatani.gov.uk/en/dataset/osni-open-data-river-basin-lidar-2012-dtms-and-dsms
+    note:
+      cs: "OpenDataNI: terén i povrch 1 m v ZIPech, jen povodí řek a pobřeží."
+      en: "OpenDataNI: 1 m terrain and surface in ZIPs, only river basins and coast."
   license:
     class: public
     name: Open Government Licence v3
@@ -4388,6 +4444,12 @@ sources:
   info: https://ecat.ga.gov.au/geonetwork/srv/api/records/22be4b55-2465-4320-e053-10a3070a5236
   role: výšky
   status: rejected
+  download:
+    country: {cs: "Austrálie", en: "Australia"}
+    url: https://elevation.fsdf.org.au/
+    note:
+      cs: "ELVIS: výřez se objedná v mapě a odkaz přijde e-mailem; povrch je často jen v mračnu bodů."
+      en: "ELVIS: order an area on the map and get the link by e-mail; the surface is often only in the point cloud."
   license:
     class: public
     name: CC BY 4.0
@@ -4585,6 +4647,12 @@ sources:
   info: https://www.geospatial.jp/ckan/dataset
   role: výšky
   status: candidate
+  download:
+    country: {cs: "Japonsko – další prefektury", en: "Japan – other prefectures"}
+    url: https://www.geospatial.jp/ckan/dataset
+    note:
+      cs: "G-spatial Information Center: DEM, DSM a mračna bodů podle prefektur (japonsky)."
+      en: "G-spatial Information Center: DEM, DSM and point clouds by prefecture (in Japanese)."
   license:
     class: public
     name: většinou CC BY 4.0 nebo PDL 1.0
@@ -4616,3 +4684,53 @@ sources:
   checked: 'Claude 2026-12-22: záznam v Registry of Open Data; licence dat nejasná, nezapojeno.'
   issues:
   - 'Licence GPL v3 se na data nehodí; před zapojením se zeptat města.'
+
+- id: hk_cedd_lidar
+  countries: ["HK"]
+  kinds: [elevation]
+  name: Hong Kong LiDAR 2020 – DTM a DSM 0,5 m
+  provider: Civil Engineering and Development Department (CEDD), Hong Kong
+  url: https://portal.csdi.gov.hk/geoportal/?datasetId=cedd_rcd_1629267205233_87895
+  info: https://www.ginfo.cedd.gov.hk/GEOOpenData/eng/LIDAR.aspx
+  role: výšky
+  status: candidate
+  download:
+    country: {cs: "Hongkong", en: "Hong Kong"}
+    url: https://portal.csdi.gov.hk/geoportal/?datasetId=cedd_rcd_1629267205233_87895
+    note:
+      cs: "Portál CSDI, sada LiDAR Data (CEDD): terén i povrch 0,5 m z roku 2020 po dlaždicích, EPSG:2326; portál ověřuje, že nejste robot."
+      en: "CSDI Portal, LiDAR Data (CEDD): 0.5 m terrain and surface from 2020 in tiles, EPSG:2326; the portal checks that you are not a robot."
+  license:
+    class: public
+    name: podmínky portálu CSDI / DATA.GOV.HK (i komerčně, uvést zdroj)
+    url: https://data.gov.hk/en/terms-and-conditions
+    attribution: Civil Engineering and Development Department, Government of the HKSAR
+  access: free
+  checked: "2026-12-22 metadata CSDI (EPSG:2326, revize 2026-09-28); podmínky DATA.GOV.HK z druhé ruky, dlaždice nestaženy"
+  issues:
+  - "Stahování dlaždic je za CAPTCHA: automaticky ne a neobcházet, uživatel si data stáhne sám a nahraje je (USER_SOURCES)."
+  - "Náhradní portál https://sdportal.cedd.gov.hk/ (objednávka LiDARu 2010 a 2020)."
+
+- id: de_th_hoehendaten
+  countries: ["DE-TH"]
+  kinds: [elevation, point_cloud]
+  name: Durynsko – DGM1, DOM1 a mračno LAZ
+  provider: Thüringer Landesamt für Bodenmanagement und Geoinformation (TLBG)
+  url: https://geoportal.thueringen.de/gdi-th/download-offene-geodaten/download-hoehendaten
+  role: výšky
+  status: candidate
+  download:
+    country: {cs: "Německo – Durynsko", en: "Germany – Thuringia"}
+    url: https://geoportal.thueringen.de/gdi-th/download-offene-geodaten/download-hoehendaten
+    note:
+      cs: "Geoportal Thüringen: terén (DGM) i povrch (DOM) po dlaždicích 1 km, EPSG:25832; portál ověřuje, že nejste robot."
+      en: "Geoportal Thüringen: terrain (DGM) and surface (DOM) in 1 km tiles, EPSG:25832; the portal checks that you are not a robot."
+  license:
+    class: public
+    name: Datenlizenz Deutschland – Namensnennung 2.0
+    url: https://www.govdata.de/dl-de/by-2-0
+    attribution: "© GDI-Th"
+  access: free
+  checked: "2026-12-22 stránka vrací CAPTCHA (Link11); licence a formáty z druhé ruky, na stránce neověřeno"
+  issues:
+  - "Stahování je za CAPTCHA (Link11): automaticky ne a neobcházet, uživatel si data stáhne sám a nahraje je (USER_SOURCES)."

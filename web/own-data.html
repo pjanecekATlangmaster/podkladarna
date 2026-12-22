@@ -27,28 +27,42 @@
       například z dronu nebo od obce.
     </p>
 
-    <h2>Odkud taková data bývají</h2>
-    <p>Příklady. Licence je vždy licencí poskytovatele; před nahráním si ji ověřte.</p>
+    <h2>Kde výšky stáhnout</h2>
+    <p>
+      Portály, o kterých víme. Data si stahujete sami, na vlastní odpovědnost a podle licence zdroje; před nahráním
+      si ji ověřte. Přihlášení nebo ověření, že nejste robot, vyplňujete na portálu vy.
+    </p>
+    <!-- PODKLADARNA_DATA_PORTALS -->
+    <p>Další možnosti:</p>
     <ul>
-      <li><strong>Slovinsko</strong> – celostátní LiDAR (ARSO / GURS) jsou otevřená data (CC BY), která zatím nestahujeme automaticky; jsou po listech jako mračno bodů a model terénu.</li>
       <li><strong>Finsko</strong> – husté laserové skenování 5 b/m² zeměměřického úřadu (MML) vyžaduje povolení
         a smí se používat jen uvnitř organizace držitele. Nahrávejte ho jen pro vlastní (klubovou) mapu.</li>
-      <li><strong>Valonsko (Belgie)</strong> – výškové modely SPW, zveřejněné jen jako velké archivy provincií.</li>
       <li><strong>Maďarsko, Chorvatsko</strong> – celostátní LiDAR se prodává, licence patří kupujícímu.</li>
-      <li><strong>Skotsko</strong> – některé fáze LiDARu mají jen nekomerční licenci.</li>
       <li><strong>Kdekoli</strong> – snímkování dronem, data od úřadu nebo vlastníka lesa.</li>
     </ul>
 
+    <h2>Příklad: Hongkong</h2>
+    <ol>
+      <li>Na hlavní stránce vyznačte výřez. Leží mimo pokryté území, proto si stránka řekne o vlastní výšky.</li>
+      <li>Otevřete <a href="https://portal.csdi.gov.hk/geoportal/?datasetId=cedd_rcd_1629267205233_87895" target="_blank" rel="noopener noreferrer">portál CSDI, sadu LiDAR Data</a>
+        (úřad CEDD) a přečtěte si podmínky užití.</li>
+      <li>Stáhněte dlaždice terénu (2020 DTM) a povrchu (2020 DSM), které výřez kryjí, a rozbalte ZIPy.</li>
+      <li>Vyberte všechny .tif terénu do pole Terén a všechny .tif povrchu do pole Povrch. Spojovat je nemusíte.</li>
+      <li>Když se ozve, že soubor nemá souřadnicový systém, vyplňte kód EPSG 2326 (Hong Kong 1980 Grid).</li>
+      <li>Potvrďte právo data použít, zadejte e-mail a spusťte mapu. Jako zdroj výšek uveďte v mapě CEDD.</li>
+    </ol>
+    <p>Kresba mimo pokryté země je jen z OpenStreetMap a mapa je v souřadnicích WGS 84 / UTM.</p>
+
     <h2>Co nahrát</h2>
     <ul>
-      <li>Dva soubory: <strong>terén</strong> (DTM, holá zem) a <strong>povrch</strong> (DSM, včetně stromů
-        a budov). Vegetace se počítá z jejich rozdílu, proto jsou potřeba oba.</li>
-      <li>Každý jako jeden GeoTIFF (.tif) s jedním pásmem výšek v metrech a hodnotou NoData. Ne VRT, ZIP ani
-        doprovodné soubory.</li>
-      <li>Souřadnicový systém v projekci v metrech (např. UTM nebo národní síť) uložený v souboru, nejlépe
-        s kódem EPSG. Ne stupně, ne otočený rastr.</li>
-      <li>Rozlišení 0,1 až 5 m na pixel, pokrytí aspoň 90 % výřezu mapy.</li>
-      <li>Oba soubory dohromady nejvýš {{MAX_MB}} MB, proto je potřeba data oříznout na výřez.</li>
+      <li><strong>Terén</strong> (DTM, holá zem) a <strong>povrch</strong> (DSM, včetně stromů
+        a budov). Vegetace se počítá z jejich rozdílu, proto je potřeba obojí.</li>
+      <li>Každý jako jeden GeoTIFF (.tif), nebo nejvýš {{MAX_FILES}} sousedních dlaždic z jedné sady. Výšky v metrech
+        v prvním pásmu a hodnota NoData. Ne VRT, ZIP, doprovodné soubory ani obarvený náhled.</li>
+      <li>Souřadnicový systém v projekci v metrech (např. UTM nebo národní síť) uložený v souboru. Když v něm
+        chybí, napište kód EPSG do formuláře. Ne stupně, ne otočený rastr.</li>
+      <li>Rozlišení 0,1 až 5 m na pixel, platné výšky aspoň na polovině výřezu mapy.</li>
+      <li>Všechny soubory dohromady nejvýš {{MAX_MB}} MB; větší data ořízněte na výřez.</li>
     </ul>
 
     <h2>Jak data oříznout na výřez</h2>
@@ -65,6 +79,10 @@
     </p>
     <pre><code>gdalwarp -te_srs EPSG:4326 -te W S E N -co COMPRESS=DEFLATE -co TILED=YES dtm_zdroj.tif dtm.tif
 gdalwarp -te_srs EPSG:4326 -te W S E N -co COMPRESS=DEFLATE -co TILED=YES dsm_zdroj.tif dsm.tif</code></pre>
+    <p>
+      Hodně dlaždic nejdřív spojte: <code>gdalbuildvrt dtm.vrt slozka_dtm/*.tif</code> a v příkazu výše
+      použijte <code>dtm.vrt</code> jako zdroj.
+    </p>
     <h3>Z mračna bodů (LAS / LAZ)</h3>
     <p>
       Máte-li jen mračno bodů, vytvořte nejdřív oba rastry, například v QGIS 3.32 a novějším
@@ -77,7 +95,9 @@ gdalwarp -te_srs EPSG:4326 -te W S E N -co COMPRESS=DEFLATE -co TILED=YES dsm_zd
       <li>Mapa z vlastních dat je vždy soukromá, odkaz ke stažení přijde e-mailem.</li>
       <li>Soubory se zkontrolují v odděleném procesu, oříznou na výřez a použijí jen pro tuto mapu.</li>
       <li>Neukládají se do mezipaměti, nikomu se neukazují a nepoužijí se pro jinou mapu. Po doběhnutí mapy
-        se smažou, i když se nepovede.</li>
+        se smažou i se všemi mezivýsledky, i když se mapa nepovede. Hotová mapa zůstane pod soukromým odkazem,
+        než vyprší.</li>
+      <li>V jednu chvíli se vám počítá nejvýš jedna mapa z vlastních dat.</li>
       <li>Nahráním potvrzujete, že máte právo data použít a předat ke zpracování.</li>
     </ul>
   </main>

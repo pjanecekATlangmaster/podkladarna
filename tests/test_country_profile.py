@@ -25,7 +25,6 @@ def sk_beta(monkeypatch):
     patched = dict(countries.load_countries())
     patched["SK"] = dataclasses.replace(patched["SK"], status="beta", elevation="sk_ugkk")  # bez dat na disku
     monkeypatch.setattr(countries, "load_countries", lambda: patched)
-    monkeypatch.setattr(country_profile, "load_countries", lambda: patched)
 
 
 @pytest.mark.parametrize(

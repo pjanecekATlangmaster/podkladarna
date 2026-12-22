@@ -2114,22 +2114,28 @@ function markGenerateStarted(jobId) {
 
 // --- Vlastní výšková data zadavatele (app/user_sources.py; blok jen na Omapic se zapnutým USER_SOURCES) ---
 
-/** Blok s nahráním je na stránce a výřez je mimo Česko (s českými daty se nepoužije). */
+/** Blok s nahráním je na stránce a výřez neleží v Česku (s českými daty se nepoužije); bez výřezu je vidět kvůli portálům. */
 function userSourcesAvailable() {
   const box = document.getElementById("user-sources");
-  return Boolean(box && lastSheets && lastSheets.country && lastSheets.country !== "CZ");
+  return Boolean(box && (!lastSheets || lastSheets.country !== "CZ"));
 }
 
+/** Vybrané soubory podle druhu: [terén[], povrch[]] (jeden soubor nebo víc dlaždic). */
 function userSourceFiles() {
   return USER_SOURCE_KINDS.map((kind) => {
     const input = document.getElementById(`user_${kind}`);
-    return input && input.files && input.files[0] ? input.files[0] : null;
+    return input && input.files ? Array.from(input.files) : [];
   });
+}
+
+/** Výřez mimo nabízené země: spočítat jde jen z nahraných výšek. */
+function ownDataRequired() {
+  return Boolean(lastSheets && lastSheets.own_data_required);
 }
 
 /** Zadavatel vybral aspoň jeden vlastní soubor (a blok platí pro výřez). */
 function userSourcesActive() {
-  return userSourcesAvailable() && userSourceFiles().some(Boolean);
+  return userSourcesAvailable() && userSourceFiles().some((files) => files.length);
 }
 
 function userSourcesMaxMb() {
@@ -2139,8 +2145,11 @@ function userSourcesMaxMb() {
 
 /** Chyba vlastních dat před odesláním (null = v pořádku); hlavní kontrola je na serveru. */
 function userSourcesProblem() {
-  const files = userSourceFiles();
-  if (!files.every(Boolean)) return t("web.js.user_sources.both");
+  const kinds = userSourceFiles();
+  if (!kinds.every((files) => files.length)) return t("web.js.user_sources.both");
+  const maxFiles = Number(document.getElementById("user-sources").dataset.maxFiles) || 40;
+  if (kinds.some((files) => files.length > maxFiles)) return t("web.js.user_sources.too_many", { max: maxFiles });
+  const files = kinds.flat();
   for (const f of files) {
     if (!/\.tiff?$/i.test(f.name) || userSourceBad.has(f.name)) return t("web.js.user_sources.not_tiff", { name: f.name });
   }
@@ -2157,6 +2166,7 @@ function syncUserSources() {
   const box = document.getElementById("user-sources");
   if (!box) return;
   box.hidden = !userSourcesAvailable();
+  if (ownDataRequired()) box.open = true;
   const active = userSourcesActive();
   const privateEl = document.getElementById("private");
   if (privateEl && !document.getElementById("paid-note")) {
@@ -2176,13 +2186,14 @@ function syncUserSources() {
   }
   const status = document.getElementById("user-sources-status");
   if (status) {
-    const files = userSourceFiles();
+    const files = userSourceFiles().flat();
     if (!active) {
-      status.textContent = "";
+      status.textContent = ownDataRequired() ? t("web.js.user_sources.needed") : "";
+      status.classList.toggle("warn", ownDataRequired());
     } else {
       const problem = userSourcesProblem();
-      const size = files.filter(Boolean).reduce((sum, f) => sum + f.size, 0) / 1e6;
-      status.textContent = problem || t("web.js.user_sources.ready", { size: size.toFixed(1) });
+      const size = files.reduce((sum, f) => sum + f.size, 0) / 1e6;
+      status.textContent = problem || t("web.js.user_sources.ready", { size: size.toFixed(1), files: files.length });
       status.classList.toggle("warn", Boolean(problem));
     }
   }
@@ -2218,14 +2229,20 @@ async function checkTiffHeader(file) {
     const input = document.getElementById(`user_${kind}`);
     if (!input) continue;
     input.addEventListener("change", async () => {
-      const f = input.files && input.files[0];
-      if (f && !(await checkTiffHeader(f))) userSourceBad.add(f.name);
-      else if (f) userSourceBad.delete(f.name);
+      for (const f of Array.from(input.files || [])) {
+        if (await checkTiffHeader(f)) userSourceBad.delete(f.name);
+        else userSourceBad.add(f.name);
+      }
       syncUserSources();
       refreshSubmitChecklist();
     });
   }
   document.getElementById("user_sources_consent")?.addEventListener("change", syncUserSources);
+  const portal = document.getElementById("user-sources-portal");
+  portal?.addEventListener("change", () => {
+    for (const el of document.querySelectorAll("#user-sources .data-portal")) el.hidden = el.dataset.portal !== portal.value;
+  });
+  syncUserSources();
 })();
 
 document.getElementById("job-form").addEventListener("submit", async (e) => {
@@ -2260,6 +2277,11 @@ document.getElementById("job-form").addEventListener("submit", async (e) => {
     return;
   }
   const ownElevation = userSourcesActive();
+  if (ownDataRequired() && !ownElevation) {
+    showFormError(t("web.js.user_sources.needed"));
+    document.getElementById("user-sources")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    return;
+  }
   if (!bboxAllowed && !(ownElevation && lastSheets && lastSheets.too_large_reason === "elevation")) {
     showFormError(
       (lastSheets && lastSheets.hint) ||
@@ -2299,7 +2321,7 @@ document.getElementById("job-form").addEventListener("submit", async (e) => {
     if (ownElevation) {
       btn.textContent = t("web.js.user_sources.uploading");
     } else {
-      for (const key of ["user_dtm", "user_dsm", "user_sources_consent"]) fd.delete(key);
+      for (const key of ["user_dtm", "user_dsm", "user_epsg", "user_sources_consent"]) fd.delete(key);
     }
     const job = await api("/api/jobs", { method: "POST", body: fd });
     if (job && job.order_pending) {
@@ -2357,6 +2379,7 @@ document.getElementById("job-form").addEventListener("submit", async (e) => {
 let CZ = { south: 48.35, west: 11.85, north: 51.25, east: 19.1 };
 const COVERAGE_MARGIN = { lat: 0.2, lng: 0.3 };
 let coverageCountries = [];
+let ownDataAnywhere = false;
 
 function czBounds() {
   return L.latLngBounds([CZ.south, CZ.west], [CZ.north, CZ.east]);
@@ -2537,6 +2560,9 @@ async function loadCoverage() {
     north: Math.max(...items.map((c) => c.bounds[2])) + COVERAGE_MARGIN.lat,
     east: Math.max(...items.map((c) => c.bounds[3])) + COVERAGE_MARGIN.lng,
   };
+  // Doména s nahráním vlastních výšek: výřez smí být kdekoli (mimo nabízené země jen s vlastními daty).
+  ownDataAnywhere = Boolean(data.own_data);
+  if (ownDataAnywhere) CZ = { south: -80, west: -180, north: 84, east: 180 };
   if (!bboxMap) return;
   bboxMap.setMaxBounds(panBounds());
   updateBboxMinZoom();
@@ -2759,7 +2785,7 @@ function addDataAvailabilityLayers(items) {
     });
     const rows = [["full", t("web.js.legend.full")]];
     if (hasOsmOnly) rows.push(["osm", t("web.js.legend.osm_only")]);
-    rows.push(["outside", t("web.js.legend.outside")]);
+    rows.push(["outside", t(ownDataAnywhere ? "web.js.legend.outside_own" : "web.js.legend.outside")]);
     for (const [kind, label] of rows) {
       const row = L.DomUtil.create("div", "map-legend-row", box);
       const sw = L.DomUtil.create("span", `map-legend-swatch map-legend-${kind}`, row);
@@ -3282,6 +3308,7 @@ function refreshSubmitChecklist() {
     t("web.js.form.check_area"),
     Boolean(document.getElementById("bbox-input").value) && (bboxAllowed || Boolean(ownElevationOk)),
   ]);
+  if (ownDataRequired()) items.push([t("web.js.form.check_own_data"), userSourcesActive() && !userSourcesProblem()]);
   const privateEl = document.getElementById("private");
   if (privateEl && privateEl.checked) {
     const email = ((document.getElementById("notify_email") || {}).value || "").trim();
@@ -3607,7 +3634,7 @@ function applySheetsLimit() {
     styleBboxRect(false);
     const outside = outsideNoteText(data);
     const names = data.needs_sheets === false ? data.label : sheetNamesText(data);
-    setSheetInfo([names, outside].filter(Boolean).join(" · "), outside ? "warn" : "");
+    setSheetInfo([names, outside].filter(Boolean).join(" · "), outside || data.own_data_required ? "warn" : "");
   }
   updateSubmitButtonLabel();
 }

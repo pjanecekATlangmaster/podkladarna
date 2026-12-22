@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import os
 
-from app.countries import DEFAULT_COUNTRY, Country, load_countries
+from app.countries import DEFAULT_COUNTRY, Country, country_by_code
 
 ELEVATION_CZ = "cz_openzu"
 ELEVATION_NONE = "none"
@@ -22,7 +22,7 @@ def job_country_code(options: dict | None) -> str:
 
 
 def job_country(options: dict | None) -> Country | None:
-    return load_countries().get(job_country_code(options))
+    return country_by_code(job_country_code(options))
 
 
 def uses_cz_sources(options: dict | None) -> bool:
@@ -65,6 +65,8 @@ JOB_COUNTRY_ENV = "PODKLADARNA_JOB_COUNTRY"
 
 # Jazyk textů výstupu běžícího jobu (.omap, ZIP): cs, nebo en u zadání z jiné než české stránky.
 JOB_LANG_ENV = "PODKLADARNA_JOB_LANG"
+# Výšky běžícího jobu dodal zadavatel (``app.user_sources``): citace pak neuvádí výškový zdroj země.
+JOB_USER_ELEVATION_ENV = "PODKLADARNA_JOB_USER_ELEVATION"
 # Adresa Omapicu u česky zadaného jobu z mezinárodní domény (české texty .omap pod značkou Omapic), jinak prázdné.
 JOB_CS_INTL_ENV = "PODKLADARNA_JOB_CS_INTL_URL"
 
@@ -77,6 +79,7 @@ def set_process_country(options: dict | None) -> str:
     code = job_country_code(options)
     os.environ[JOB_COUNTRY_ENV] = code
     os.environ[JOB_LANG_ENV] = zip_lang(options)
+    os.environ[JOB_USER_ELEVATION_ENV] = "1" if elevation_source(options) == ELEVATION_USER else ""
     os.environ[JOB_CS_INTL_ENV] = cs_intl_site_url(options)
     os.environ[JOB_SITE_URL_ENV] = intl_site_url(options)  # tiráž .omap (Omapic s adresou webu)
     return code
@@ -96,10 +99,26 @@ def process_uses_cz_sources() -> bool:
     return uses_cz_sources({"country": os.environ.get(JOB_COUNTRY_ENV) or DEFAULT_COUNTRY})
 
 
+USER_ELEVATION_LINE = (
+    "Elevation: supplied by the person who ordered this map; its licence and required credit are their responsibility."
+)
+USER_ELEVATION_SHORT = "elevation: map author's own data"
+
+
+def user_elevation(options: dict | None = None) -> bool:
+    """Výšky jobu (nebo běžícího procesu) jsou vlastní data zadavatele."""
+    if options is None:
+        return bool(os.environ.get(JOB_USER_ELEVATION_ENV))
+    return elevation_source(options) == ELEVATION_USER
+
+
 def citation(options: dict | None = None) -> str:
     """Krátká citace zdrojů pro šíření výstupu (licence místních dat), např. „Podklad: Podkladárna · ČÚZK · OSM, [rok]“."""
     country = job_country(options) if options is not None else process_country()
-    return (country.citation if country else "") or "Base map: Omapic · OSM, [year]"
+    text = (country.citation if country else "") or "Base map: Omapic · OSM, [year]"
+    if user_elevation(options):
+        text = text.replace("Omapic · ", f"Omapic · {USER_ELEVATION_SHORT} · ", 1)
+    return text
 
 
 def attribution_lines(options: dict | None = None) -> tuple[str, ...]:
@@ -115,7 +134,11 @@ def attribution_lines(options: dict | None = None) -> tuple[str, ...]:
         return ()
     today = date.today()
     year, day = str(today.year), today.isoformat()
-    return tuple(line.replace("[data year]", year).replace("[data date]", day) for line in country.attribution)
+    lines = tuple(line.replace("[data year]", year).replace("[data date]", day) for line in country.attribution)
+    if user_elevation(options):
+        # Výšky nejsou ze zdroje země; ostatní zdroje (technická mapa, šablony, OSM) platí dál.
+        lines = (USER_ELEVATION_LINE, *(ln for ln in lines if not ln.startswith("Elevation:")))
+    return lines
 
 
 def process_country() -> Country | None:
