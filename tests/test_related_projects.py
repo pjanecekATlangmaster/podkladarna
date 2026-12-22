@@ -1,0 +1,77 @@
+"""Odkazy na související projekty z configs/related_projects.yaml (Petr 2026-12-22)."""
+
+import pytest
+import yaml
+from fastapi.testclient import TestClient
+
+from app import related_projects
+
+SITES = "podkladarna.kibos.link=cs:free:CZ,example.eu=en:paid:*"
+
+
+@pytest.fixture()
+def use_config(tmp_path, monkeypatch):
+    def _use(text: str):
+        path = tmp_path / "related.yaml"
+        path.write_text(text, encoding="utf-8")
+        monkeypatch.setattr(related_projects, "CONFIG", path)
+        related_projects._entries.cache_clear()
+
+    yield _use
+    related_projects._entries.cache_clear()
+
+
+def test_enabled_entries_are_complete():
+    """Zapnutý záznam bez adresy, názvu nebo textu by z webu tiše zmizel nebo vyšel napůl."""
+    items = yaml.safe_load(related_projects.CONFIG.read_text(encoding="utf-8"))["projects"]
+    assert len({p["id"] for p in items}) == len(items)
+    for item in items:
+        assert item["sites"] and set(item["sites"]) <= {"cz", "intl"}, item["id"]
+        if not item["enabled"]:
+            continue
+        assert all(url.startswith("https://") for url in item["url"].values()) and item["url"], item["id"]
+        for field in ("role", "text"):
+            assert item[field]["cs"] and item[field]["en"], (item["id"], field)
+
+
+@pytest.mark.parametrize(
+    "host, query, shown, hidden",
+    [
+        ("podkladarna.kibos.link", "", ["https://stavitel.kibos.link/", "https://omapic.ulvi.app/?lang=cs", "Další nástroje:"], []),
+        ("example.eu", "", ["https://stavitel.kibos.link/?lang=en", "More tools:"], ["omapic.ulvi.app/?lang", "Podkladárna</a>"]),
+        ("example.eu", "?lang=cs", ["https://stavitel.kibos.link/", "Další nástroje:"], ["omapic.ulvi.app/?lang", "Podkladárna</a>"]),
+    ],
+)
+def test_links_per_domain(monkeypatch, tmp_path, host, query, shown, hidden):
+    from app.main import app
+
+    monkeypatch.setenv("SITES", SITES)
+    monkeypatch.setenv("LANGS", "cs,en")
+    html = TestClient(app).get("/" + query, headers={"host": host}).text
+    for css in ("related-tools", "related-next", "footer-family"):
+        assert f'class="{css}"' in html, css
+    for text in shown:
+        assert text in html, text
+    # Vypnuté záznamy (adresa ještě neběží) se neukazují nikde.
+    for text in [*hidden, "o-hra.kibos.link", "PODKLADARNA_RELATED", "{{"]:
+        assert text not in html, text
+
+
+def test_new_project_needs_only_config(use_config):
+    use_config(
+        """projects:
+  - {id: a, enabled: true, sites: [cz], name: "<Nový>", url: {cs: "https://a.example/?x=1&y=2"}, role: {cs: role}, text: {cs: věta}}
+  - {id: b, enabled: true, sites: [cz], name: Skript, url: {cs: "javascript:alert(1)"}}
+  - {id: c, enabled: false, sites: [cz], name: Vypnutý, url: {cs: "https://c.example/"}}
+"""
+    )
+    html = related_projects.tools_html("en")
+    assert '<a href="https://a.example/?x=1&amp;y=2" target="_blank" rel="noopener">&lt;Nový&gt;</a> – věta' in html
+    assert "Skript" not in html and "Vypnutý" not in html
+    assert related_projects.after_map_html("cs") == "" and related_projects.tools_html("cs", intl=True) == ""
+
+
+@pytest.mark.parametrize("text", ["", "projects: [", "projects:", "- a"])
+def test_broken_config_means_no_links(use_config, text):
+    use_config(text)
+    assert related_projects.projects("cs") == [] and related_projects.footer_html("cs") == ""

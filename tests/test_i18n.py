@@ -255,11 +255,11 @@ def test_pages_in_english(client, monkeypatch, path, english, czech):
     assert czech in cs and '<html lang="cs"' in cs
 
 
-def test_paid_domain_without_donation_family_and_czech_data(client, monkeypatch):
-    """Placená doména (Petr 2026-11-16): dar jen na bezplatné doméně, bez „Z jedné rodiny“, zdroje dat jen na /licence."""
+def test_paid_domain_without_donation_and_czech_data(client, monkeypatch):
+    """Placená doména (Petr 2026-11-16): dar jen na bezplatné doméně, zdroje dat jen na /licence."""
     monkeypatch.setenv("SITES", "podkladarna.kibos.link=cs:free:CZ,example.eu=en:paid:*")
     en = client.get("/", headers={"host": "example.eu"}).text
-    for gone in ("/podpora", "footer-family", "stavitel.kibos.link", "geoportal.cuzk.gov.cz", "support-note"):
+    for gone in ("/podpora", "podkladarna.kibos.link/\" target", "geoportal.cuzk.gov.cz", "support-note"):
         assert gone not in en, gone
     assert 'href="/licence"' in en and "Karttapullautin" in en and "openstreetmap.org/copyright" in en
     assert "{{" not in en
@@ -364,7 +364,9 @@ def test_intl_site_czech_uses_intl_brand_and_texts(client, monkeypatch):
     assert not any(k.endswith("_intl") for k in payload["messages"])
     client.cookies.clear()
     free = client.get("/", headers={"host": "pt.kibos.link"})
-    assert "<title>Podkladárna</title>" in free.text and "Omapic" not in free.text
+    assert "<title>Podkladárna</title>" in free.text
+    # Omapic jen jako odkaz na související projekt (configs/related_projects.yaml), jinak nikde.
+    assert "Omapic" not in re.sub(r'<a href="https://omapic\.ulvi\.app/[^>]*>Omapic</a>', "", free.text)
     free_payload = json.loads(re.search(r"window\.I18N = (\{.*?\});</script>", free.text).group(1))
     assert free_payload["messages"]["web.js.feedback.sent"] == "Díky — zpráva je u Petra."
     assert not any(k.endswith("_intl") for k in free_payload["messages"])

@@ -1,0 +1,63 @@
+# Související projekty, na které web odkazuje (app/related_projects.py): řádek „Další nástroje“ v úvodu stránky,
+# věta u hotové mapy a řádek „Z jedné rodiny“ v patičce. Nový projekt = nový záznam tady, bez zásahu do kódu.
+#
+#   id        krátký identifikátor
+#   enabled   false = záznam je připravený, ale nikde se neukazuje (adresa ještě neběží)
+#   sites     cz = česká Podkladárna, intl = mezinárodní doména (Omapic, i v češtině)
+#   url       https adresa podle jazyka stránky; chybějící jazyk = en, pak cs
+#   name      název podle jazyka (nebo jeden text pro všechny)
+#   role      jedno až tři slova do patičky
+#   text      jedna věta, k čemu nástroj je
+#   after_map nepovinné: věta u hotové mapy (název projektu s odkazem se připojí za ni)
+#
+# Pořadí záznamů = pořadí na webu. Omapic na Podkladárnu neodkazuje (Petr 2026-11-19), opačně ano.
+projects:
+  - id: stavitel
+    enabled: true
+    sites: [cz, intl]
+    name: Stavitel
+    url:
+      cs: "https://stavitel.kibos.link/"
+      en: "https://stavitel.kibos.link/?lang=en"
+    role: {cs: "tratě", en: "courses"}
+    text:
+      cs: "navrhne tréninkové tratě nad hotovou mapou, s exportem do Purple Penu a PDF"
+      en: "plans training courses on a finished map and exports them to Purple Pen and PDF"
+    # Podklad není zmapovaná mapa: tratě až po práci v terénu, ne rovnou nad vygenerovaným ZIPem.
+    after_map:
+      cs: "Až mapu ověříte a domapujete v terénu, tréninkové tratě na ní navrhne"
+      en: "Once you have checked and finished the map in the field, plan training courses on it with"
+
+  - id: omapic
+    enabled: true
+    sites: [cz]
+    name: Omapic
+    url:
+      cs: "https://omapic.ulvi.app/?lang=cs"
+      en: "https://omapic.ulvi.app/?lang=en"
+    role: {cs: "mapy v zahraničí", en: "maps abroad"}
+    text:
+      cs: "stejné podklady pro mapy v zahraničí"
+      en: "the same base maps for other countries"
+
+  # Připravené: zapnout (enabled: true), až adresa poběží.
+  - id: o-hra
+    enabled: false
+    sites: [cz, intl]
+    name: O-hra
+    url:
+      cs: "https://o-hra.kibos.link/"
+    role: {cs: "proběhnout si tratě", en: "run the courses"}
+    text:
+      cs: "proběhnete si připravené tratě na obrazovce"
+      en: "run the prepared courses on screen"
+
+  - id: roznos
+    enabled: false
+    sites: [cz, intl]
+    name: {cs: "Roznos", en: "Control placing"}
+    url: {}
+    role: {cs: "roznos kontrol", en: "placing controls"}
+    text:
+      cs: "provede vás v terénu při roznášení kontrol"
+      en: "guides you in the field when placing controls"

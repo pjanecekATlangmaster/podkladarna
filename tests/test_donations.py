@@ -74,7 +74,7 @@ def test_international_site_shows_paypal_czech_unchanged(client, monkeypatch):
 
     en = client.get("/", headers={"host": "example.eu"}).text
     assert 'href="/podpora"' in en and "support-note" in en
-    assert "footer-family" not in en and "{{" not in en
+    assert "{{" not in en
     page = client.get("/podpora", headers={"host": "example.eu"})
     assert page.status_code == 200
     html = page.text

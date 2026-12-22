@@ -8,6 +8,9 @@
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
   - date: "2026-12-22"
+    title: "Verze 4.62 – odkazy na související nástroje v úvodu stránky a u hotové mapy: Stavitel navrhne tréninkové tratě nad mapou, kterou jste domapovali v terénu"
+    title_en: "Version 4.62 – links to related tools in the introduction and next to a finished map: Stavitel plans training courses on a map you have finished in the field"
+  - date: "2026-12-22"
     scope: intl
     title: "Verze 4.61 – Brazílie (beta), stát Santa Catarina: terén a výška porostu 1 m ze státního leteckého snímkování 2010–2012 (pod hustým lesem jen přibližné vrstevnice), kresba z OpenStreetMap"
     title_en: "Version 4.61 – Brazil (beta), the state of Santa Catarina: 1 m terrain and vegetation height from the state aerial survey of 2010–2012 (contours under dense forest are only approximate), drawing from OpenStreetMap"
