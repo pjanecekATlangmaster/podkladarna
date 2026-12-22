@@ -28,6 +28,18 @@ projects:
       cs: "Až mapu ověříte a domapujete v terénu, tréninkové tratě na ní navrhne"
       en: "Once you have checked and finished the map in the field, plan training courses on it with"
 
+  # Zatím jen česky; až poběží anglická verze na ulvi.app, přidat adresu en a do sites intl.
+  - id: ohra
+    enabled: true
+    sites: [cz]
+    name: O-hra
+    url:
+      cs: "https://ohra.kibos.link/"
+    role: {cs: "proběhnout si je", en: "run them"}
+    text:
+      cs: "orientační běh ve 3D, trať si proběhnete jen s mapou a buzolou"
+      en: "orienteering in 3D, run a course with just a map and a compass"
+
   - id: omapic
     enabled: true
     sites: [cz]
@@ -40,18 +52,7 @@ projects:
       cs: "stejné podklady pro mapy v zahraničí"
       en: "the same base maps for other countries"
 
-  # Připravené: zapnout (enabled: true), až adresa poběží.
-  - id: o-hra
-    enabled: false
-    sites: [cz, intl]
-    name: O-hra
-    url:
-      cs: "https://o-hra.kibos.link/"
-    role: {cs: "proběhnout si tratě", en: "run the courses"}
-    text:
-      cs: "proběhnete si připravené tratě na obrazovce"
-      en: "run the prepared courses on screen"
-
+  # Připravené: doplnit adresu a zapnout (enabled: true), až poběží.
   - id: roznos
     enabled: false
     sites: [cz, intl]
