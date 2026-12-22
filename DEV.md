@@ -390,7 +390,7 @@ Stavitel bere výšky mimo Česko z Podkladárny (v Česku dál přímo DMR 5G z
   "vertical_datum": "GHA (Adria)", "attribution": "Elevation: ALS DTM and DSM, Datenquelle: BEV – …"}`
   (`resolution_m` = nativní rozlišení zdroje, `years` z `elevation_years` země, může být `null`). Jinak
   `{"available": false, "reason": …, "detail": …}`: `country` (mimo podporované země a **Česko**), `none` (země
-  bez zdroje výšek), `disabled` (země na serveru nezapnutá, zdroj bez otevřené licence – `license.class` ≠ `public`
+  bez zdroje výšek), `disabled` (země na serveru nezapnutá, zdroj bez otevřené licence – `license.class` ≠ `public` a bez `dtm_api: true`
   v `configs/data_sources.yaml`, dnes ES-CL ITACyL –, ručně vypnutý `DTM_API_SOURCES_OFF`, nebo `DTM_API=0`),
   `too_large` (nad strop plochy nebo dlaždic zdroje). Země = povolená země s největším podílem obálky (aspoň
   polovina), bez ohledu na doménu (`offered_codes`, tj. `live` + beta z `COUNTRIES_BETA`, jen s daty na serveru).
