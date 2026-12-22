@@ -124,6 +124,7 @@ FOREIGN_CADASTRE = {
     "ES": "https://www.sedecatastro.gob.es/",
     "GB": "https://www.gov.uk/search-property-information-land-registry",
     "FI": "https://www.maanmittauslaitos.fi/",
+    "JP": "https://www.houmukyoku.moj.go.jp/",
     "SI": "https://ipi.eprostor.gov.si/",
     "LU": "https://www.geoportail.lu/",
 }

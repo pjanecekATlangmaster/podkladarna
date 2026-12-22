@@ -7,6 +7,10 @@
 # Nadpis začíná „Verze X.Y – “ (anglicky „Version X.Y – “). PR s viditelnou změnou pro uživatele přidá záznam
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
+  - date: "2026-12-22"
+    scope: intl
+    title: "Verze 4.58 – Japonsko (beta), první tři prefektury: Hjógo (pohoří Rokkó, vnitrozemí a ostrov Awadži, bez center měst na pobřeží), Kanagawa s Hakone, Kamakurou a Jokohamou a lesy prefektury Tojama; terén a výška porostu z leteckého LiDARu, kresba z OpenStreetMap"
+    title_en: "Version 4.58 – Japan (beta), the first three prefectures: Hyogo (the Rokko mountains, inland areas and Awaji Island, without the coastal city centres), Kanagawa with Hakone, Kamakura and Yokohama, and the forests of Toyama; terrain and vegetation height from aerial LiDAR, drawing from OpenStreetMap"
   - date: "2026-12-18"
     title: "Verze 4.56 – vlastní měřítko mapy: vedle dosavadních měřítek položka „Jiné měřítko…“ s posuvníkem po 500 (sprint 1:3000–1:5000, les a MTBO 1:5000–1:25 000, v hrubších měřítkách i s ekvidistancí 10 m); formulář ukáže sadu značek a velikost výřezu na papíře. Dosavadní měřítka kreslí beze změny"
     title_en: "Version 4.56 – custom map scale: next to the existing scales an “Other scale…” option with a slider in steps of 500 (sprint 1:3000–1:5000, forest and MTBO 1:5000–1:25 000, at coarser scales also with 10 m contours); the form shows the symbol set and the size of the area on paper. The existing scales draw exactly as before"
