@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from app import area_probe, countries, data_portals, db, donations, dtm_api, failed_jobs, i18n, log_i18n, paid_flow, prefetch, samples_refresh, settings as app_settings, source_events, source_fixes, source_gate, source_status, user_sources, worker
+from app import area_probe, countries, data_portals, db, donations, dtm_api, failed_jobs, i18n, log_i18n, paid_flow, prefetch, related_projects, samples_refresh, settings as app_settings, source_events, source_fixes, source_gate, source_status, user_sources, worker
 from app.cleanup import maybe_purge_old_jobs, prune_caches, purge_old_jobs, start_cleanup_scheduler
 from app.client_ip import client_ip
 from app.feedback import (
@@ -531,23 +531,22 @@ def download_sample(name: str):
     return FileResponse(path, filename=f"{prefix}-{kind}.zip", media_type="application/zip")
 
 
-# Patička mezinárodní placené domény (Petr 2026-11-16): bez daru (dar jen na bezplatné doméně), bez „Z jedné
-# rodiny“ (české projekty) a bez řádku „Data: ČÚZK …“ – zdroje všech zemí jsou na /licence.
+# Patička mezinárodní placené domény (Petr 2026-11-16): bez daru (dar jen na bezplatné doméně)
+# a bez řádku „Data: ČÚZK …“ – zdroje všech zemí jsou na /licence.
 _FREE_ONLY_FOOTER = (
     re.compile(r'\n\s*· <a href="/podpora">\{\{t:web\.footer\.support\}\}</a>'),
-    re.compile(r'\n\s*<p class="footer-family">.*?</p>', re.S),
     re.compile(r'\{\{t:web\.footer\.data\}\}.*?CC BY 4\.0</a>\)\s*·\s*', re.S),
     re.compile(r'<p class="support-note">\{\{h:web\.page\.prisel_podklad_vhod_podkladarna_je_zdarma\}\}</p>'),
 )
 
 
 def paid_site_footer(html: str, *, keep_donation: bool = False) -> str:
-    """Odstraní z indexu dar, „Z jedné rodiny“ a české zdroje dat (jen pro placenou doménu).
+    """Odstraní z indexu dar a české zdroje dat (jen pro placenou doménu).
 
     ``keep_donation``: doména s dobrovolným darem přes PayPal (``app.donations``, prodej neběží) si nechá
     odkaz na podporu v patičce a větu pod hotovou mapou."""
     for i, pattern in enumerate(_FREE_ONLY_FOOTER):
-        if keep_donation and i in (0, 3):
+        if keep_donation and i in (0, 2):
             continue
         html = pattern.sub("", html, count=1)
     return html
@@ -624,6 +623,9 @@ def index(request: Request) -> HTMLResponse:
             html = html.replace(f"{{{{h:{key}}}}}", f"{{{{h:{key}_intl}}}}")
     html = html.replace("<!-- PODKLADARNA_SOURCE_LINKS -->", source_links_html(lang, intl=intl))
     html = html.replace("<!-- PODKLADARNA_SAMPLES -->", samples_html(lang))
+    html = html.replace("<!-- PODKLADARNA_RELATED_TOOLS -->", related_projects.tools_html(lang, intl=intl))
+    html = html.replace("<!-- PODKLADARNA_RELATED_AFTER_MAP -->", related_projects.after_map_html(lang, intl=intl))
+    html = html.replace("<!-- PODKLADARNA_RELATED_FOOTER -->", related_projects.footer_html(lang, intl=intl))
     html = html.replace("{{APP_VERSION}}", APP_VERSION)
     html = html.replace("<!-- PODKLADARNA_USAGE -->", usage_footer_html(lang))
     html = html.replace("<!-- PODKLADARNA_USER_SOURCES -->", user_sources_form_html(request, lang))
