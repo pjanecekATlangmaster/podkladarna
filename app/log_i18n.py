@@ -760,6 +760,8 @@ RULES: tuple[tuple[str, str], ...] = (
     ("{f|p}: {n} dlaždic, {m} MB", "{f}: {n} tiles, {m} MB"),
     ("{f|p}: {n} dlaždic (z mezipaměti {c})", "{f}: {n} tiles ({c} from cache)"),
     ("{f|p}: dlaždice uloženy do cache", "{f}: tiles saved to cache"),
+    ("Hjógo {f|p}: terén a povrch uloženy do cache", "Hyogo {f}: terrain and surface saved to cache"),
+    ("Hjógo: povrch {f|p} chybí, výška porostu tam chybí", "Hyogo: surface {f} missing, no vegetation height there"),
     ("{f|p}: {m} MB převedeno do cache", "{f}: {m} MB converted into cache"),
     ("{f|p}: {m} MB za {s} s", "{f}: {m} MB in {s} s"),
     ("{f|p}: přechodná chyba služby, pokus {n}", "{f}: temporary service error, attempt {n}"),

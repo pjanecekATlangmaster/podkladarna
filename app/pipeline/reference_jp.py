@@ -1,10 +1,11 @@
 """Japonsko (beta): terén a povrch 0,5 m z leteckého LiDARu prefektur Hjógo, Kanagawa a Tojama, bez účtu a klíče.
 
-- **Hjógo** (JP-28, prefektura Hjógo, CC BY 4.0): DEM a DSM 0,5 m 2021–2022 pro celou prefekturu, novější nálet 2025
-  na části. Veřejný bucket ``japan-pointcloud`` na AWS (AIGID, Registry of Open Data), ZIP na list 1 : 5000 (4 × 3 km,
-  ~230 MB) s texty „X Y Z“ po čtvrtkilometrech 1 000 × 750 m. ZIP se nestahuje celý: z adresáře na konci se dotazem
-  Range vezme jen potřebný text (~17 MB na model, ~45 MB na km² s povrchem). Souřadnice JGD2000 / rovinná zóna V;
-  rozdíl proti JGD2011 je v Hjógu pod 0,1 m, proto se bere EPSG:6673 a nic se nepřevádí.
+- **Hjógo** (JP-28, prefektura Hjógo, CC BY 4.0): DEM a DSM 0,5 m 2021–2022 pro prefekturu kromě center měst na
+  pobřeží (Kóbe, Himedži), novější nálet 2025 na části. Veřejný bucket ``japan-pointcloud`` na AWS (AIGID, Registry of
+  Open Data), ZIP na list 1 : 5000 (4 × 3 km, ~230 MB) s texty „X Y Z“ po čtvrtkilometrech 1 000 × 750 m. ZIP se
+  nestahuje celý: z adresáře na konci se dotazem Range vezme jen potřebný text (~17 MB na model, ~45 MB na km²
+  s povrchem). Souřadnice JGD2000 / rovinná zóna V; rozdíl proti JGD2011 je v Hjógu pod 0,1 m, proto se bere EPSG:6673
+  a nic se nepřevádí.
 - **Kanagawa** (JP-14) a **Tojama** (JP-16; prefektury, zpracovala Lesnická agentura Japonska, licence PDL 1.0 slučitelná
   s CC BY 4.0): dlaždice PNG ``rinya-geospatial.com`` ve Web Mercatoru. Terén je „PNG標高タイル“ (krok 0,01 m; dlaždice
   zoomu 17 je průměr zoomu 18, ověřeno), povrch Kanagawy DSM a Tojamy DCHM (= DSM − DEM, i budovy) jako Terrain-RGB
@@ -38,7 +39,6 @@ HYOGO_YEARS = ("2025", "2022")  # nejnovější první; 2021 je celý obsažený
 HYOGO_KINDS = {"dtm": "DEM", "dsm": "DSM"}
 HYOGO_PX = 0.5
 HYOGO_COLS, HYOGO_ROWS = 2000, 1500
-HYOGO_FULL_BYTES = 75_000_000  # plný list má 80–87 MB textu (podle délky čísel)
 HYOGO_INDEX_MAX_AGE_DAYS = 30
 HYOGO_PROBE = f"{HYOGO_BUCKET}/Hyogo/2022/01/LP/DEM/TXT/05/LE/23/05LE23.zip"
 _MEMBER_RE = re.compile(r"_05([A-T][A-H])(\d{2}[1-4]{2})[^/]*\.txt$", re.IGNORECASE)
@@ -135,8 +135,15 @@ def hyogo_sheet_index(sheet: str, *, members=_zip_members) -> dict[str, dict[str
     return index
 
 
+def hyogo_fill(code: str, size: int) -> float:
+    """Zaplněnost čtvrtkilometru z velikosti textu terénu: řádek „X Y Z“ má podle polohy 26–31 bajtů."""
+    left, bottom, _right, _top = hyogo_cell_bounds(code)
+    line = len(f"{left + 500:.3f}") + len(f"{bottom + 375:.3f}") + 6.5 + 4  # výška 5–8 znaků, dvě mezery, CR LF
+    return min(size / (HYOGO_COLS * HYOGO_ROWS * line), 1.0)
+
+
 def hyogo_share(window: tuple[float, float, float, float]) -> float:
-    """Podíl okna (EPSG:6673) pokrytý terénem; zaplněnost čtvrtkilometru odhaduje velikost textu (~29 B na bod)."""
+    """Podíl okna (EPSG:6673) pokrytý terénem; zaplněnost čtvrtkilometru z velikosti textu."""
     from concurrent.futures import ThreadPoolExecutor
 
     cells = hyogo_cells(window)
@@ -149,7 +156,7 @@ def hyogo_share(window: tuple[float, float, float, float]) -> float:
             x0, y0, x1, y1 = hyogo_cell_bounds(code)
             w = min(x1, window[2]) - max(x0, window[0])
             h = min(y1, window[3]) - max(y0, window[1])
-            covered += w * h * min(entry[5] / HYOGO_FULL_BYTES, 1.0)
+            covered += w * h * hyogo_fill(code, entry[5])
     return covered / ((window[2] - window[0]) * (window[3] - window[1]))
 
 

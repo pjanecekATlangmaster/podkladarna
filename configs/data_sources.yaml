@@ -4513,10 +4513,11 @@ sources:
     url: https://creativecommons.org/licenses/by/4.0/
     attribution: Hyogo Prefecture 50 cm mesh DEM and DSM (兵庫県), CC BY 4.0, processed
   access: free
-  checked: 'Claude 2026-12-22 (z cloudu): bez klíče, 11 084 čtvrtkilometrů 1 000 × 750 m (~8 200 km²) z náletů 2022 a 2025, DEM
+  checked: 'Claude 2026-12-22 (z cloudu): bez klíče, 11 084 čtvrtkilometrů 1 000 × 750 m (~8 000 km²) z náletů 2022 a 2025, DEM
     i DSM; jeden text ~16 MB v ZIPu, čte se dotazem Range. Licence na stránce datové sady a v podmínkách otevřených dat
     prefektury: uvést název a prefekturu a že data byla upravena.'
   issues:
+  - 'Chybí centra měst na pobřeží (Kóbe Sannomija, Himedži, Nišinomija) a umělé ostrovy; hranice země je vynechává.'
   - 'Velký objem: ~45 MB na km² (terén i povrch), převod textů trvá; listy zůstávají v cache.'
   - 'Souřadnice JGD2000, bere se EPSG:6673 (JGD2011); rozdíl v Hjógu pod 0,1 m.'
 

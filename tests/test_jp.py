@@ -25,11 +25,13 @@ def test_profile_and_probe(code):
 @pytest.mark.parametrize(
     "lon,lat,code",
     [
-        (135.17, 34.72, "JP-28"),  # Kóbe
+        (135.17, 34.72, "JP-28"),  # Kóbe nad městem
         (134.85, 34.40, "JP-28"),  # Awadži
         (139.62, 35.42, "JP-14"),  # Jokohama
         (139.03, 35.24, "JP-14"),  # Hakone
         (136.90, 36.45, "JP-16"),  # Nanto
+        (135.195, 34.692, None),  # centrum Kóbe – nálet ho nemá
+        (134.69, 34.83, None),  # centrum Himedži
         (139.76, 35.69, None),  # Tokio
         (135.50, 34.69, None),  # Ósaka
         (14.41, 50.08, None),  # Praha
@@ -61,7 +63,10 @@ def test_hyogo_cells_cover_window():
     assert area == pytest.approx((window[2] - window[0]) * (window[3] - window[1]))
 
 
-def _entry(size=jp.HYOGO_FULL_BYTES):
+HYOGO_FULL = 91_241_462  # skutečný plný text OF7943
+
+
+def _entry(size=HYOGO_FULL):
     return [0, 1, 8, 0, size]
 
 
@@ -80,9 +85,15 @@ def test_hyogo_index_prefers_newer_year_for_both_models(tmp_path, monkeypatch):
 
 
 def test_hyogo_share_counts_missing_and_partial_cells(monkeypatch):
-    index = {"dtm": {"OF8911": ["u", *_entry()], "OF8912": ["u", *_entry(jp.HYOGO_FULL_BYTES // 2)]}, "dsm": {}}
+    index = {"dtm": {"OF8911": ["u", *_entry()], "OF8912": ["u", *_entry(HYOGO_FULL // 2)]}, "dsm": {}}
     monkeypatch.setattr(jp, "hyogo_sheet_index", lambda sheet: index)
-    assert jp.hyogo_share((76_000.0, -145_500.0, 78_000.0, -144_000.0)) == pytest.approx(0.375)
+    assert jp.hyogo_share((76_000.0, -145_500.0, 78_000.0, -144_000.0)) == pytest.approx(0.375, abs=0.01)
+
+
+def test_hyogo_fill_matches_real_cells():
+    # OF8914 a OF8921 na hraně náletu: skutečně platných 42,7 % a 46,8 % buněk
+    assert jp.hyogo_fill("OF8914", 38_460_384) == pytest.approx(0.427, abs=0.02)
+    assert jp.hyogo_fill("OF8921", 42_097_170) == pytest.approx(0.468, abs=0.02)
 
 
 def test_hyogo_grid_and_wrong_sheet():
