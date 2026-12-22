@@ -1035,13 +1035,13 @@ def xyz_grid(text: bytes) -> tuple[np.ndarray, float, float]:
     return grid, float(xs[0] - 0.5), float(ys[-1] + 0.5)
 
 
-def _write_tif(dest: Path, grid: np.ndarray, left: float, top: float, crs: str) -> None:
+def _write_tif(dest: Path, grid: np.ndarray, left: float, top: float, crs: str, px: float = 1.0) -> None:
     from osgeo import gdal, osr
 
     gdal.UseExceptions()
     ds = gdal.GetDriverByName("GTiff").Create(str(dest), grid.shape[1], grid.shape[0], 1, gdal.GDT_Float32,
                                               ["COMPRESS=DEFLATE", "TILED=YES"])
-    ds.SetGeoTransform((left, 1.0, 0.0, top, 0.0, -1.0))
+    ds.SetGeoTransform((left, px, 0.0, top, 0.0, -px))
     srs = osr.SpatialReference()
     srs.SetFromUserInput(crs)
     ds.SetProjection(srs.ExportToWkt())
@@ -3999,6 +3999,122 @@ def ca_hrdem_provider(bounds, out_dir: Path, log=None) -> SourceRasters:
 PROVIDERS["ca_hrdem"] = ca_hrdem_provider
 
 
+# --------------------------------------------------------------------------- JP: Hjógo (texty v ZIPech), Kanagawa a Tojama (PNG)
+
+JP_BUFFER_M = 20.0
+
+
+def _jp_hyogo_cell(code: str, *, log=None) -> Path | None:
+    """Složka s ``dtm.tif`` a ``dsm.tif`` čtvrtkilometru (0,5 m) z cache, jinak stáhne a převede; None mimo nálet."""
+    from app.download_cache import touch_last_used
+    from app.pipeline.reference_jp import HYOGO_CRS, HYOGO_PX, hyogo_cell_bounds, hyogo_grid, hyogo_sheet_index
+
+    folder = settings.CACHE_DIR / "jp_hyogo" / code
+    if (folder / ".complete").is_file():
+        touch_last_used(folder)
+        return folder
+    index = hyogo_sheet_index(code[:4])
+    if code not in index["dtm"]:
+        return None
+    folder.mkdir(parents=True, exist_ok=True)
+    left, _bottom, _right, top = hyogo_cell_bounds(code)
+    for kind in ("dtm", "dsm"):
+        entry = index[kind].get(code)
+        if not entry:
+            log_issue(log, f"Hjógo: povrch {code} chybí, výška porostu tam chybí")
+            continue
+        dest = folder / f"{kind}.tif"
+        tmp = dest.with_name(f".{dest.name}.{os.getpid()}.{threading.get_ident()}")
+        _write_tif(tmp, hyogo_grid(zip_member_bytes(*entry), code), left, top, HYOGO_CRS, HYOGO_PX)
+        tmp.replace(dest)
+    (folder / ".complete").touch()
+    touch_last_used(folder)
+    if log:
+        log(f"  Hjógo {code}: terén a povrch uloženy do cache")
+    return folder
+
+
+def jp_hyogo_coverage(bbox_wgs84: tuple[float, float, float, float]) -> float:
+    """Podíl výřezu s terénem Hjóga: plocha čtvrtkilometrů v okně krát zaplněnost (velikost textu proti plnému listu)."""
+    from app.pipeline.reference_jp import HYOGO_CRS, hyogo_share
+
+    return hyogo_share(_bounds_in(bbox_wgs84, "EPSG:4326", HYOGO_CRS))
+
+
+def jp_hyogo_provider(bounds, out_dir: Path, log=None) -> SourceRasters:
+    """Hjógo: DEM a DSM 0,5 m – jen potřebné čtvrtkilometry z ZIPů na AWS (dotazy Range)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    from app.pipeline.reference_jp import HYOGO_CRS, hyogo_cells, hyogo_share
+
+    window = _buffered(bounds, HYOGO_CRS, JP_BUFFER_M)
+    with ThreadPoolExecutor(max_workers=_workers("jp_hyogo", 3), thread_name_prefix="jp_hyogo") as ex:
+        folders = [f for f in ex.map(lambda c: _jp_hyogo_cell(c, log=log), hyogo_cells(window)) if f]
+    if not folders:
+        raise ElevationUnavailable("výřez je mimo pokrytí LiDARu prefektury Hjógo")
+    share = hyogo_share(window)
+    if share < COVERAGE_MIN_SHARE:
+        raise ElevationUnavailable(
+            f"LiDAR prefektury Hjógo pokrývá jen {share:.0%} výřezu; posuňte výřez do pokrytého území")
+
+    def vrt(kind: str) -> Path | None:
+        tiles = [f / f"{kind}.tif" for f in folders if (f / f"{kind}.tif").is_file()]
+        if not tiles:
+            return None
+        path = out_dir / f"jp_hyogo_{kind}.vrt"
+        run_cmd([_gdal_tool("gdalbuildvrt"), "-a_srs", HYOGO_CRS, str(path), *map(str, tiles)], log=log)
+        return path
+
+    return SourceRasters(vrt("dtm"), vrt("dsm"))  # type: ignore[arg-type]
+
+
+def jp_rinya_provider(key: str) -> Provider:
+    """Provider výšek z dlaždic PNG Lesnické agentury Japonska (Kanagawa, Tojama)."""
+
+    def provider(bounds, out_dir: Path, log=None) -> SourceRasters:
+        from app.pipeline import reference_jp as jp
+
+        dem_layer, top_layer, above_ground = jp.RINYA_LAYERS[key]
+        label = jp.RINYA_LABELS[key]
+        window = _buffered(bounds, jp.RINYA_CRS, JP_BUFFER_M)
+        workers = _workers(key, 6)
+        dem, left, top, px = jp.rinya_mosaic(dem_layer, window, gsi=True, workers=workers)
+        share = jp.window_share(dem, left, top, px, window)
+        if share == 0.0:
+            raise ElevationUnavailable(f"výřez je mimo pokrytí LiDARu prefektury {label}")
+        if share < COVERAGE_MIN_SHARE:
+            raise ElevationUnavailable(
+                f"LiDAR prefektury {label} pokrývá jen {share:.0%} výřezu; posuňte výřez do pokrytého území")
+        surface = jp.rinya_mosaic(top_layer, window, gsi=False, workers=workers)[0]
+        if above_ground:
+            surface = dem + np.clip(surface, 0.0, None)
+
+        def write(kind: str, grid: np.ndarray) -> Path:
+            path = out_dir / f"{key}_{kind}.tif"
+            _write_tif(path, np.where(np.isfinite(grid), grid, NODATA).astype("float32"), left, top, jp.RINYA_CRS, px)
+            return path
+
+        if not np.isfinite(surface).any():
+            log_issue(log, f"{label}: povrch pro výřez chybí, výška porostu se nespočítá")
+            return SourceRasters(write("dtm", dem))
+        return SourceRasters(write("dtm", dem), write("dsm", surface))
+
+    return provider
+
+
+def jp_rinya_coverage(key: str, bbox_wgs84: tuple[float, float, float, float]) -> float:
+    """Podíl výřezu s terénem z přehledových dlaždic zoomu 13 (pixel ~15 m, jednotky dlaždic)."""
+    from app.pipeline import reference_jp as jp
+
+    window = _bounds_in(bbox_wgs84, "EPSG:4326", jp.RINYA_CRS)
+    return jp.window_share(*jp.rinya_mosaic(jp.RINYA_LAYERS[key][0], window, gsi=True, zoom=13), window)
+
+
+PROVIDERS["jp_hyogo"] = jp_hyogo_provider
+PROVIDERS["jp_kanagawa"] = jp_rinya_provider("jp_kanagawa")
+PROVIDERS["jp_toyama"] = jp_rinya_provider("jp_toyama")
+
+
 # --------------------------------------------------------------------------- ES-VC: ICV listy MTN50 (MDT a MDS 1 m)
 
 VC_INDEX_MAX_AGE_DAYS = 30
@@ -4690,6 +4806,9 @@ SOURCE_LABELS = {
     "es_ct": "MET a MDS LiDAR 2021–23, ICGC",
     "nz_linz": "LiDAR DEM a DSM 1 m, LINZ",
     "ca_hrdem": "HRDEM Mosaic DTM a DSM 1 m, NRCan",
+    "jp_hyogo": "DEM a DSM 0,5 m, prefektura Hjógo",
+    "jp_kanagawa": "DEM a DSM z LiDARu, prefektura Kanagawa",
+    "jp_toyama": "DEM a DCHM z LiDARu, prefektura Tojama",
     "es_vc": "MDT a MDS LiDAR 2015–17, Institut Cartogràfic Valencià",
     "es_cl": "mračno PNOA-LiDAR 2025, Junta de Castilla y León (ITACyL)",
     USER_UPLOAD: "vlastní data zadavatele",
@@ -4704,6 +4823,9 @@ COVERAGE: dict[str, Callable[[tuple[float, float, float, float]], float]] = {
     "us_3dep": us_3dep_coverage,
     "nz_linz": nz_linz_coverage,
     "ca_hrdem": ca_hrdem_coverage,
+    "jp_hyogo": jp_hyogo_coverage,
+    "jp_kanagawa": lambda bbox: jp_rinya_coverage("jp_kanagawa", bbox),
+    "jp_toyama": lambda bbox: jp_rinya_coverage("jp_toyama", bbox),
 }
 # Nasnímaná, ale ještě nezveřejněná data ve výřezu (jména projektů) – jen pro přesnější hlášku při nulovém pokrytí.
 COVERAGE_PENDING: dict[str, Callable[[tuple[float, float, float, float]], list[str]]] = {

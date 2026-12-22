@@ -207,6 +207,7 @@ def aoi_cache_roots() -> list[tuple[Path, int]]:
         # indexy dlaždic německých zemí (položka = soubor indexu); obnovují se po 7 / 30 dnech, nepoužívané se smažou
         (root / "de_meta4", DE_INDEX_CACHE_MAX_AGE_DAYS),
         *((root / f"{key}_index", DE_INDEX_CACHE_MAX_AGE_DAYS) for key in _zip_range_keys()),
+        (root / "jp_hyogo_index", DE_INDEX_CACHE_MAX_AGE_DAYS),  # adresáře ZIPů Hjóga po listech 1 : 5000
     ]
 
 

@@ -2,7 +2,7 @@
 # status: live (lze vybrat) | beta (jen s COUNTRIES_BETA, na testu B výchozí `*`, a jen na doméně se zemí v SITES – nikdy na české `:CZ`) | off.
 # citation / attribution: citace zdrojů podle licencí místních dat (README, CO_JE_PODKLADARNA, .omap).
 # Zahraniční mapy dělá mezinárodní verze Omapic: citace a attribution anglicky; citace „Base map: Omapic · …, [year]“ (jako anglická licence).
-# elevation: zdroj výšek (cz_openzu | sk_ugkk | nl_ahn | ch_swisstopo | at_bev | de_berlin | de_nrw | pl_gugik | gb_ea | de_by | de_st | de_mv | de_ni | de_bb | de_rp | de_bw | dk_dhm | no_hoyde | pt_dgt | si_arso | si_clss | gb_sct | gb_wls | es_nav | es_pv | es_an | es_ct | es_vc | es_cl | nz_linz | ca_hrdem | de_sh | fr_lidarhd | lu_act | us_3dep | sk_ugkk_local | local:<složka v DATA_ROOT> | none); cz_sources: české vektory a podklady (ZABAGED, RÚIAN, DTM …).
+# elevation: zdroj výšek (cz_openzu | sk_ugkk | nl_ahn | ch_swisstopo | at_bev | de_berlin | de_nrw | pl_gugik | gb_ea | de_by | de_st | de_mv | de_ni | de_bb | de_rp | de_bw | dk_dhm | no_hoyde | pt_dgt | si_arso | si_clss | gb_sct | gb_wls | es_nav | es_pv | es_an | es_ct | es_vc | es_cl | nz_linz | ca_hrdem | jp_hyogo | jp_kanagawa | jp_toyama | de_sh | fr_lidarhd | lu_act | us_3dep | sk_ugkk_local | local:<složka v DATA_ROOT> | none); cz_sources: české vektory a podklady (ZABAGED, RÚIAN, DTM …).
 # technical_map: obdoba české DTM pro kresbu (cz_dtm | nl_bgt | ch_av | at_fmzk | de_sb | de_alkis | fr_pdv | fr_bdtopo | es_catastro | none) – budovy, silnice, chodníky, parkoviště, ploty.
 # Povolené území požadavku = země domény (SITES, `*` = všechny) ∩ země se status live; bez SITES jen CZ.
 # technical_map_gaps: polygon částí země bez technické mapy (kreslí se tam jen z OSM; mapa v GUI je odliší barvou).
@@ -767,4 +767,49 @@ CA:
   citation: "Base map: Omapic · NRCan · OSM, [year]"
   attribution:
     - "Elevation: High Resolution Digital Elevation Model (HRDEM) Mosaic, Natural Resources Canada. Contains information licensed under the Open Government Licence – Canada, processed."
+    - "OSM © OpenStreetMap contributors (ODbL)."
+JP-28:
+  name: {cs: Japonsko – Hjógo, en: Japan – Hyogo, ja: 日本 – 兵庫県}
+  status: beta              # 2026-12-22 (Petr: zapojit nové zdroje); terén i povrch bez účtu, kresba z OSM
+  crs: EPSG:6673            # JGD2011 / japonská rovinná zóna V, výšky nad Tokijským zálivem (T.P.)
+  boundary: countries/jp_hyogo.geojson  # skutečné pokrytí daty (ne hranice prefektury), díry nad 8 km² vynechané
+  view: [34.15, 134.25, 35.68, 135.47]
+  elevation: jp_hyogo  # DEM a DSM 0,5 m z ZIPů v bucketu japan-pointcloud na AWS (jen potřebné části)
+  elevation_years: "2019–2025"
+  technical_map: none
+  cz_sources: false
+  # Licence: CC BY 4.0 (stránka 2022-hyougo-geo-dem / -dsm na G空間情報センター, 兵庫県オープンデータ利用規約, AWS Registry of Open Data; ověřeno 2026-12-22).
+  citation: "Base map: Omapic · Hyogo Prefecture · OSM, [year]"
+  attribution:
+    - "Elevation: Hyogo Prefecture 50 cm mesh DEM and DSM (兵庫県 50cmメッシュ DEM・DSM), Hyogo Prefecture, CC BY 4.0, processed."
+    - "OSM © OpenStreetMap contributors (ODbL)."
+JP-14:
+  name: {cs: Japonsko – Kanagawa, en: Japan – Kanagawa, ja: 日本 – 神奈川県}
+  status: beta              # 2026-12-22 (Petr: zapojit nové zdroje); terén i povrch bez účtu, kresba z OSM
+  crs: EPSG:6677            # JGD2011 / japonská rovinná zóna IX, výšky nad Tokijským zálivem (T.P.)
+  boundary: countries/jp_kanagawa.geojson  # skutečné pokrytí daty (ne hranice prefektury), díry nad 8 km² vynechané
+  view: [35.13, 138.94, 35.67, 139.75]
+  elevation: jp_kanagawa  # dlaždice PNG Lesnické agentury (DEM 0,01 m, DSM 0,1 m), zoom 17 ~1 m
+  elevation_years: "2019–2022"
+  technical_map: none
+  cz_sources: false
+  # Licence: Public Data License 1.0 (公共データ利用規約 第1.0版, slučitelná s CC BY 4.0; stránka rinya-kanagawa-maptiles2 na G空間情報センター, ověřeno 2026-12-22).
+  citation: "Base map: Omapic · Kanagawa Prefecture, Forestry Agency · OSM, [year]"
+  attribution:
+    - "Elevation: Kanagawa Prefecture DEM and DSM (神奈川県・DEM, DSM（林野庁加工）), processed by the Forestry Agency of Japan, Public Data License 1.0, further processed."
+    - "OSM © OpenStreetMap contributors (ODbL)."
+JP-16:
+  name: {cs: Japonsko – Tojama, en: Japan – Toyama, ja: 日本 – 富山県}
+  status: beta              # 2026-12-22 (Petr: zapojit nové zdroje); terén i povrch bez účtu, kresba z OSM
+  crs: EPSG:6675            # JGD2011 / japonská rovinná zóna VII, výšky nad Tokijským zálivem (T.P.)
+  boundary: countries/jp_toyama.geojson  # skutečné pokrytí daty (ne hranice prefektury), díry nad 8 km² vynechané
+  view: [36.27, 136.78, 36.98, 137.69]
+  elevation: jp_toyama  # dlaždice PNG Lesnické agentury (DEM 0,01 m, výška porostu DCHM 0,1 m), zoom 17 ~1 m
+  elevation_years: "to 2024"
+  technical_map: none
+  cz_sources: false
+  # Licence: Public Data License 1.0 (公共データ利用規約 第1.0版, slučitelná s CC BY 4.0; stránka rinya-toyama-maptiles na G空間情報センター, ověřeno 2026-12-22).
+  citation: "Base map: Omapic · Toyama Prefecture, Forestry Agency · OSM, [year]"
+  attribution:
+    - "Elevation: Toyama Prefecture DEM and DCHM (富山県・DEM, DCHM（林野庁加工）), processed by the Forestry Agency of Japan, Public Data License 1.0, further processed."
     - "OSM © OpenStreetMap contributors (ODbL)."
