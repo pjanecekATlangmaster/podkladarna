@@ -22,7 +22,7 @@ projects:
     enabled: true
     sites: [stavitel, ohra, omapper, roznos]
     name: {cs: "Podkladárna", en: "Omapic"}
-    hint: {cs: "Podklad mapy", en: "Base maps"}
+    hint: {cs: "Podklady map", en: "Base maps"}
     url:
       cs: "https://podkladarna.kibos.link/"
       en: "https://omapic.ulvi.app/"
