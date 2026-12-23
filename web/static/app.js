@@ -2117,10 +2117,17 @@ function markGenerateStarted(jobId) {
 
 // --- Vlastní výšková data zadavatele (app/user_sources.py; blok jen na Omapic se zapnutým USER_SOURCES) ---
 
-/** Blok s nahráním je na stránce a výřez neleží v Česku (s českými daty se nepoužije); bez výřezu je vidět kvůli portálům. */
+/** Karta s nahráním je na stránce a výřez neleží v Česku (s českými daty se nepoužije). */
 function userSourcesAvailable() {
-  const box = document.getElementById("user-sources");
-  return Boolean(box && (!lastSheets || lastSheets.country !== "CZ"));
+  return Boolean(document.getElementById("user-sources") && (!lastSheets || lastSheets.country !== "CZ"));
+}
+
+// Volba uživatele nad mapou; výřez mimo nabízené země si vlastní data vynutí, v Česku se nepoužijí.
+let elevationChoice = "auto";
+
+/** Výšky dodá zadavatel (zvolil to, nebo je výřez jinak nemá). */
+function ownDataMode() {
+  return userSourcesAvailable() && (elevationChoice === "own" || ownDataRequired());
 }
 
 /** Vybrané soubory podle druhu: [terén[], povrch[]] (jeden soubor nebo víc dlaždic). */
@@ -2136,9 +2143,9 @@ function ownDataRequired() {
   return Boolean(lastSheets && lastSheets.own_data_required);
 }
 
-/** Zadavatel vybral aspoň jeden vlastní soubor (a blok platí pro výřez). */
+/** Zadavatel vybral aspoň jeden vlastní soubor (a vlastní data platí pro výřez). */
 function userSourcesActive() {
-  return userSourcesAvailable() && userSourceFiles().some((files) => files.length);
+  return ownDataMode() && userSourceFiles().some((files) => files.length);
 }
 
 function userSourcesMaxMb() {
@@ -2164,12 +2171,59 @@ function userSourcesProblem() {
   return null;
 }
 
-/** Ukáže blok jen u výřezu mimo Česko; s vybranými soubory vynutí Soukromě. */
+/** Úvod karty: odkaz na portál státu výřezu, nebo co nahrát, když ho neznáme. */
+function renderUserSourcesLead(box) {
+  const lead = document.getElementById("user-sources-lead");
+  if (!lead) return;
+  const portal = lastSheets && lastSheets.portal;
+  const add = (tag, text) => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    lead.appendChild(el);
+    return el;
+  };
+  lead.textContent = "";
+  box.classList.toggle("has-portal", Boolean(portal));
+  if (portal) {
+    add("b", t("web.js.user_sources.lead_portal", { country: portal.country }));
+    const line = add("p", "");
+    const link = document.createElement("a");
+    link.href = portal.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = new URL(portal.url).hostname;
+    line.append(link, ` – ${portal.note}`);
+    add("p", t("web.js.user_sources.lead_portal_steps"));
+  } else if (ownDataRequired()) {
+    add("b", t("web.js.user_sources.lead_unknown"));
+    add("p", t("web.js.user_sources.lead_unknown_note"));
+  } else {
+    add("p", t(lastSheets ? "web.js.user_sources.lead_covered" : "web.js.user_sources.lead_none"));
+  }
+}
+
+/** Volba výšek nad mapou podle výřezu: mimo nabízené země jen vlastní, v Česku jen naše. */
+function syncElevationChoice() {
+  const own = ownDataMode();
+  for (const radio of document.querySelectorAll('input[name="elevation_ui"]')) {
+    radio.checked = (radio.value === "own") === own;
+    radio.disabled = radio.value === "own" ? !userSourcesAvailable() : ownDataRequired();
+  }
+  const note = document.getElementById("elevation-choice-note");
+  if (!note) return;
+  const key = ownDataRequired() ? "note_required" : userSourcesAvailable() ? "" : "note_czechia";
+  note.hidden = !key;
+  note.textContent = key ? t(`web.js.user_sources.${key}`) : "";
+}
+
+/** Ukáže kartu s nahráním podle volby a výřezu; s vybranými soubory vynutí Soukromě. */
 function syncUserSources() {
   const box = document.getElementById("user-sources");
   if (!box) return;
-  box.hidden = !userSourcesAvailable();
-  if (ownDataRequired()) box.open = true;
+  syncElevationChoice();
+  box.hidden = !ownDataMode();
+  box.disabled = box.hidden; // vypnutá pole se s formulářem neodešlou
+  renderUserSourcesLead(box);
   const active = userSourcesActive();
   const privateEl = document.getElementById("private");
   if (privateEl && !document.getElementById("paid-note")) {
@@ -2241,10 +2295,12 @@ async function checkTiffHeader(file) {
     });
   }
   document.getElementById("user_sources_consent")?.addEventListener("change", syncUserSources);
-  const portal = document.getElementById("user-sources-portal");
-  portal?.addEventListener("change", () => {
-    for (const el of document.querySelectorAll("#user-sources .data-portal")) el.hidden = el.dataset.portal !== portal.value;
-  });
+  for (const radio of document.querySelectorAll('input[name="elevation_ui"]')) {
+    radio.addEventListener("change", () => {
+      elevationChoice = radio.value;
+      updateSubmitButtonLabel();
+    });
+  }
   syncUserSources();
 })();
 
@@ -2280,8 +2336,8 @@ document.getElementById("job-form").addEventListener("submit", async (e) => {
     return;
   }
   const ownElevation = userSourcesActive();
-  if (ownDataRequired() && !ownElevation) {
-    showFormError(t("web.js.user_sources.needed"));
+  if (ownDataMode() && !ownElevation) {
+    showFormError(t(ownDataRequired() ? "web.js.user_sources.needed" : "web.js.user_sources.pick_or_auto"));
     document.getElementById("user-sources")?.scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
@@ -2299,7 +2355,7 @@ document.getElementById("job-form").addEventListener("submit", async (e) => {
     const problem = userSourcesProblem();
     if (problem) {
       showFormError(problem);
-      document.getElementById("user-sources")?.setAttribute("open", "");
+      document.getElementById("user-sources")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
   }
@@ -2581,6 +2637,11 @@ async function loadCoverage() {
     }
   }
   if (!holes.length) return;
+  const portals = Array.isArray(data.portals) ? data.portals : [];
+  // I s dírami: Trentino leží v díře obrysu Itálie, jen s vnějšími prstenci by ho pravidlo evenodd zašedilo.
+  for (const p of portals) {
+    for (const poly of p.geometry.coordinates) holes.push(...poly.map((ring) => ring.map(([lng, lat]) => [lat, lng])));
+  }
   const world = [[-89, -179], [-89, 179], [89, 179], [89, -179]];
   L.polygon([world, ...holes], {
     stroke: true,
@@ -2590,7 +2651,17 @@ async function loadCoverage() {
     fillOpacity: 0.18,
     interactive: false,
   }).addTo(bboxMap);
-  addDataAvailabilityLayers(items);
+  addPortalLayers(portals);
+  addDataAvailabilityLayers(items, portals.length > 0);
+}
+
+/** Modře státy, kde si výšky stáhne zadavatel sám z portálu (Petr 2026-12-23); nabízené země se kreslí přes ně. */
+function addPortalLayers(portals) {
+  const color = DATA_COLORS.portal;
+  for (const p of portals) {
+    const polys = ((p.geometry || {}).coordinates || []).map((poly) => poly.map((ring) => ring.map(([lng, lat]) => [lat, lng])));
+    if (polys.length) L.polygon(polys, { color, weight: 1, fillColor: color, fillOpacity: 0.16, interactive: false }).addTo(bboxMap);
+  }
 }
 
 // Země podle časového pásma prohlížeče (jen v prohlížeči, bez IP a bez dalšího dotazu; VPN ho nemění).
@@ -2672,7 +2743,7 @@ function applyInitialCoverageView() {
 }
 
 // Barvy zvýraznění dostupných dat (legenda v mapě výběru).
-const DATA_COLORS = { full: "#1f9d55", osm: "#d99a00" };
+const DATA_COLORS = { full: "#1f9d55", osm: "#d99a00", portal: "#2f6fd6" };
 
 function geometryRings(g) {
   const polys = !g ? [] : g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : [];
@@ -2695,7 +2766,7 @@ function ensureGreenHatch() {
   document.body.appendChild(svg);
 }
 
-function addDataAvailabilityLayers(items) {
+function addDataAvailabilityLayers(items, hasPortals = false) {
   const smallAreas = L.layerGroup();
   let hasOsmOnly = false;
   let hasBasicGreen = false;
@@ -2788,6 +2859,7 @@ function addDataAvailabilityLayers(items) {
     });
     const rows = [["full", t("web.js.legend.full")]];
     if (hasOsmOnly) rows.push(["osm", t("web.js.legend.osm_only")]);
+    if (hasPortals) rows.push(["portal", t("web.js.legend.portal")]);
     rows.push(["outside", t(ownDataAnywhere ? "web.js.legend.outside_own" : "web.js.legend.outside")]);
     for (const [kind, label] of rows) {
       const row = L.DomUtil.create("div", "map-legend-row", box);
@@ -3311,7 +3383,7 @@ function refreshSubmitChecklist() {
     t("web.js.form.check_area"),
     Boolean(document.getElementById("bbox-input").value) && (bboxAllowed || Boolean(ownElevationOk)),
   ]);
-  if (ownDataRequired()) items.push([t("web.js.form.check_own_data"), userSourcesActive() && !userSourcesProblem()]);
+  if (ownDataMode()) items.push([t("web.js.form.check_own_data"), userSourcesActive() && !userSourcesProblem()]);
   const privateEl = document.getElementById("private");
   if (privateEl && privateEl.checked) {
     const email = ((document.getElementById("notify_email") || {}).value || "").trim();

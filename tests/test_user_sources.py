@@ -344,7 +344,8 @@ def test_index_upload_block_only_on_intl_site(client, monkeypatch, sites, on, sh
     monkeypatch.setattr(user_sources, "enabled", lambda: on)
     html = client.get("/").text
     assert "PODKLADARNA_USER_SOURCES" not in html
-    assert ('name="user_dtm"' in html) is shown
+    assert ('name="user_dtm"' in html) is shown and ('name="elevation_ui"' in html) is shown
+    assert "PODKLADARNA_ELEVATION_CHOICE" not in html
     if shown:
         assert 'name="user_sources_consent"' in html and "{{" not in html.split('id="user-sources"')[1][:3000]
     guide = client.get("/own-data")
@@ -370,9 +371,11 @@ def test_area_outside_countries_only_with_own_data(client, monkeypatch):
     assert "own_data" not in client.get("/api/coverage").json()
 
     monkeypatch.setattr(user_sources, "enabled", lambda: True)
-    assert client.get("/api/coverage").json()["own_data"] is True
+    coverage = client.get("/api/coverage").json()
+    assert coverage["own_data"] is True and coverage["portals"]
     sheets = client.get(f"/api/sheets?bbox={box}").json()
     assert sheets["country"] == "XX" and sheets["own_data_required"] is True and not sheets["too_large"]
+    assert "portal.csdi.gov.hk" in sheets["portal"]["url"]
     # Nabízená země se nemění.
     lyon = client.get(f"/api/sheets?bbox={','.join(str(v) for v in LYON)}").json()
     assert lyon["country"] == "FR" and "own_data_required" not in lyon
@@ -422,6 +425,16 @@ def test_data_portals_from_registry(client, monkeypatch):
 
     monkeypatch.setenv("SITES", "testserver=cs:free:*")
     monkeypatch.setattr(user_sources, "enabled", lambda: True)
-    for path in ("/", "/own-data"):
-        html = client.get(path).text
-        assert "Hongkong" in html and "portal.csdi.gov.hk" in html and "PODKLADARNA_DATA_PORTALS" not in html
+    html = client.get("/own-data").text
+    assert "Hongkong" in html and "portal.csdi.gov.hk" in html and "PODKLADARNA_DATA_PORTALS" not in html
+
+
+def test_portal_areas_cover_registry():
+    """Modré oblasti mapy: každý portál registru má oblast a naopak; výřez dostane portál svého státu."""
+    from app import data_portals
+
+    features = json.loads(data_portals.AREAS_FILE.read_text(encoding="utf-8"))["features"]
+    areas = {f["properties"]["source"] for f in features}
+    assert areas == {e["id"] for e in data_portals._entries()}
+    assert "Lantmäteriet" in data_portals.for_bbox((18, 59.3, 18.01, 59.31), "cs")["note"]
+    assert data_portals.for_bbox((20.4, 44.8, 20.41, 44.81), "cs") is None

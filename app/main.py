@@ -569,40 +569,57 @@ def own_data_offered(request: Request) -> bool:
 
 
 def user_sources_form_html(request: Request, lang: str) -> str:
-    """Nahrání vlastních výšek zadavatele (``app.user_sources``) nad volbou Soukromě: jen Omapic
-    (doména i pro jiné země), se zapnutým ``USER_SOURCES`` a mimo placenou objednávku. Česká doména beze změny;
-    web pole ukazuje jen u výřezu mimo Česko."""
+    """Karta s nahráním vlastních výšek zadavatele (``app.user_sources``) pod mapou výřezu: jen Omapic
+    (doména i pro jiné země), se zapnutým ``USER_SOURCES`` a mimo placenou objednávku. Česká doména beze změny.
+    Kartu ukazuje web podle volby ``own_data_choice_html``; skrytá je vypnutá, takže se soubory neodešlou."""
     if not own_data_offered(request):
         return ""
     mb = int(user_sources.MAX_TOTAL_MB)
     limits = html_escape(
         i18n.t("web.page.user_sources.limits", lang, max=mb, files=user_sources.MAX_FILES_PER_KIND)
     )
-    return f"""<details class="advanced-options user-sources" id="user-sources" data-max-mb="{mb}" data-max-files="{user_sources.MAX_FILES_PER_KIND}" hidden>
-          <summary>{{{{h:web.page.user_sources.title}}}}</summary>
-          <p class="hint">{{{{h:web.page.user_sources.intro}}}}</p>
-          {data_portals.select_html(lang)}
-          <p class="hint">{{{{h:web.page.user_sources.responsibility}}}}</p>
-          <label>{{{{h:web.page.user_sources.dtm}}}}
-            <input type="file" name="user_dtm" id="user_dtm" accept=".tif,.tiff,image/tiff" multiple />
-          </label>
-          <label>{{{{h:web.page.user_sources.dsm}}}}
-            <input type="file" name="user_dsm" id="user_dsm" accept=".tif,.tiff,image/tiff" multiple />
-          </label>
-          <label>{{{{h:web.page.user_sources.epsg}}}}
-            <input type="text" name="user_epsg" id="user_epsg" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="2326" />
-          </label>
-          <p class="hint">{limits} <a href="/own-data" target="_blank" rel="noopener">{{{{h:web.page.user_sources.guide}}}}</a></p>
-          <p class="hint user-sources-cmd-wrap" id="user-sources-cmd-wrap" hidden>{{{{h:web.page.user_sources.cmd}}}}
-            <code class="user-sources-cmd" id="user-sources-cmd"></code></p>
-          <label class="checkbox-row">
-            <input type="checkbox" name="user_sources_consent" id="user_sources_consent" value="1" />
-            {{{{h:web.page.user_sources.consent}}}}
-          </label>
-          <p class="hint">{{{{h:web.page.user_sources.privacy}}}}</p>
-          <div class="hint user-sources-status" id="user-sources-status" aria-live="polite"></div>
-        </details>
+    return f"""<fieldset class="user-sources" id="user-sources" data-max-mb="{mb}" data-max-files="{user_sources.MAX_FILES_PER_KIND}" aria-label="{{{{t:web.page.user_sources.title}}}}" disabled hidden>
+            <div class="user-sources-lead" id="user-sources-lead" aria-live="polite"></div>
+            <div class="user-sources-row">
+              <label for="user_dtm">{{{{h:web.page.user_sources.dtm}}}}</label>
+              <input type="file" name="user_dtm" id="user_dtm" accept=".tif,.tiff,image/tiff" multiple />
+            </div>
+            <div class="user-sources-row">
+              <label for="user_dsm">{{{{h:web.page.user_sources.dsm}}}}</label>
+              <input type="file" name="user_dsm" id="user_dsm" accept=".tif,.tiff,image/tiff" multiple />
+            </div>
+            <p class="hint">{limits} <a href="/own-data" target="_blank" rel="noopener">{{{{h:web.page.user_sources.guide}}}}</a></p>
+            <details class="hint-more"><summary>{{{{h:web.page.user_sources.more}}}}</summary>
+              <label>{{{{h:web.page.user_sources.epsg}}}}
+                <input type="text" name="user_epsg" id="user_epsg" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="2326" />
+              </label>
+              <p class="hint user-sources-cmd-wrap" id="user-sources-cmd-wrap" hidden>{{{{h:web.page.user_sources.cmd}}}}
+                <code class="user-sources-cmd" id="user-sources-cmd"></code></p>
+            </details>
+            <label class="checkbox-row">
+              <input type="checkbox" name="user_sources_consent" id="user_sources_consent" value="1" />
+              {{{{h:web.page.user_sources.consent}}}}
+            </label>
+            <p class="hint">{{{{h:web.page.user_sources.privacy}}}}</p>
+            <div class="user-sources-status" id="user-sources-status" aria-live="polite"></div>
+          </fieldset>
 """
+
+
+def own_data_choice_html(request: Request) -> str:
+    """Volba nad mapou výřezu, odkud vzít výšky: stáhne je Omapic, nebo je zadavatel nahraje (Petr 2026-12-23)."""
+    if not own_data_offered(request):
+        return ""
+    return """<div class="form-section" id="elevation-choice">
+          <h3 class="form-section-title" id="elevation-choice-label">{{h:web.page.user_sources.choice}}</h3>
+          <div class="map-kind elevation-kind" role="radiogroup" aria-labelledby="elevation-choice-label">
+            <label class="map-kind-card"><input type="radio" name="elevation_ui" value="auto" checked /> <b>{{h:web.page.user_sources.choice_auto}}</b><span>{{h:web.page.user_sources.choice_auto_note}}</span></label>
+            <label class="map-kind-card"><input type="radio" name="elevation_ui" value="own" /> <b>{{h:web.page.user_sources.choice_own}}</b><span>{{h:web.page.user_sources.choice_own_note}}</span></label>
+          </div>
+          <p class="hint" id="elevation-choice-note" aria-live="polite" hidden></p>
+        </div>
+
+        """
 
 
 def _versioned_css(html: str) -> str:
@@ -639,6 +656,7 @@ def index(request: Request) -> HTMLResponse:
     html = html.replace("<!-- PODKLADARNA_RELATED_FOOTER -->", related_projects.footer_html(lang, intl=intl))
     html = html.replace("{{APP_VERSION}}", APP_VERSION)
     html = html.replace("<!-- PODKLADARNA_USAGE -->", usage_footer_html(lang))
+    html = html.replace("<!-- PODKLADARNA_ELEVATION_CHOICE -->", own_data_choice_html(request))
     html = html.replace("<!-- PODKLADARNA_USER_SOURCES -->", user_sources_form_html(request, lang))
     html = html.replace("<!-- PODKLADARNA_PAID -->", paid_flow.form_note_html(request, lang))
     if paid_flow.paid_site(request) is not None:
@@ -907,6 +925,7 @@ def api_coverage(request: Request):
     data = countries.coverage_payload(i18n.site_for_request(request), i18n.resolve_lang(request)[0])
     if own_data_offered(request):
         data["own_data"] = True  # výřez smí být kdekoli, mimo nabízené země jen s vlastními výškami
+        data["portals"] = data_portals.map_areas()  # modré státy: výšky si zadavatel stáhne sám
     return data
 
 
@@ -1065,6 +1084,7 @@ def _sheets_payload(bbox: str, request: Request, country: str = "") -> dict:
     own_only = job_country.code == countries.OWN_DATA_COUNTRY
     if own_only:
         country_info["own_data_required"] = True  # GUI: bez nahraných výšek nejde spustit
+        country_info["portal"] = data_portals.for_bbox((west, south, east, north), i18n.resolve_lang(request)[0])
     probe = _area_probe(job_country, (west, south, east, north), include_dtm=False)
     if probe.get("block") is not None:
         return {
