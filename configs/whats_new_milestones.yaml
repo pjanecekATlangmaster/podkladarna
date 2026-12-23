@@ -8,6 +8,10 @@
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
   - date: "2026-12-23"
+    scope: cz
+    title: "Verze 4.63 – mezi dalšími nástroji přibyly odkazy na OMapper (úpravy mapy .omap přímo v terénu v prohlížeči) a O-hru (orientační běh ve 3D)"
+    title_en: "Version 4.63 – the related tools now also link to OMapper (edit an .omap map in the field in the browser) and O-hra (orienteering in 3D)"
+  - date: "2026-12-23"
     scope: intl
     title: "Verze 4.63 – mimo země s vlastní technickou mapou se budovy, které v OpenStreetMap chybí, doplní z Overture Maps (hlavně jižní Brazílie, Portugalsko, Navarra, Japonsko a části USA, Kanady a Anglie); poloha se srovná podle výškových dat"
     title_en: "Version 4.63 – where a country has no detailed official map, buildings missing in OpenStreetMap are added from Overture Maps (mainly southern Brazil, Portugal, Navarre, Japan and parts of the USA, Canada and England); their position is adjusted using the elevation data"
