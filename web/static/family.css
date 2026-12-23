@@ -4,6 +4,7 @@
 :root {
   --purple: #cc00cc;
   --orange: #ff6600;
+  --orange-text: #c24e00; /* text na bílé (4,8 : 1), --orange jen na linky a plochy */
   --brown: #8b4513;
   --blue: #0066cc;
   --green: #228b22;
