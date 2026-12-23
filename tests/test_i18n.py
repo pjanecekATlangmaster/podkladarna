@@ -104,17 +104,19 @@ def test_index_english_via_query_sets_cookie(client, monkeypatch):
     res = client.get("/?lang=en")
     assert '<html lang="en"' in res.text
     assert "support development" in res.text
-    assert 'class="lang-switch"' in res.text and 'href="?lang=cs"' in res.text
+    header = res.text.split("</header>")[0]  # přepínač je v hlavičce (Petr 2026-12-23)
+    assert 'class="lang-switch"' in header and 'href="?lang=cs"' in header
     assert "lang=en" in res.headers["set-cookie"]
     again = client.get("/licence")
     assert '<html lang="en"' in again.text
+    assert 'class="lang-switch"' in again.text.split("</header>")[0]
 
 
 def test_github_links_only_in_czech_and_brand_configurable(client, monkeypatch):
     """Mezinárodní (anglická) verze neukazuje GitHub; název služby je jedna hodnota ``web.brand``."""
     monkeypatch.setenv("LANGS", "cs,en")
     cs = client.get("/?lang=cs")
-    assert "github.com/pjanecekATlangmaster" in cs.text
+    assert "github.com/pjanecekATlangmaster" not in cs.text.split("<footer")[1]  # patička bez kódu (Petr 2026-12-23)
     for path in ("/?lang=en", "/licence", "/podpora"):
         res = client.get(path)
         assert '<html lang="en"' in res.text

@@ -1,6 +1,5 @@
 /* Společné barvy a písmo rodiny projektů jsou ve family.css (načítá se před tímto souborem). */
 :root {
-  --orange-text: #c24e00;
   --page-pad-x: clamp(1rem, 2vw, 2rem);
   /* 100% viewport + padding; ne 96vw (na mobilu pak „o co jde“/patička vypadaly užší). */
   --page-max: 1720px;
@@ -1112,7 +1111,19 @@ legend {
 
 .footer-sources { font-size: 0.78rem; }
 
-.lang-switch { margin: 0.3rem 0; }
+/* Přepínač jazyka v hlavičce vpravo nahoře (Petr 2026-12-23), na telefonu na vlastním řádku nad názvem. */
+.lang-switch {
+  align-self: flex-start;
+  margin-left: auto;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.usage-box:not([hidden]) + .lang-switch { margin-left: 0; }
+@media (max-width: 600px) {
+  .header-inner:has(> .lang-switch) { flex-wrap: wrap; row-gap: 0.3rem; }
+  .header-inner:has(> .lang-switch) > div { flex: 1; min-width: 0; }
+  .header-inner > .lang-switch { order: -1; width: 100%; text-align: right; }
+}
 .lang-switch strong { font-weight: 600; }
 
 .licence-page {
@@ -1187,9 +1198,8 @@ footer a { color: var(--green); }
 }
 
 .related-tools ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 1.25rem;
+  display: grid;
+  gap: 0.15rem;
   margin: 0;
   padding: 0;
   list-style: none;

@@ -3,8 +3,6 @@
   "web.lang.name": "Česky",
   "web.lang.switch": "Jazyk",
   "web.tagline": "Pracovní podklad orientační mapy pro OpenOrienteering Mapper a OCAD.",
-  "web.footer.source_code": "zdrojový kód",
-  "web.footer.issues": "připomínky (Issues)",
   "web.footer.licence": "licence (kód MIT · výstup CC BY 4.0, uveďte Podkladárnu)",
   "web.footer.licence_intl": "licence (kód MIT · výstup CC BY 4.0, uveďte {brand})",
   "web.footer.support": "podpořit vývoj",

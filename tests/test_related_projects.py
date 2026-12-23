@@ -39,9 +39,9 @@ def test_enabled_entries_are_complete():
 @pytest.mark.parametrize(
     "host, query, shown, hidden",
     [
-        ("podkladarna.kibos.link", "", ["https://mapar.kibos.link/", ">Mapař</a>", "https://stavitel.kibos.link/", "https://ohra.kibos.link/", "https://omapic.ulvi.app/?lang=cs", "Další nástroje:"], []),
-        ("example.eu", "", ["https://ocourse.ulvi.app/", "More tools:"], ["omapic.ulvi.app/?lang", "stavitel.kibos.link", "ogame.ulvi.app", "omapper.ulvi.app", "mapar.kibos.link", "Podkladárna</a>"]),
-        ("example.eu", "?lang=cs", ["https://stavitel.kibos.link/", "Další nástroje:"], ["omapic.ulvi.app/?lang", "ohra.kibos.link", "omapper.ulvi.app", "mapar.kibos.link", "Podkladárna</a>"]),
+        ("podkladarna.kibos.link", "", ["https://mapar.kibos.link/", ">Mapař</a>", "https://stavitel.kibos.link/", "https://ohra.kibos.link/", "https://roznos.kibos.link/", "https://omapic.ulvi.app/?lang=cs", "Další nástroje:"], []),
+        ("example.eu", "", ["https://ocourse.ulvi.app/", "https://omapper.ulvi.app/", "https://ogame.ulvi.app/", "https://ohang.ulvi.app/", "More tools:"], ["omapic.ulvi.app/?lang", "stavitel.kibos.link", "mapar.kibos.link", "ohra.kibos.link", "roznos.kibos.link", "Podkladárna</a>"]),
+        ("example.eu", "?lang=cs", ["https://stavitel.kibos.link/", "https://mapar.kibos.link/", "https://ohra.kibos.link/", "https://roznos.kibos.link/", "Další nástroje:"], ["omapic.ulvi.app/?lang", "Podkladárna</a>"]),
     ],
 )
 def test_links_per_domain(monkeypatch, tmp_path, host, query, shown, hidden):
@@ -54,8 +54,8 @@ def test_links_per_domain(monkeypatch, tmp_path, host, query, shown, hidden):
         assert f'class="{css}"' in html, css
     for text in shown:
         assert text in html, text
-    # Vypnuté záznamy se neukazují nikde; adresa s pomlčkou neexistuje.
-    for text in [*hidden, "o-hra.kibos.link", "ohang.ulvi.app", "PODKLADARNA_RELATED", "{{"]:
+    # Adresa O-Hry s pomlčkou neexistuje.
+    for text in [*hidden, "o-hra.kibos.link", "PODKLADARNA_RELATED", "{{"]:
         assert text not in html, text
 
 

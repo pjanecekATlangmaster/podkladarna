@@ -3,8 +3,6 @@
   "web.lang.name": "English",
   "web.lang.switch": "Language",
   "web.tagline": "A working orienteering base map for OpenOrienteering Mapper and OCAD.",
-  "web.footer.source_code": "source code",
-  "web.footer.issues": "feedback (Issues)",
   "web.footer.licence": "licence (code MIT · output CC BY 4.0, credit Omapic)",
   "web.footer.licence_intl": "licence (code MIT · output CC BY 4.0, credit Omapic)",
   "web.footer.support": "support development",

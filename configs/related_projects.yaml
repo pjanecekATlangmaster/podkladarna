@@ -28,10 +28,9 @@ projects:
       cs: "připraví podklad pro mapu z výškových dat a OpenStreetMap"
       en: "prepares a base map from elevation data and OpenStreetMap"
 
-  # Zatím jen česky (2026-12-23). Až bude anglicky, přidat do sites omapic.
   - id: omapper
     enabled: true
-    sites: [podkladarna, stavitel, ohra, roznos]
+    sites: [podkladarna, omapic, stavitel, ohra, roznos]
     name: {cs: "Mapař", en: "OMapper"}
     url:
       cs: "https://mapar.kibos.link/"
@@ -60,11 +59,25 @@ projects:
       cs: "Až mapu ověříte a domapujete v terénu, tréninkové tratě na ní navrhne"
       en: "Once you have checked and finished the map in the field, plan training courses on it with"
 
-  # ogame.ulvi.app běží, ale hra umí jen česky (2026-12-23). Až bude anglicky, přidat do sites omapic.
+  - id: roznos
+    enabled: true
+    sites: [podkladarna, omapic, stavitel, ohra, omapper]
+    name: {cs: "Roznos", en: "Control placing"}
+    url:
+      cs: "https://roznos.kibos.link/"
+      en: "https://ohang.ulvi.app/"
+    role: {cs: "kontroly v terénu", en: "controls in the field"}
+    text:
+      cs: "rozdělí kontroly mezi roznašeče a vede je v terénu s mapou v telefonu"
+      en: "divides controls among people and guides them in the field with the map on a phone"
+    after_map:
+      cs: "Kontroly na trénink rozdělí mezi roznašeče a v terénu je k nim navede"
+      en: "Share out the controls for a training session and find their spots in the field with"
+
   - id: ohra
     enabled: true
-    sites: [podkladarna, stavitel, omapper, roznos]
-    name: O-hra
+    sites: [podkladarna, omapic, stavitel, omapper, roznos]
+    name: O-Hra
     url:
       cs: "https://ohra.kibos.link/"
       en: "https://ogame.ulvi.app/"
@@ -84,16 +97,3 @@ projects:
     text:
       cs: "stejné podklady pro mapy v zahraničí"
       en: "the same base maps for other countries"
-
-  # Připravené: ohang.ulvi.app zatím otevře celého Stavitele, ne roznos (2026-12-23). Zapnout (enabled: true),
-  # až tam bude vlastní stránka, a doplnit českou adresu.
-  - id: roznos
-    enabled: false
-    sites: [podkladarna, omapic, stavitel, ohra, omapper]
-    name: {cs: "Roznos", en: "Control placing"}
-    url:
-      en: "https://ohang.ulvi.app/"
-    role: {cs: "roznos kontrol", en: "placing controls"}
-    text:
-      cs: "provede vás v terénu při roznášení kontrol"
-      en: "guides you in the field when placing controls"

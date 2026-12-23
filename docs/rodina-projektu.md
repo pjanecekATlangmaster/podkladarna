@@ -1,6 +1,6 @@
 # Rodina projektů: společný vzhled a seznam
 
-Podkladárna / Omapic je hlavní projekt a má u společných věcí poslední slovo. Stavitel, O-hra, Mapař (anglicky OMapper) a Roznos je přebírají
+Podkladárna / Omapic je hlavní projekt a má u společných věcí poslední slovo. Stavitel, O-Hra, Mapař (anglicky OMapper) a Roznos je přebírají
 a mohou je připomínkovat. Weby jsou jinak samostatné: odkazují na sebe obyčejnými odkazy, data si nepředávají.
 
 ## Co je společné
@@ -10,8 +10,17 @@ a mohou je připomínkovat. Weby jsou jinak samostatné: odkazují na sebe obyč
 | `configs/related_projects.yaml` | názvy, adresy a věty česky a anglicky, zapnuto / vypnuto, který web na koho odkazuje (`sites`) |
 | `web/static/family.css` | barvy, písmo a pruh s odkazy v hlavičce (`.product-switch`) |
 
-Každý web má vlastní odstín `--accent` (Podkladárna zelená, Stavitel tyrkysová, O-hra modrá), logo, rozložení
-a ovládací prvky. Texty stránek ani komponenty se nesdílejí.
+Sjednocuje se identita, ne rozhraní (Petr 2026-12-23): má být poznat, že weby patří k sobě, ale každý vypadá tak, jak to
+potřebuje jeho použití.
+
+- **Povinné:** společné barvy a písmo z `family.css`, pruh rodiny v hlavičce, názvy a adresy ze seznamu.
+- **Povinné od 2026-12-23 (Petr):** přepínač jazyka je v hlavičce (u aplikace přes celou obrazovku v nabídce otevírané
+  z hlavičky), ne v patičce. Patička neodkazuje na náš zdrojový kód; repozitáře zůstávají veřejné. Odkazy na zdroje dat
+  a cizí licence v patičce zůstávají. Každý web má vlastní ikonku, i Roznos (ne ikonku Stavitele).
+- **Volné:** rozložení, ovládací prvky, velikosti, obrazovky aplikace (mapa, hra, práce v terénu), logo a odstín `--accent`
+  (Podkladárna zelená, Stavitel tyrkysová, O-Hra modrá). Texty stránek ani komponenty se nesdílejí. Kde pruh na pracovní
+  obrazovce překáží, stačí na úvodní stránce, na telefonu může být v nabídce.
+- **Tmavý režim:** `family.css` má jen světlé barvy. Web, který tmavý režim potřebuje, si je v něm přepíše ve vlastním stylu.
 
 ## Jak soubory převzít
 
@@ -23,9 +32,11 @@ a ovládací prvky. Texty stránek ani komponenty se nesdílejí.
 
 ## Připomínky a návrhy z ostatních projektů
 
-1. Založit issue v repu Podkladárny s názvem „Rodina: …“ (co nevyhovuje, na kterém webu, návrh), nebo rovnou PR
-   s úpravou společného souboru. Repo je veřejné: žádné interní adresy, údaje uživatelů ani kód soukromých projektů.
-2. Vlákno Podkladárny návrh posoudí a odpoví v issue: přijato (PR), upraveno, nebo zamítnuto s důvodem. Spor rozhoduje Petr.
-3. Změna, která ostatním webům mění vzhled nebo maže proměnnou, se nejdřív ohlásí stejným issue, aby se k ní mohly
+1. Poslat koordinátorovi projektu Podkladárna zprávu začínající „Rodina:“ – web a stav (posuzuji / PR otevřený / nasazeno /
+   nepřevezmu a proč), commit společných souborů, co nevyhovuje a návrh, změny názvu, adresy nebo jazyka webu. Posílá se
+   po posouzení, po nasazení a při každé takové změně. Když zpráva nejde poslat, předá ji Petr nebo issue „Rodina: …“ v tomto
+   repu. Repo je veřejné: žádné interní adresy, údaje uživatelů ani kód soukromých projektů.
+2. Podkladárna návrh posoudí a odpoví: přijato (PR a nový commit), upraveno, nebo zamítnuto s důvodem. Spor rozhoduje Petr.
+3. Změna, která ostatním webům mění vzhled nebo maže proměnnou, se nejdřív ohlásí všem projektům, aby se k ní mohly
    vyjádřit před mergem. Nový nebo opravený odkaz v seznamu ohlášení nepotřebuje.
 4. Po mergi si web převezme novou kopii vlastním PR, až se mu to hodí.
