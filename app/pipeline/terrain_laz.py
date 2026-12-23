@@ -1,56 +1,118 @@
-"""Volitelný ořez terénu DMR 5G (.laz) do ZIPu pro výškový model v OCADu (podnět mapaře, Petr 2026-12-17).
+"""Volitelné mračno bodů (.laz) do ZIPu pro výškový model v OCADu (podnět mapaře, Petr 2026-12-17).
 
-Job ořez terénu už má (``ground_merged.laz`` / ``dmr_ground_*.laz``, body přetříděné na 2 = Ground). Pro ZIP se
-ořízne na výřez mapy + ``PAD_M`` a zapíše jen to, co OCAD potřebuje (LAS 1.4, formát 6: poloha, výška, třída).
-Formát zdroje nese i RGB a čas; v horách byl soubor proto ~2,5× větší (měření Harrachov TANV48).
-Jen Česko: mimo Česko job z mračna terénu nevychází (výšky z rastrů), volba se neukazuje.
-Nic se nestahuje navíc a kresba se nemění.
+Obsah (varianta E ze zkoušky mapaře Adama, Petr 2026-12-23): terén DMR 5G celý (třída 2) a nad ním budovy (6)
+a vegetace (5) z DMP OK prořídlé na nejvyšší bod v buňce ``VEG_CELL_M``. OCAD z toho udělá terén (DTM) i povrch
+(DSM, feature map); plné DMP OK (mřížka 0,2 m) bylo 3× větší a ve výškách vegetace se nelišilo (Harrachov).
+
+Vstupy jsou ořezy, které job už má (``ground_merged.laz`` / ``dmr_ground_*.laz`` přetříděné na 2 a
+``dmp_veg_N.laz`` s třídami 5–6). Výřez mapy + ``PAD_M``, LAS 1.4 formát 6 (poloha, výška, třída), čte se
+po blocích. Jen Česko: mimo Česko job z mračna nevychází. Nic se nestahuje navíc a kresba se nemění.
 """
 
 from __future__ import annotations
 
-import json
+import math
+import os
 from pathlib import Path
 
+import numpy as np
+
 from app.pipeline import zip_texts_en
-from app.pipeline.prepare_lidar import find_tool, run_cmd
 
 # Okraj ořezu kolem výřezu (m) – OCAD dopočítá mřížku i na okraji mapy.
 PAD_M = 30.0
+# Buňka prořídnutí budov a vegetace (m): nejvyšší bod v buňce (varianta E).
+VEG_CELL_M = 0.5
 ZIP_DIR = "laz"
-FILE_NAME = "teren_dmr5g.laz"
+FILE_NAME = "teren_budovy_vegetace.laz"
+CHUNK_POINTS = 5_000_000
+GROUND_CLASS = 2
+SURFACE_CLASSES = (5, 6)
 
 
 def wanted(options: dict | None, *, cz_sources: bool) -> bool:
-    """Volba ``output_laz`` platí jen pro české zdroje (mračno DMR 5G)."""
+    """Volba ``output_laz`` platí jen pro české zdroje (mračno DMR 5G + DMP OK)."""
     return bool(cz_sources and (options or {}).get("output_laz"))
 
 
-def pipeline_json(src: Path, dest: Path, bounds: tuple[float, float, float, float]) -> dict:
+def _padded(bounds: tuple[float, float, float, float]) -> tuple[float, float, float, float]:
     xmin, ymin, xmax, ymax = bounds
-    return {
-        "pipeline": [
-            str(src),
-            {
-                "type": "filters.crop",
-                "bounds": f"([{xmin - PAD_M},{xmax + PAD_M}],[{ymin - PAD_M},{ymax + PAD_M}])",
-            },
-            {
-                "type": "writers.las",
-                "filename": str(dest),
-                "compression": "true",
-                "minor_version": 4,
-                "dataformat_id": 6,
-                "a_srs": "EPSG:5514",
-                "scale_x": 0.01,
-                "scale_y": 0.01,
-                "scale_z": 0.01,
-                "offset_x": "auto",
-                "offset_y": "auto",
-                "offset_z": "auto",
-            },
-        ]
-    }
+    return xmin - PAD_M, ymin - PAD_M, xmax + PAD_M, ymax + PAD_M
+
+
+def _header(box: tuple[float, float, float, float]):
+    import laspy
+    import pyproj
+
+    header = laspy.LasHeader(point_format=6, version="1.4")
+    header.scales = np.array([0.01, 0.01, 0.01])
+    header.offsets = np.array([math.floor(box[0]), math.floor(box[1]), 0.0])
+    header.add_crs(pyproj.CRS.from_epsg(5514))
+    return header
+
+
+def _write(writer, header, x, y, z, cls) -> None:
+    import laspy
+
+    if len(x) == 0:
+        return
+    rec = laspy.ScaleAwarePointRecord.zeros(len(x), header=header)
+    rec.x = x
+    rec.y = y
+    rec.z = z
+    rec.classification = cls
+    writer.write_points(rec)
+
+
+def _chunks_in_box(path: Path, box: tuple[float, float, float, float]):
+    """Bloky (x, y, z, třída) bodů souboru uvnitř ``box``."""
+    import laspy
+
+    xmin, ymin, xmax, ymax = box
+    with laspy.open(str(path)) as reader:
+        hx0, hy0 = reader.header.mins[:2]
+        hx1, hy1 = reader.header.maxs[:2]
+        if hx1 < xmin or hx0 > xmax or hy1 < ymin or hy0 > ymax:
+            return
+        for pts in reader.chunk_iterator(CHUNK_POINTS):
+            x = np.asarray(pts.x)
+            y = np.asarray(pts.y)
+            keep = (x >= xmin) & (x <= xmax) & (y >= ymin) & (y <= ymax)
+            if not keep.any():
+                continue
+            yield x[keep], y[keep], np.asarray(pts.z)[keep], np.asarray(pts.classification)[keep]
+
+
+def top_per_cell(
+    paths: list[Path], box: tuple[float, float, float, float], cell: float = VEG_CELL_M
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Nejvyšší bod tříd ``SURFACE_CLASSES`` v každé buňce mřížky ``cell`` (střed buňky, výška, třída)."""
+    x0 = math.floor(box[0] / cell) * cell
+    y0 = math.floor(box[1] / cell) * cell
+    nx = int(math.ceil((box[2] - x0) / cell)) + 1
+    ny = int(math.ceil((box[3] - y0) / cell)) + 1
+    zmax = np.full(nx * ny, -np.inf, dtype=np.float64)
+    ctop = np.zeros(nx * ny, dtype=np.uint8)
+    for path in paths:
+        for x, y, z, c in _chunks_in_box(path, box):
+            surf = np.isin(c, SURFACE_CLASSES)
+            if not surf.any():
+                continue
+            x, y, z, c = x[surf], y[surf], z[surf], c[surf]
+            ix = np.clip(((x - x0) / cell).astype(np.int64), 0, nx - 1)
+            iy = np.clip(((y - y0) / cell).astype(np.int64), 0, ny - 1)
+            idx = iy * nx + ix
+            np.maximum.at(zmax, idx, z)
+            top = z >= zmax[idx]
+            ctop[idx[top]] = c[top]
+    filled = np.flatnonzero(np.isfinite(zmax))
+    iy, ix = np.divmod(filled, nx)
+    return (
+        x0 + (ix + 0.5) * cell,
+        y0 + (iy + 0.5) * cell,
+        zmax[filled],
+        ctop[filled],
+    )
 
 
 def export_terrain_laz(
@@ -60,72 +122,92 @@ def export_terrain_laz(
     *,
     log=None,
 ) -> Path | None:
-    """Ořízne terén na výřez + okraj do ``dest``; None (a řádek logu), když chybí vstup nebo PDAL selže."""
+    """Terén + budovy a vegetace (DMP OK ze složky ``ground``) do ``dest``; None (a řádek logu) při chybě."""
     if ground is None or not Path(ground).is_file() or bounds_5514 is None:
         if log:
-            log("LAZ terénu do ZIPu: ořez terénu v jobu není, soubor se nepřidá.")
+            log("LAZ do ZIPu: ořez mračna v jobu není, soubor se nepřidá.")
         return None
+    from app.download_cache import lidar_veg_parts
+
+    import laspy
+
+    box = _padded(bounds_5514)
+    veg_parts = lidar_veg_parts(Path(ground).parent)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    dest.unlink(missing_ok=True)
-    pipe_path = dest.with_name(dest.stem + "_pipeline.json")
-    pipe_path.write_text(json.dumps(pipeline_json(Path(ground), dest, bounds_5514)), encoding="utf-8")
+    part = dest.with_name(dest.name + ".part")
+    n_ground = n_surface = 0
     try:
-        run_cmd([find_tool("pdal"), "pipeline", str(pipe_path), "--stream"], log=log)
+        header = _header(box)
+        with laspy.open(str(part), mode="w", header=header, do_compress=True) as writer:
+            for x, y, z, _c in _chunks_in_box(Path(ground), box):
+                _write(writer, header, x, y, z, np.full(len(x), GROUND_CLASS, dtype=np.uint8))
+                n_ground += len(x)
+            if veg_parts:
+                sx, sy, sz, sc = top_per_cell(veg_parts, box)
+                _write(writer, header, sx, sy, sz, sc)
+                n_surface = len(sx)
+        os.replace(part, dest)
     except Exception as exc:  # volitelný soubor nesmí shodit job
         if log:
-            log(f"LAZ terénu do ZIPu se nepodařilo připravit: {exc}")
+            log(f"LAZ do ZIPu se nepodařilo připravit: {exc}")
+        part.unlink(missing_ok=True)
         dest.unlink(missing_ok=True)
         return None
-    finally:
-        pipe_path.unlink(missing_ok=True)
-    if not dest.is_file():
-        return None
     if log:
-        log(f"LAZ terénu do ZIPu: {dest.stat().st_size / 1e6:.1f} MB")
+        log(
+            f"LAZ do ZIPu: {dest.stat().st_size / 1e6:.1f} MB "
+            f"(terén {n_ground} bodů, budovy a vegetace {n_surface} bodů)"
+        )
     return dest
 
 
-README_CS = """Terén DMR 5G pro výškový model v OCADu
-=======================================
+README_CS = """Mračno bodů pro výškový model v OCADu
+=====================================
 
-teren_dmr5g.laz je mračno bodů terénu DMR 5G (ČÚZK) oříznuté na výřez mapy s okrajem {pad} m.
-Všechny body mají třídu 2 (Ground). Souřadnice S-JTSK / Křovák (EPSG:5514) jako mapa, výšky v metrech (Bpv).
+teren_budovy_vegetace.laz je oříznuté na výřez mapy s okrajem {pad} m:
+- terén DMR 5G (ČÚZK), všechny body, třída 2 (Ground),
+- budovy (třída 6) a vegetace (třída 5) z DMP OK (ČÚZK), nejvyšší bod na {cell} m.
+Souřadnice S-JTSK / Křovák (EPSG:5514) jako mapa, výšky v metrech (Bpv).
 
-Hodí se hlavně staviteli tratí: OCAD z něj udělá výškový model (.ocdDem) pro stoupání a Route Analyzer.
-Pro kreslení mapy ho nepotřebujete, vrstevnice a stínování jsou v ZIPu hotové.
-OpenOrienteering Mapper mračno bodů nepoužije.
+OCAD z něj udělá výškový model terénu (.ocdDem) pro stoupání a Route Analyzer a povrch (DSM) pro výšku
+porostu a feature map. Pro kreslení mapy v OpenOrienteering Mapperu ho nepotřebujete,
+vrstevnice a stínování jsou v ZIPu hotové.
 
 Postup v OCADu:
 1. DEM → DEM Import Wizard (nebo soubor přetáhnout do okna OCADu).
-2. V LAS Settings ponechat výchozí volbu DTM, velikost buňky např. 1 m nebo 0,5 m.
+2. V LAS Settings ponechat výchozí DTM a DSM; velikost buňky 1 m, pro detail 0,5 m.
 3. OCAD uloží .ocdDem a načte ho k mapě (mapa musí mít nastavený S-JTSK / Křovák).
 4. Staviteli lze předat menší .ocdCsDem: DEM → Create optimized DEM for Course Setting.
 
 Návod OCADu: https://www.ocad.com/wiki/ocad/en/index.php?title=DEM_Import_Wizard
-Zdroj: © ČÚZK, DMR 5G (licence CC BY 4.0).
+Zdroj: © ČÚZK, DMR 5G a DMP OK (licence CC BY 4.0).
 """
 
-README_EN = """Terrain DMR 5G for an elevation model in OCAD
-==============================================
+README_EN = """Point cloud for an elevation model in OCAD
+==========================================
 
-terrain_dmr5g.laz is the DMR 5G terrain point cloud (ČÚZK, Czech Republic) cropped to the map area with a {pad} m margin.
-All points are class 2 (Ground). Coordinates S-JTSK / Krovak (EPSG:5514) like the map, heights in metres (Bpv).
+terrain_buildings_vegetation.laz is cropped to the map area with a {pad} m margin:
+- DMR 5G terrain (ČÚZK, Czech Republic), all points, class 2 (Ground),
+- buildings (class 6) and vegetation (class 5) from DMP OK (ČÚZK), highest point per {cell} m.
+Coordinates S-JTSK / Krovak (EPSG:5514) like the map, heights in metres (Bpv).
 
-Mainly for course setters: OCAD builds an elevation model (.ocdDem) from it for climb and the Route Analyzer.
-You do not need it to draw the map, contours and hillshading are in the ZIP already.
-OpenOrienteering Mapper does not use point clouds.
+OCAD builds a terrain model (.ocdDem) from it for climb and the Route Analyzer, and a surface (DSM)
+for vegetation height and the feature map. You do not need it to draw the map in OpenOrienteering Mapper,
+contours and hillshading are in the ZIP already.
 
 In OCAD:
 1. DEM → DEM Import Wizard (or drag the file into the OCAD window).
-2. In LAS Settings keep the default DTM choice, cell size e.g. 1 m or 0.5 m.
+2. In LAS Settings keep the default DTM and DSM; cell size 1 m, 0.5 m for detail.
 3. OCAD saves an .ocdDem and loads it with the map (the map needs S-JTSK / Krovak set).
 4. A smaller .ocdCsDem for the course setter: DEM → Create optimized DEM for Course Setting.
 
 OCAD help: https://www.ocad.com/wiki/ocad/en/index.php?title=DEM_Import_Wizard
-Source: © ČÚZK, DMR 5G (licence CC BY 4.0).
+Source: © ČÚZK, DMR 5G and DMP OK (licence CC BY 4.0).
 """
 
 
 def readme_text(metadata: dict | None) -> str:
-    text = README_EN if zip_texts_en.zip_lang(metadata) == "en" else README_CS
-    return text.format(pad=int(PAD_M))
+    en = zip_texts_en.zip_lang(metadata) == "en"
+    cell = f"{VEG_CELL_M:g}"
+    text = README_EN if en else README_CS
+    return text.format(pad=int(PAD_M), cell=cell if en else cell.replace(".", ","))

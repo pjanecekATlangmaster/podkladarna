@@ -18,8 +18,8 @@ EN_DIRS: dict[str, str] = {
 
 # Kmen souboru → anglický kmen (přípona zůstává: .png/.pgw, .shp/.shx/.dbf/.prj/.cpg, .xml …).
 EN_STEMS: dict[str, str] = {
-    # laz/ (volitelný terén pro OCAD DEM)
-    "teren_dmr5g": "terrain_dmr5g",
+    # laz/ (volitelné mračno pro OCAD DEM)
+    "teren_budovy_vegetace": "terrain_buildings_vegetation",
     # references/
     "vyska_vegetace": "vegetation_height",
     "katastr": "cadastre",

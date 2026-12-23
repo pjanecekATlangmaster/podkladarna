@@ -9,6 +9,10 @@
 milestones:
   - date: "2026-12-23"
     scope: cz
+    title: "Verze 4.64 – volitelné mračno bodů (.laz) v sekci Podklady k mapě: terén, budovy a vegetace pro výškový model v OCADu (stoupání, Route Analyzer, výška porostu)"
+    title_en: "Version 4.64 – optional point cloud (.laz) under Map backgrounds: terrain, buildings and vegetation for an elevation model in OCAD (climb, Route Analyzer, vegetation height)"
+  - date: "2026-12-23"
+    scope: cz
     title: "Verze 4.63 – mezi dalšími nástroji přibyly odkazy na Mapaře (úpravy mapy .omap přímo v terénu v prohlížeči) a O-hru (orientační běh ve 3D)"
     title_en: "Version 4.63 – the related tools now also link to OMapper (edit an .omap map in the field in the browser) and O-hra (orienteering in 3D)"
   - date: "2026-12-23"
