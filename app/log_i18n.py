@@ -688,6 +688,8 @@ RULES: tuple[tuple[str, str], ...] = (
      "Computing relief shading from {f} (azimuth {a}°, altitude {h}°)…"),
     ("Stínování z DEM: {f} ({d} px)", "Shading from the DEM: {f} ({d} px)"),
     ("Stínování: {f} {d} px ({r} m/px)", "Shading: {f} {d} px ({r} m/px)"),
+    ("Stínování {f} v plném rozlišení nevyšlo ({e}), kreslí se v 1 m",
+     "Shading {f} at full resolution failed ({e}), drawn at 1 m"),
     ("Sentinel-2: {n} kandidátů za {d} dní do {t}", "Sentinel-2: {n} candidates in {d} days up to {t}"),
     ("Sentinel-2 {t}: mraky / sníh / bez dat ve výřezu {p} %", "Sentinel-2 {t}: clouds / snow / no data in the area {p} %"),
     ("Sentinel-2 letní snímek {t} (NDVI {r} m)", "Sentinel-2 summer image {t} (NDVI {r} m)"),

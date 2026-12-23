@@ -94,6 +94,13 @@ gdalwarp -te_srs EPSG:4326 -te W S E N -co COMPRESS=DEFLATE -co TILED=YES dsm_so
       points only (classification 2), surface from all points, resolution 0.5 to 1 m.
     </p>
 
+    <h2>Is data finer than 1 m worth it?</h2>
+    <p>
+      The map itself (contours, cliffs, vegetation) is computed on a 1 m grid, so finer data changes it only a little.
+      The terrain and surface hillshade in the <code>references/</code> folder, however, comes at the resolution of your data
+      (coarser for a large area), so you can draw small features from it.
+    </p>
+
     <h2>What happens to your data</h2>
     <ul>
       <li>A map from your own data is always private; the download link comes by e-mail.</li>

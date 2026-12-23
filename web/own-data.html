@@ -94,6 +94,13 @@ gdalwarp -te_srs EPSG:4326 -te W S E N -co COMPRESS=DEFLATE -co TILED=YES dsm_zd
       (klasifikace 2), povrch ze všech bodů, rozlišení 0,5 až 1 m.
     </p>
 
+    <h2>Vyplatí se jemnější data než 1 m?</h2>
+    <p>
+      Kresba mapy (vrstevnice, srázy, porost) se počítá v mřížce 1 m, takže se s jemnějšími daty změní jen málo.
+      Stínovaný reliéf terénu a povrchu ve složce <code>references/</code> ale dostanete v rozlišení vašich dat
+      (u velkého výřezu hrubší) a drobné tvary podle něj můžete dokreslit.
+    </p>
+
     <h2>Co se s daty stane</h2>
     <ul>
       <li>Mapa z vlastních dat je vždy soukromá, odkaz ke stažení přijde e-mailem.</li>
