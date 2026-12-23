@@ -5,6 +5,7 @@
 #
 #   id        krátký identifikátor
 #   enabled   false = záznam je připravený, ale nikde se neukazuje (adresa ještě neběží)
+#   beta      nepovinné: true = značka „beta“ za názvem ve všech odkazech (Petr 2026-12-23)
 #   sites     weby, které na projekt odkazují: podkladarna (česká), omapic (mezinárodní doména, i v češtině),
 #             stavitel, ohra, omapper, roznos
 #   url       https adresa podle jazyka stránky; chybějící jazyk = en, pak cs
@@ -33,6 +34,7 @@ projects:
 
   - id: omapper
     enabled: true
+    beta: true
     sites: [podkladarna, omapic, stavitel, ohra, roznos]
     name: {cs: "Mapař", en: "OMapper"}
     hint: {cs: "Mapování v terénu", en: "Field mapping"}
@@ -49,6 +51,7 @@ projects:
 
   - id: stavitel
     enabled: true
+    beta: true
     sites: [podkladarna, omapic, ohra, omapper, roznos]
     name: {cs: "Stavitel", en: "OCourse"}
     hint: {cs: "Stavba tratí", en: "Course planning"}
@@ -66,6 +69,7 @@ projects:
 
   - id: roznos
     enabled: true
+    beta: true
     sites: [podkladarna, omapic, stavitel, ohra, omapper]
     name: {cs: "Roznos", en: "OHang"}
     hint: {cs: "Rozdělení kontrol", en: "Control placing"}

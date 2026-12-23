@@ -68,3 +68,17 @@
     opacity: 1;
   }
 }
+
+/* Značka „beta“ za názvem projektu (``beta: true`` v seznamu), i mimo pruh v hlavičce. */
+.product-beta {
+  display: inline-block;
+  margin-left: 0.25em;
+  padding: 0 0.35em;
+  border: 1px solid var(--orange);
+  border-radius: 4px;
+  color: var(--orange-text);
+  font-size: 0.75em;
+  font-weight: 600;
+  line-height: 1.35;
+  vertical-align: 0.1em;
+}

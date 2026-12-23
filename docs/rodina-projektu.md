@@ -20,6 +20,8 @@ potřebuje jeho použití.
 - **Názvy (Petr 2026-12-23):** anglicky podle domény (OCourse, OHang, OGame, OMapper, Omapic), česky Stavitel, Roznos, O-Hra,
   Mapař, Podkladárna. V pruhu v hlavičce má každý název vysvětlivku (`hint` ze seznamu) v
   `<a href="…">OHang<span class="product-hint"> Control placing</span></a>`; vzhled je ve `family.css`.
+- **Beta (Petr 2026-12-23):** Stavitel, Roznos a Mapař jsou beta. V seznamu mají `beta: true`, v odkazech na ně stojí za názvem
+  `<span class="product-beta"> beta</span>` a stejně se označí i samy ve své hlavičce.
 - **Volné:** rozložení, ovládací prvky, velikosti, obrazovky aplikace (mapa, hra, práce v terénu), logo a odstín `--accent`
   (Podkladárna zelená, Stavitel tyrkysová, O-Hra modrá). Texty stránek ani komponenty se nesdílejí. Kde pruh na pracovní
   obrazovce překáží, stačí na úvodní stránce, na telefonu může být v nabídce.
