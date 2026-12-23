@@ -89,7 +89,7 @@ def test_bev_tiles_and_latest_date(monkeypatch):
     "bbox, source, vienna_keys",
     [
         ((16.365, 48.205, 16.375, 48.212), "at_fmzk", True),  # Innere Stadt
-        ((11.39, 47.26, 11.40, 47.27), "none", False),  # Innsbruck: FMZK a Luftbild jen ve Vídni
+        ((11.39, 47.26, 11.40, 47.27), "overture", False),  # Innsbruck: FMZK a Luftbild jen ve Vídni
     ],
 )
 def test_fmzk_and_vienna_templates_only_in_vienna(tmp_path, monkeypatch, bbox, source, vienna_keys):

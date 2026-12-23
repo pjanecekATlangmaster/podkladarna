@@ -1539,6 +1539,7 @@ const BUILD_STEP_LABELS = {
   "data GeoDanmark": t("web.js.step.geodanmark"),
   "data Planimetrics": t("web.js.step.planimetrics"),
   "data Catastro": t("web.js.step.catastro"),
+  "data Overture": t("web.js.step.overture"),
   "polohopis a vegetace": t("web.js.step.map_planimetry"),
   "silnice a cesty": t("web.js.step.map_roads"),
   "ploty, budovy a oliva": t("web.js.step.map_fences"),
@@ -1595,6 +1596,7 @@ const BACKGROUND_KEYS = {
   "Data GeoDanmark (Datafordeler)": "dk_geodanmark",
   "Planimetrics (NYC, Washington DC)": "us_city",
   "Data Catastro (DG Catastro)": "es_catastro",
+  "Budovy Overture Maps": "overture",
 };
 
 function backgroundLabel(name) {
@@ -1647,6 +1649,7 @@ const BUILD_SOURCE_LABELS = {
   dk_geodanmark: t("web.js.source.dk_geodanmark"),
   us_city: t("web.js.source.us_city"),
   es_catastro: t("web.js.source.es_catastro"),
+  overture: t("web.js.source.overture"),
   ruian: t("web.js.source.ruian"),
   aopk: t("web.js.source.aopk"),
   katastr: t("web.js.source.katastr"),
@@ -1666,7 +1669,7 @@ const NUTS_KRAJ = {
 /** Řádek o přípravě DTM na pozadí (DTM se připravuje souběžně; v plánu je krok „DTM kraje“ = čekání na ni před sestavením map). */
 function dtmBackgroundText(bg) {
   if (!bg) return "";
-  const foreign = { nl_bgt: "bgt", ch_av: "av", at_fmzk: "fmzk", de_sb: "sb", fr_pdv: "pdv", fr_bdtopo: "bdtopo", ee_etak: "etak", de_alkis: "alkis", sk_zbgis: "zbgis", pl_bdot10k: "bdot10k", be_grb: "grb", fi_hel: "ylre", us_city: "planimetrics", es_catastro: "catastro" }[bg.source];  // obdoba DTM v cizině (app/pipeline/technical_maps.py)
+  const foreign = { nl_bgt: "bgt", ch_av: "av", at_fmzk: "fmzk", de_sb: "sb", fr_pdv: "pdv", fr_bdtopo: "bdtopo", ee_etak: "etak", de_alkis: "alkis", sk_zbgis: "zbgis", pl_bdot10k: "bdot10k", be_grb: "grb", fi_hel: "ylre", us_city: "planimetrics", es_catastro: "catastro", overture: "overture" }[bg.source];  // obdoba DTM v cizině (app/pipeline/technical_maps.py)
   if (foreign) {
     if (bg.failed) return t(`web.js.${foreign}.failed`);
     return t(`web.js.${foreign}.text`, { n: bg.objects || 0, dur: formatDuration(bg.seconds) || "0 s" });

@@ -45,17 +45,24 @@ def elevation_source(options: dict | None) -> str:
 
 TECHNICAL_MAP_CZ = "cz_dtm"
 TECHNICAL_MAP_NONE = "none"
+TECHNICAL_MAP_OVERTURE = "overture"  # jen budovy, které v OSM chybí (``overture_buildings``)
 
 
 def technical_map_source(options: dict | None) -> str:
-    """Obdoba české DTM pro kresbu: ``cz_dtm`` (DMVS ČÚZK), ``nl_bgt`` (BGT, PDOK) nebo ``none`` (jen OSM)."""
+    """Obdoba české DTM pro kresbu: ``cz_dtm`` (DMVS ČÚZK), ``nl_bgt`` (BGT, PDOK) nebo ``none`` (jen OSM).
+
+    Mimo Česko, kde technická mapa není, doplní budovy Overture Maps (``overture``, Petr 2026-12-23)."""
     country = job_country(options)
     if country is None:
         return TECHNICAL_MAP_CZ if job_country_code(options) == DEFAULT_COUNTRY else TECHNICAL_MAP_NONE
     if not country.technical_map_covers((options or {}).get("bbox_wgs84")):
         # technická mapa jen pro část země (Plan de voirie = Paříž), výřez mimo: náhradní zdroj (BD TOPO) nebo OSM
-        return country.technical_map_outside or TECHNICAL_MAP_NONE
-    return country.technical_map or TECHNICAL_MAP_NONE
+        source = country.technical_map_outside
+    else:
+        source = country.technical_map
+    if source and source != TECHNICAL_MAP_NONE:
+        return source
+    return TECHNICAL_MAP_NONE if country.cz_sources else TECHNICAL_MAP_OVERTURE
 
 
 # Země běžícího jobu pro kód bez ``options`` (ortofoto ČÚZK, filtry kresby); proces jobu je vyhrazený a potomci
@@ -121,6 +128,15 @@ def citation(options: dict | None = None) -> str:
     return text
 
 
+# Citace podle docs.overturemaps.org/attribution (téma budov); OSM má v ``attribution`` země vlastní řádek.
+OVERTURE_LINE = (
+    "Buildings missing in OSM: © OpenStreetMap contributors, Overture Maps Foundation (ODbL), incl. Google Open Buildings "
+    "(CC BY 4.0), Microsoft Global ML Building Footprints (ODbL), Esri Community Maps contributors (CC BY 4.0), "
+    "Qian Shi et al., doi:10.5281/zenodo.8174931 (CC BY 4.0), work derived from BTN 2024 ign.es (CC BY 4.0), "
+    "City of Vancouver (OGL – Vancouver); modified."
+)
+
+
 def attribution_lines(options: dict | None = None) -> tuple[str, ...]:
     """Zdroje dat s licencí, jak je vyžadují místní servery (prázdné = české znění).
 
@@ -138,6 +154,8 @@ def attribution_lines(options: dict | None = None) -> tuple[str, ...]:
     if user_elevation(options):
         # Výšky nejsou ze zdroje země; ostatní zdroje (technická mapa, šablony, OSM) platí dál.
         lines = (USER_ELEVATION_LINE, *(ln for ln in lines if not ln.startswith("Elevation:")))
+    if country.uses_overture and (options is None or technical_map_source(options) == TECHNICAL_MAP_OVERTURE):
+        lines = (*lines, OVERTURE_LINE)
     return lines
 
 

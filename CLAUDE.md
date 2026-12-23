@@ -588,6 +588,12 @@ Ruční test po deployi (job s testovacími daty, preset např. Sprint, stažen�
   (zdroje + celé SHA) přes `install` jen bez běžícího jobu, zmizelé vrátí, po selhání jobu s opravou (mimo `source_outage`) ji vrátí
   a commit nezkouší znovu; e-mail na `FEEDBACK_TO`, stav `/api/health` → `source_fixes`, vypínač `SOURCE_FIXES_AUTO=0`.
   Postup opravy: PR s opravou → review → merge; pak záznam do `source_fixes.yaml` (malý PR, nebo druhý commit v témže PR s SHA prvního), takový PR merguje Petr (i z telefonu).
+- **Budovy z Overture Maps** (4.63.0, Petr 2026-12-23: „jen jako doplněk“, všude bez technické mapy; `app/pipeline/overture_buildings.py`):
+  mimo Česko, kde země (nebo výřez) nemá technickou mapu, vrátí `technical_map_source` `overture` (v `countries.yaml` zůstává `none`).
+  Bere se jen budova bez zdroje OSM; zapisuje se jen `dtm/buildings.json`, cesty, ploty a plochy se kreslí jako dosud. `finalize` před
+  skládáním map: společný posun podle DSM − DTM (Microsoft v Sandě ~4 m k jihu), budova bez výšky pryč (ne u `OLD_SURFACE` = Santa
+  Catarina 2010–2012 a kde povrch budovy neukazuje, Finsko), na OSM budově nebo přes OSM silnici pryč. GeoParquet po částech přes HTTP
+  (`pyarrow` < 22 kvůli NumPy 1), 4 km² 2–14 MB. Volba `dtm=0` vypne. Měření: přehled zdrojů kap. 0.10.
 - **Poznámky k povolení vstupu do terénu** (4.54.0, Petr 2026-11-18 a 2026-12-17, `app/pipeline/permit_notes.py`, volba
   `output_permits`, výchozí vypnuto): složka `povoleni/` (`permits/`) v ZIPu se stránkou HTML a v Česku `parcely.csv`. Česko z RÚIAN
   MapServeru (obce, MČ, KÚ, ORP = orgán státní správy lesů, kraj, chráněná území 30–67 s odkazem AOPK a orgánem, parcely s odkazem do

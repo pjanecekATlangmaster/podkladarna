@@ -135,6 +135,13 @@ class Country:
     def has_technical_map(self) -> bool:
         return self.technical_map not in ("", "none")
 
+    @property
+    def uses_overture(self) -> bool:
+        """Doplňují se někde v zemi budovy z Overture Maps (území bez technické mapy, ne Česko)?"""
+        if self.cz_sources:
+            return False
+        return not self.has_technical_map or bool(self.technical_map_area and not self.technical_map_outside)
+
     def job_crs(self, bbox=None) -> str:
         """CRS jobu: ``crs`` země, u ``UTM-NAD83`` (USA) zóna NAD83 / UTM podle středu výřezu (EPSG:269xx)."""
         if self.crs.upper() == UTM_NAD83:
