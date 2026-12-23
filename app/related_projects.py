@@ -49,14 +49,16 @@ def projects(lang: str, *, intl: bool = False) -> list[dict[str, str]]:
         if item.get("enabled") is not True or site not in (item.get("sites") or ()):
             continue
         project = {field: _text(item.get(field), lang) for field in _TEXT_FIELDS}
+        project["beta"] = item.get("beta") is True
         if project["name"] and project["url"].startswith("https://"):
             out.append(project)
     return out
 
 
 def _link(project: dict[str, str], hint: bool = False) -> str:
+    beta = '<span class="product-beta"> beta</span>' if project["beta"] else ""
     tip = f'<span class="product-hint"> {escape(project["hint"])}</span>' if hint and project["hint"] else ""
-    return f'<a href="{escape(project["url"])}" target="_blank" rel="noopener">{escape(project["name"])}{tip}</a>'
+    return f'<a href="{escape(project["url"])}" target="_blank" rel="noopener">{escape(project["name"])}{beta}{tip}</a>'
 
 
 def header_html(lang: str, *, intl: bool = False) -> str:

@@ -39,8 +39,8 @@ def test_enabled_entries_are_complete():
 @pytest.mark.parametrize(
     "host, query, shown, hidden",
     [
-        ("podkladarna.kibos.link", "", ["https://mapar.kibos.link/", ">Mapař</a>", "https://stavitel.kibos.link/", "https://ohra.kibos.link/", "https://roznos.kibos.link/", "https://omapic.ulvi.app/?lang=cs", "Další nástroje:"], []),
-        ("example.eu", "", ["https://ocourse.ulvi.app/", "https://omapper.ulvi.app/", "https://ogame.ulvi.app/", "https://ohang.ulvi.app/", '>OHang<span class="product-hint"> Control placing</span></a>', ">OCourse</a>", ">OGame</a>", "More tools:"], ["omapic.ulvi.app/?lang", ">Stavitel", ">O-Hra", "stavitel.kibos.link", "mapar.kibos.link", "ohra.kibos.link", "roznos.kibos.link", "Podkladárna</a>"]),
+        ("podkladarna.kibos.link", "", ["https://mapar.kibos.link/", '>Mapař<span class="product-beta"> beta</span></a>', '>Stavitel<span class="product-beta"> beta</span></a>', '>Roznos<span class="product-beta"> beta</span></a>', ">O-Hra</a>", "https://stavitel.kibos.link/", "https://ohra.kibos.link/", "https://roznos.kibos.link/", "https://omapic.ulvi.app/?lang=cs", "Další nástroje:"], []),
+        ("example.eu", "", ["https://ocourse.ulvi.app/", "https://omapper.ulvi.app/", "https://ogame.ulvi.app/", "https://ohang.ulvi.app/", '>OHang<span class="product-beta"> beta</span><span class="product-hint"> Control placing</span></a>', '>OCourse<span class="product-beta"> beta</span></a>', ">OGame</a>", "More tools:"], ["omapic.ulvi.app/?lang", ">Stavitel", ">O-Hra", "stavitel.kibos.link", "mapar.kibos.link", "ohra.kibos.link", "roznos.kibos.link", "Podkladárna</a>"]),
         ("example.eu", "?lang=cs", ["https://stavitel.kibos.link/", "https://mapar.kibos.link/", "https://ohra.kibos.link/", "https://roznos.kibos.link/", "Další nástroje:"], ["omapic.ulvi.app/?lang", "Podkladárna</a>"]),
     ],
 )
