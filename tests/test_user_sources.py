@@ -240,6 +240,7 @@ def test_elevation_source_only_outside_cz(monkeypatch, country, kinds, expected,
     assert country_profile.elevation_source({"country": country}) != "user_upload"
 
 
+@needs_gdal
 def test_mixed_provider_offsets_only_country_half(data_dir, monkeypatch):
     """Vlastní terén + povrch země: druhou polovinu dodá zdroj země, posun kvazigeoidu se vlastního kusu netýká."""
     from app import settings
@@ -295,6 +296,9 @@ def test_api_rejects_when_disabled_or_in_czech(client, monkeypatch):
 
 def test_api_creates_private_job_and_skips_coverage_block(client, monkeypatch):
     import app.main as main
+    from app import rate_limit
+
+    monkeypatch.setattr(rate_limit, "MAX_PRIVATE_JOBS_PER_EMAIL_DAY", 0)  # tři joby na jeden e-mail; limit má svoje testy
 
     monkeypatch.setenv("COUNTRIES_BETA", "FR")
     monkeypatch.setenv("SITES", "testserver=cs:free:*")
