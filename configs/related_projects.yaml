@@ -12,13 +12,28 @@
 #
 # Pořadí záznamů = pořadí na webu. Omapic na Podkladárnu neodkazuje (Petr 2026-11-19), opačně ano.
 projects:
+  # Zatím jen česky (2026-12-23). Až bude anglicky, přidat do sites intl.
+  - id: omapper
+    enabled: true
+    sites: [cz]
+    name: OMapper
+    url:
+      cs: "https://omapper.ulvi.app/"
+    role: {cs: "mapování v terénu", en: "field mapping"}
+    text:
+      cs: "úpravy mapy .omap přímo v terénu, v prohlížeči telefonu nebo tabletu"
+      en: "edit an .omap map in the field, in the browser of a phone or tablet"
+    after_map:
+      cs: "Mapu .omap můžete v terénu upravovat přímo v prohlížeči, v nástroji"
+      en: "You can edit the .omap map in the field right in the browser with"
+
   - id: stavitel
     enabled: true
     sites: [cz, intl]
     name: Stavitel
     url:
       cs: "https://stavitel.kibos.link/"
-      en: "https://stavitel.kibos.link/?lang=en"
+      en: "https://ocourse.ulvi.app/"
     role: {cs: "tratě", en: "courses"}
     text:
       cs: "navrhne tréninkové tratě nad hotovou mapou, s exportem do Purple Penu a PDF"
@@ -28,13 +43,14 @@ projects:
       cs: "Až mapu ověříte a domapujete v terénu, tréninkové tratě na ní navrhne"
       en: "Once you have checked and finished the map in the field, plan training courses on it with"
 
-  # Zatím jen česky; až poběží anglická verze na ulvi.app, přidat adresu en a do sites intl.
+  # ogame.ulvi.app běží, ale hra umí jen česky (2026-12-23). Až bude anglicky, přidat do sites intl.
   - id: ohra
     enabled: true
     sites: [cz]
     name: O-hra
     url:
       cs: "https://ohra.kibos.link/"
+      en: "https://ogame.ulvi.app/"
     role: {cs: "proběhnout si je", en: "run them"}
     text:
       cs: "orientační běh ve 3D, trať si proběhnete jen s mapou a buzolou"
@@ -52,12 +68,14 @@ projects:
       cs: "stejné podklady pro mapy v zahraničí"
       en: "the same base maps for other countries"
 
-  # Připravené: doplnit adresu a zapnout (enabled: true), až poběží.
+  # Připravené: ohang.ulvi.app zatím otevře celého Stavitele, ne roznos (2026-12-23). Zapnout (enabled: true),
+  # až tam bude vlastní stránka, a doplnit českou adresu.
   - id: roznos
     enabled: false
     sites: [cz, intl]
     name: {cs: "Roznos", en: "Control placing"}
-    url: {}
+    url:
+      en: "https://ohang.ulvi.app/"
     role: {cs: "roznos kontrol", en: "placing controls"}
     text:
       cs: "provede vás v terénu při roznášení kontrol"
