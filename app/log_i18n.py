@@ -176,6 +176,11 @@ PHRASES: tuple[tuple[str, str], ...] = (
     ("z leteckých snímků, Brazílie", "from aerial images, Brazil"),
     ("celostátní mozaika LiDARu, Nový Zéland", "national LiDAR mosaic, New Zealand"),
     ("vlastních dat zadavatele", "the requester's own data"),
+    ("vlastní data zadavatele", "the requester's own data"),
+    ("(terén) a ", "(terrain) and "),
+    ("(povrch) a ", "(surface) and "),
+    ("(terén)", "(terrain)"),
+    ("(povrch)", "(surface)"),
     ("výška porostu", "canopy height"),
     ("porost = menší ze zimního lidaru a letních snímků", "canopy = lower of winter LiDAR and summer imagery"),
     ("povrch z letních snímků", "surface from summer imagery"),
@@ -565,6 +570,29 @@ RULES: tuple[tuple[str, str], ...] = (
     ("Stahuji výšková data ({s|p}): terén a povrch jako rastr…",
      "Downloading elevation data ({s}): terrain and surface as raster…"),
     ("Terén z rastru: {p}% buněk s daty, rozlišení {r} m", "Terrain from raster: {p}% of cells with data, resolution {r} m"),
+    ("Výšky: vlastní data zadavatele – terén {a|p}; povrch {b|p}. Použijí se jen pro tuto mapu a po jejím doběhnutí se smažou.",
+     "Elevation: the requester's own data – terrain {a}; surface {b}. Used only for this map and deleted when it finishes."),
+    ("Výšky: vlastní data zadavatele – terén {a|p}. Použijí se jen pro tuto mapu a po jejím doběhnutí se smažou.",
+     "Elevation: the requester's own data – terrain {a}. Used only for this map and deleted when it finishes."),
+    ("Výšky: vlastní data zadavatele – povrch {b|p}. Použijí se jen pro tuto mapu a po jejím doběhnutí se smažou.",
+     "Elevation: the requester's own data – surface {b}. Used only for this map and deleted when it finishes."),
+    ("Vlastní data: terén a povrch výškově sedí (rozdíl na holé zemi {s} m)",
+     "Own data: terrain and surface heights agree (difference on bare ground {s} m)"),
+    ("Vlastní data: povrch ležel na holé zemi {s} m od terénu, pro výšku porostu srovnáno; terén a povrch mají nejspíš "
+     "jiný výškový systém, zkontrolujte nadmořské výšky",
+     "Own data: on bare ground the surface was {s} m from the terrain, aligned for the vegetation height; the terrain and "
+     "surface probably use different height systems, check the elevations"),
+    ("Vlastní data: povrch ležel na holé zemi {s} m od terénu, pro výšku porostu srovnáno",
+     "Own data: on bare ground the surface was {s} m from the terrain, aligned for the vegetation height"),
+    ("Vlastní data: soulad výšek terénu a povrchu nejde ověřit (ve výřezu není dost holé rovné země) – zkontrolujte "
+     "v mapě porost",
+     "Own data: the terrain and surface heights could not be compared (not enough bare flat ground in the area) – check "
+     "the vegetation in the map"),
+    ("Výškové modely: zdroj {z|p} pro výřez nemá model povrchu – vegetace se kreslí z OSM (les bílý, louky, vřesoviště "
+     "a křoviny podle OSM), bez výšky porostu",
+     "Elevation models: source {z} has no surface model for the area – vegetation is drawn from OSM (white forest; "
+     "meadows, heath and scrub from OSM), without canopy height"),
+    ("Vlastní výšková data zadavatele smazána.", "The requester's own elevation data deleted."),
     ("Výšky převedeny z elipsoidických na národní systém (kvazigeoid {r} m).",
      "Heights converted from ellipsoidal to the national system (quasigeoid {r} m)."),
     ("Povrch = {a} + menší z výšek zimního {b} (ALS) a letního {c} (snímky)",

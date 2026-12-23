@@ -24,14 +24,18 @@ from app.download_cache import (
 )
 from app.pipeline.contours_gdal import generate_job_contours, qa_contours_vs_shared_dem
 from app.pipeline.country_profile import (
+    country_elevation_used,
     ELEVATION_CZ,
+    ELEVATION_USER,
     elevation_source,
     job_country,
     job_country_code,
     process_uses_cz_sources,
     set_process_country,
+    surface_source,
     TECHNICAL_MAP_OVERTURE,
     technical_map_source,
+    user_source_kinds,
     uses_cz_sources,
 )
 from app.pipeline.dem_prep import SurfacesPrep, start_job_surfaces
@@ -283,7 +287,12 @@ def country_sources_line(options: dict) -> str:
     spec = foreign_technical_map(tech)
     drawing = f"OSM a {spec.short}" if spec is not None else "OSM"
     elevation = elevation_source(options)
-    heights = ELEVATION_LABELS.get(elevation, elevation)
+    if "+" in elevation:  # zadavatel dodal jen terén, nebo jen povrch
+        own, ours = ("terén", "povrch") if user_source_kinds(options) == ("dtm",) else ("povrch", "terén")
+        rest = elevation.split("+", 1)[1]
+        heights = f"{ELEVATION_LABELS['user_upload']} ({own}) a {ELEVATION_LABELS.get(rest, rest)} ({ours})"
+    else:
+        heights = ELEVATION_LABELS.get(elevation, elevation)
     return f"Země výřezu: {name} – kresba z {drawing}, výšky z {heights}."
 
 def start_vector_prefetch(
@@ -1339,8 +1348,8 @@ def run_job_pipeline(
     veg_texture = bool(bbox) and not cz_sources and not job_has_sprint(preset_id, options)
     # Zimní výšky bez listí (``green: leafoff``): zrnitost až po OSM jen ve stálezeleném porostu; nízký porost v lese bílý.
     veg_country = job_country(options)
-    # Vlastní data zadavatele nejsou národní zdroj země: zeleň jako u běžného laseru (bez leafoff / understory).
-    veg_green = "laser" if options.get("user_sources") else (veg_country.green if veg_country is not None else None)
+    # Vlastní povrch zadavatele není národní zdroj země: zeleň jako u běžného laseru (bez leafoff / understory).
+    veg_green = "laser" if surface_source(options) == ELEVATION_USER else (veg_country.green if veg_country is not None else None)
     veg_leafoff = bool(bbox) and not cz_sources and veg_green == "leafoff"
     leafoff_texture = bool(veg_texture) and veg_leafoff
     if veg_leafoff or veg_green == "plain":
@@ -1530,7 +1539,7 @@ def run_job_pipeline(
     progress.finish_all()
     resolve_source_issues(pending_source_issues, log, raw_log)
     issues.report()
-    if not cz_sources and not options.get("user_sources"):
+    if not cz_sources and country_elevation_used(options):
         # Petr 2026-11-22: stáří a druh dat zopakovat i na konci (web ho ukáže u hotového jobu z ``data_notes.job_lines``).
         from app import data_notes
 
@@ -1750,7 +1759,7 @@ def _package_output(
                 if dtm_out is not None and technical_map_source(options) == TECHNICAL_MAP_OVERTURE:
                     # Budovy Overture se srovnají a vyberou až podle hotového OSM a výšek.
                     try:
-                        overture_buildings.finalize(kp_cwd, elevation=elevation_source(options), log=log)
+                        overture_buildings.finalize(kp_cwd, elevation=surface_source(options), log=log)
                     except Exception as exc:
                         log_issue(log, f"Technická mapa Overture: budovy se nepodařilo doplnit ({type(exc).__name__})")
                 if progress is not None and (dtm_out is None or dtm_prefetch.failed):

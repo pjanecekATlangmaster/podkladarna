@@ -748,6 +748,14 @@ legend {
 }
 .user-sources-row label { margin: 0; }
 .user-sources-row input[type="file"] { max-width: 100%; }
+.user-sources-field { display: grid; gap: 0.5rem; justify-items: start; min-width: 0; }
+.segmented { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.segmented[hidden] { display: none; }
+.segmented label { position: relative; font-weight: 500; cursor: pointer; }
+.segmented input { position: absolute; opacity: 0; }
+.segmented span { display: block; padding: 0.35rem 0.7rem; }
+.segmented input:checked + span { background: var(--green); color: #fff; }
+.segmented input:focus-visible + span { outline: 2px solid #1a5fb4; outline-offset: -3px; }
 .user-sources-status { font-weight: 600; }
 .user-sources-status:empty { display: none; }
 .user-sources-status.warn { color: #a33; }

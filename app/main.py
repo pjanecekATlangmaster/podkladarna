@@ -568,6 +568,20 @@ def own_data_offered(request: Request) -> bool:
     return user_sources.enabled() and intl_site(request) and not paid_flow.active_for(request)
 
 
+def _user_source_row_html(kind: str) -> str:
+    """Terén / povrch v kartě vlastních výšek: vlastní soubor, nebo ho dodá Omapic (mimo pokryté země bez povrchu)."""
+    return f"""<div class="user-sources-row" data-kind="{kind}">
+              <label for="user_{kind}" id="user-{kind}-label">{{{{h:web.page.user_sources.{kind}}}}}</label>
+              <div class="user-sources-field">
+                <div class="segmented" role="radiogroup" aria-labelledby="user-{kind}-label">
+                  <label><input type="radio" name="user_{kind}_ui" value="auto" /><span data-auto-label>{{{{h:web.page.user_sources.choice_auto}}}}</span></label>
+                  <label><input type="radio" name="user_{kind}_ui" value="own" checked /><span>{{{{h:web.page.user_sources.own_file}}}}</span></label>
+                </div>
+                <input type="file" name="user_{kind}" id="user_{kind}" accept=".tif,.tiff,image/tiff" multiple />
+              </div>
+            </div>"""
+
+
 def user_sources_form_html(request: Request, lang: str) -> str:
     """Karta s nahráním vlastních výšek zadavatele (``app.user_sources``) pod mapou výřezu: jen Omapic
     (doména i pro jiné země), se zapnutým ``USER_SOURCES`` a mimo placenou objednávku. Česká doména beze změny.
@@ -578,16 +592,10 @@ def user_sources_form_html(request: Request, lang: str) -> str:
     limits = html_escape(
         i18n.t("web.page.user_sources.limits", lang, max=mb, files=user_sources.MAX_FILES_PER_KIND)
     )
+    rows = "\n            ".join(_user_source_row_html(kind) for kind in user_sources.KINDS)
     return f"""<fieldset class="user-sources" id="user-sources" data-max-mb="{mb}" data-max-files="{user_sources.MAX_FILES_PER_KIND}" aria-label="{{{{t:web.page.user_sources.title}}}}" disabled hidden>
             <div class="user-sources-lead" id="user-sources-lead" aria-live="polite"></div>
-            <div class="user-sources-row">
-              <label for="user_dtm">{{{{h:web.page.user_sources.dtm}}}}</label>
-              <input type="file" name="user_dtm" id="user_dtm" accept=".tif,.tiff,image/tiff" multiple />
-            </div>
-            <div class="user-sources-row">
-              <label for="user_dsm">{{{{h:web.page.user_sources.dsm}}}}</label>
-              <input type="file" name="user_dsm" id="user_dsm" accept=".tif,.tiff,image/tiff" multiple />
-            </div>
+            {rows}
             <p class="hint">{limits} <a href="/own-data" target="_blank" rel="noopener">{{{{h:web.page.user_sources.guide}}}}</a></p>
             <details class="hint-more"><summary>{{{{h:web.page.user_sources.more}}}}</summary>
               <label>{{{{h:web.page.user_sources.epsg}}}}
@@ -1859,8 +1867,8 @@ async def api_create_job(request: Request):
             raise HTTPException(400, i18n.Msg("api.job.upload_unsupported"))
         if not api_client and paid_flow.active_for(request):
             raise HTTPException(400, i18n.Msg("api.user_sources.paid_unsupported"))
-        if not all(user_uploads.values()):
-            raise HTTPException(400, i18n.Msg("api.user_sources.both_required"))
+        if not user_uploads["dtm"] and job_country.elevation in (None, "", "none"):
+            raise HTTPException(400, i18n.Msg("api.user_sources.terrain_required"))
         if any(len(files) > user_sources.MAX_FILES_PER_KIND for files in user_uploads.values()):
             raise HTTPException(400, i18n.Msg("api.user_sources.too_many_files", max=user_sources.MAX_FILES_PER_KIND))
         try:
@@ -1874,7 +1882,9 @@ async def api_create_job(request: Request):
     probe = await run_in_threadpool(
         _area_probe, job_country, bbox, area_probe.JOB_DEADLINE_S, include_dtm=not bbox_exceeds_limit(*bbox)
     )
-    if probe.get("block") is not None and not has_user_sources:  # s vlastními daty pokrytí zdroje země nerozhoduje
+    # Jen s vlastním terénem i povrchem (nebo mimo nabízené země) pokrytí a výpadek zdroje země nerozhoduje.
+    own_only = has_user_sources and (all(user_uploads.values()) or job_country.code == countries.OWN_DATA_COUNTRY)
+    if probe.get("block") is not None and not own_only:
         raise HTTPException(400, probe["block"])
     width_km, height_km = bbox_size_km(*bbox)
     if bbox_exceeds_limit(*bbox):
@@ -2063,7 +2073,7 @@ async def api_create_job(request: Request):
         options["site"] = _site.host
     # Země výřezu (jeden CRS a sada zdrojů); přesah za hranici se kreslí jen z OSM.
     options["country"] = job_country.code
-    if probe.get("verdict") in ("ok", "warn") and not has_user_sources:
+    if probe.get("verdict") in ("ok", "warn") and not own_only:
         options["area_probe"] = area_probe.job_summary(probe)
     if countries.outside_share(country_share) > 0:
         options["outside_share"] = countries.outside_share(country_share)
@@ -2117,7 +2127,7 @@ async def api_create_job(request: Request):
     outage = await run_in_threadpool(
         source_gate.check,
         job_country.code,
-        has_fallback=has_user_sources or bool(options.get("reused_from")),
+        has_fallback=own_only or bool(options.get("reused_from")),
     )
     if outage is not None:
         raise HTTPException(503, outage["message"])
@@ -2140,6 +2150,7 @@ async def api_create_job(request: Request):
         except user_sources.UserSourceError as exc:
             raise _user_source_error(exc) from exc
         options["user_sources"] = True
+        options["user_source_kinds"] = [kind for kind in user_sources.KINDS if user_uploads[kind]]
     # Job s vlastními daty se s jiným nikdy neslučuje (stejný výřez neznamená stejná data).
     # Ukázka nesmí převzít cizí (i soukromý) job se stejným výřezem.
     dup = None if (has_user_sources or sample_job) else db.find_duplicate_active_job(options)
@@ -2181,10 +2192,12 @@ async def api_create_job(request: Request):
     if user_info:
         # Jen technické údaje – žádné názvy souborů ani metadata z TIFF tagů.
         log(
-            "Výšky: vlastní data zadavatele – terén "
-            + user_info["dtm"].log_text()
-            + "; povrch "
-            + user_info["dsm"].log_text()
+            "Výšky: vlastní data zadavatele – "
+            + "; ".join(
+                f"{label} {user_info[kind].log_text()}"
+                for kind, label in (("dtm", "terén"), ("dsm", "povrch"))
+                if kind in user_info
+            )
             + ". Použijí se jen pro tuto mapu a po jejím doběhnutí se smažou."
         )
 

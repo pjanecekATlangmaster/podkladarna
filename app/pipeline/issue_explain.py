@@ -16,6 +16,7 @@ from app.i18n import SOURCE_LANG, t
 SEVERE = "severe"  # mapa je neúplná nebo chybná
 MISSING = "missing"  # chybí podkladová vrstva / doplněk, mapa je v pořádku
 OTHER = "other"  # ostatní / informační
+NOTE = "note"  # nic nechybí, ale uživatel má výsledek zkontrolovat; ``what`` je celá věta
 
 # Doporučený postup (pořadí = síla doporučení, vybírá se nejsilnější).
 CONTACT = "contact"
@@ -55,6 +56,8 @@ class Explained:
 # (vzor na začátku hlášky, kategorie, co chybí – lidsky, postup).
 # Pořadí rozhoduje: první shoda vyhrává.
 _RULES: tuple[tuple[str, str, str, str], ...] = (
+    (r"Vlastní data: povrch ležel", NOTE, "own_shift", NONE),
+    (r"Vlastní data: soulad výšek", NOTE, "own_unverified", NONE),
     (r"OSM 501\b", SEVERE, "osm_paved", RETRY),
     (r"OSM:.*dlaždic", SEVERE, "osm_tiles", RETRY),
     (r"OSM:", SEVERE, "osm", RETRY),
@@ -135,14 +138,14 @@ def user_summary(issues: list[str], lang: str = "cs") -> str:
         return ""
     severe = _unique(e.what for e in items if e.category == SEVERE)
     missing = _unique(e.what for e in items if e.category == MISSING)
-    parts: list[str] = []
+    parts = _unique(e.what for e in items if e.category == NOTE)
     if severe:
         parts.append(t("issue.summary.severe", lang, items=", ".join(severe)))
         if missing:
             parts.append(t("issue.summary.severe_missing", lang, items=", ".join(missing)))
     elif missing:
         parts.append(t("issue.summary.missing", lang, items=", ".join(missing)))
-    else:
+    elif any(e.category == OTHER for e in items):
         parts.append(t("issue.summary.minor", lang))
     advice = min((e.advice for e in items), key=_ADVICE_ORDER.index)
     if advice == REPORT and severe:

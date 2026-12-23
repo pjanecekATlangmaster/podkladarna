@@ -39,8 +39,31 @@ def elevation_source(options: dict | None) -> str:
     if country is None:
         return ELEVATION_CZ if job_country_code(options) == DEFAULT_COUNTRY else ELEVATION_NONE
     if (options or {}).get("user_sources") and job_country_code(options) != DEFAULT_COUNTRY:
-        return ELEVATION_USER  # vlastní data zadavatele (app.user_sources), jen mimo Česko
+        # vlastní data zadavatele (app.user_sources), jen mimo Česko; druhou polovinu dodá zdroj země, má-li ho
+        if len(user_source_kinds(options)) < 2 and country.elevation not in (None, "", ELEVATION_NONE):
+            return f"{ELEVATION_USER}+{country.elevation}"
+        return ELEVATION_USER
     return country.elevation or ELEVATION_NONE
+
+
+def user_source_kinds(options: dict | None) -> tuple[str, ...]:
+    """Co nahrál zadavatel: ``dtm``, ``dsm`` (joby před 4.66 bez ``user_source_kinds`` obojí), bez vlastních dat nic."""
+    opts = options or {}
+    if not opts.get("user_sources"):
+        return ()
+    return tuple(k for k in ("dtm", "dsm") if k in (opts.get("user_source_kinds") or ("dtm", "dsm")))
+
+
+def country_elevation_used(options: dict | None) -> bool:
+    """Dodává aspoň část výšek (terén nebo povrch) zdroj země?"""
+    return elevation_source(options) != ELEVATION_USER
+
+
+def surface_source(options: dict | None) -> str:
+    """Zdroj modelu povrchu: vlastní data zadavatele, jinak zdroj země."""
+    if "dsm" in user_source_kinds(options):
+        return ELEVATION_USER
+    return elevation_source(options).split("+")[-1]
 
 
 TECHNICAL_MAP_CZ = "cz_dtm"
@@ -78,6 +101,14 @@ JOB_USER_ELEVATION_ENV = "PODKLADARNA_JOB_USER_ELEVATION"
 JOB_CS_INTL_ENV = "PODKLADARNA_JOB_CS_INTL_URL"
 
 
+def _user_elevation_state(options: dict | None) -> str:
+    """``all`` = výšky jen od zadavatele, ``dtm`` / ``dsm`` = ten kus od něj a druhý ze zdroje země, jinak prázdné."""
+    source = elevation_source(options)
+    if source.split("+")[0] != ELEVATION_USER:
+        return ""
+    return "all" if source == ELEVATION_USER else user_source_kinds(options)[0]
+
+
 def set_process_country(options: dict | None) -> str:
     """Země (a jazyk výstupu) běžícího jobu do proměnných procesu."""
     from app.pipeline.colophon import JOB_SITE_URL_ENV
@@ -86,7 +117,7 @@ def set_process_country(options: dict | None) -> str:
     code = job_country_code(options)
     os.environ[JOB_COUNTRY_ENV] = code
     os.environ[JOB_LANG_ENV] = zip_lang(options)
-    os.environ[JOB_USER_ELEVATION_ENV] = "1" if elevation_source(options) == ELEVATION_USER else ""
+    os.environ[JOB_USER_ELEVATION_ENV] = _user_elevation_state(options)
     os.environ[JOB_CS_INTL_ENV] = cs_intl_site_url(options)
     os.environ[JOB_SITE_URL_ENV] = intl_site_url(options)  # tiráž .omap (Omapic s adresou webu)
     return code
@@ -112,11 +143,11 @@ USER_ELEVATION_LINE = (
 USER_ELEVATION_SHORT = "elevation: map author's own data"
 
 
-def user_elevation(options: dict | None = None) -> bool:
-    """Výšky jobu (nebo běžícího procesu) jsou vlastní data zadavatele."""
+def user_elevation(options: dict | None = None) -> str:
+    """Výšky jobu (nebo běžícího procesu) od zadavatele: ``all``, ``dtm``, ``dsm``, nebo prázdné."""
     if options is None:
-        return bool(os.environ.get(JOB_USER_ELEVATION_ENV))
-    return elevation_source(options) == ELEVATION_USER
+        return os.environ.get(JOB_USER_ELEVATION_ENV, "")
+    return _user_elevation_state(options)
 
 
 def citation(options: dict | None = None) -> str:
@@ -152,8 +183,13 @@ def attribution_lines(options: dict | None = None) -> tuple[str, ...]:
     year, day = str(today.year), today.isoformat()
     lines = tuple(line.replace("[data year]", year).replace("[data date]", day) for line in country.attribution)
     if user_elevation(options):
-        # Výšky nejsou ze zdroje země; ostatní zdroje (technická mapa, šablony, OSM) platí dál.
-        lines = (USER_ELEVATION_LINE, *(ln for ln in lines if not ln.startswith("Elevation:")))
+        # Výšky nejsou ze zdroje země; ostatní zdroje (technická mapa, šablony, OSM) platí dál. Dodal-li zadavatel jen
+        # terén nebo jen povrch, zůstává i citace zdroje země.
+        part = {"dtm": "Elevation (terrain):", "dsm": "Elevation (surface):"}.get(user_elevation(options))
+        if part:
+            lines = (USER_ELEVATION_LINE.replace("Elevation:", part, 1), *lines)
+        else:
+            lines = (USER_ELEVATION_LINE, *(ln for ln in lines if not ln.startswith("Elevation:")))
     if country.uses_overture and (options is None or technical_map_source(options) == TECHNICAL_MAP_OVERTURE):
         lines = (*lines, OVERTURE_LINE)
     return lines

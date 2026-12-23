@@ -2130,12 +2130,44 @@ function ownDataMode() {
   return userSourcesAvailable() && (elevationChoice === "own" || ownDataRequired());
 }
 
-/** Vybrané soubory podle druhu: [terén[], povrch[]] (jeden soubor nebo víc dlaždic). */
+// Přepínač „stáhne Omapic / vlastní soubor“ u terénu a povrchu; bez kliknutí rozhodne výřez (userSourceOwn).
+const userSourceChoice = {};
+
+/** Výřez v zemi, kde druhou polovinu výšek umíme stáhnout. */
+function userSourcesCovered() {
+  return Boolean(lastSheets && !ownDataRequired());
+}
+
+/** Dodá tento druh (dtm / dsm) zadavatel? Terén mimo pokryté země vždy, povrch v pokryté zemi jen na přání. */
+function userSourceOwn(kind) {
+  if (kind === "dtm" && ownDataRequired()) return true;
+  if (userSourceChoice[kind]) return userSourceChoice[kind] === "own";
+  const input = document.getElementById(`user_${kind}`);
+  return kind === "dtm" || !userSourcesCovered() || Boolean(input && input.files.length);
+}
+
+/** Vybrané soubory podle druhu: [terén[], povrch[]] (jeden soubor nebo víc dlaždic); druh, který dodáme my, je prázdný. */
 function userSourceFiles() {
   return USER_SOURCE_KINDS.map((kind) => {
     const input = document.getElementById(`user_${kind}`);
-    return input && input.files ? Array.from(input.files) : [];
+    return input && input.files && userSourceOwn(kind) ? Array.from(input.files) : [];
   });
+}
+
+/** Přepínače a pole souborů terénu a povrchu podle výřezu a volby. */
+function syncUserSourceRows() {
+  for (const kind of USER_SOURCE_KINDS) {
+    const row = document.querySelector(`.user-sources-row[data-kind="${kind}"]`);
+    if (!row) continue;
+    const own = userSourceOwn(kind);
+    for (const radio of row.querySelectorAll('input[type="radio"]')) radio.checked = (radio.value === "own") === own;
+    const outside = ownDataRequired();
+    row.querySelector(".segmented").hidden = kind === "dtm" && outside;
+    row.querySelector("[data-auto-label]").textContent = t(outside ? "web.js.user_sources.no_surface" : "web.js.user_sources.auto");
+    const input = document.getElementById(`user_${kind}`);
+    input.hidden = !own;
+    input.disabled = !own; // co stáhneme my, se neodešle
+  }
 }
 
 /** Výřez mimo nabízené země: spočítat jde jen z nahraných výšek. */
@@ -2156,7 +2188,8 @@ function userSourcesMaxMb() {
 /** Chyba vlastních dat před odesláním (null = v pořádku); hlavní kontrola je na serveru. */
 function userSourcesProblem() {
   const kinds = userSourceFiles();
-  if (!kinds.every((files) => files.length)) return t("web.js.user_sources.both");
+  const missing = USER_SOURCE_KINDS.find((kind, i) => userSourceOwn(kind) && !kinds[i].length);
+  if (missing) return t(`web.js.user_sources.missing_${missing}`);
   const maxFiles = Number(document.getElementById("user-sources").dataset.maxFiles) || 40;
   if (kinds.some((files) => files.length > maxFiles)) return t("web.js.user_sources.too_many", { max: maxFiles });
   const files = kinds.flat();
@@ -2224,6 +2257,7 @@ function syncUserSources() {
   box.hidden = !ownDataMode();
   box.disabled = box.hidden; // vypnutá pole se s formulářem neodešlou
   renderUserSourcesLead(box);
+  syncUserSourceRows();
   const active = userSourcesActive();
   const privateEl = document.getElementById("private");
   if (privateEl && !document.getElementById("paid-note")) {
@@ -2247,6 +2281,9 @@ function syncUserSources() {
     if (!active) {
       status.textContent = ownDataRequired() ? t("web.js.user_sources.needed") : "";
       status.classList.toggle("warn", ownDataRequired());
+    } else if (ownDataRequired() && !userSourceOwn("dsm") && !userSourcesProblem()) {
+      status.textContent = t("web.js.user_sources.no_surface_note");
+      status.classList.remove("warn");
     } else {
       const problem = userSourcesProblem();
       const size = files.reduce((sum, f) => sum + f.size, 0) / 1e6;
@@ -2265,7 +2302,9 @@ function userSourcesCropCommand() {
   const dLon = dLat / Math.max(0.2, Math.cos((((s + n) / 2) * Math.PI) / 180));
   const te = [w - dLon, s - dLat, e + dLon, n + dLat].map((x) => x.toFixed(5)).join(" ");
   const base = `gdalwarp -te_srs EPSG:4326 -te ${te} -co COMPRESS=DEFLATE -co TILED=YES`;
-  return `${base} dtm_source.tif dtm.tif\n${base} dsm_source.tif dsm.tif`;
+  return USER_SOURCE_KINDS.filter(userSourceOwn)
+    .map((kind) => `${base} ${kind}_source.tif ${kind}.tif`)
+    .join("\n");
 }
 
 /** Hlavička TIFF (II*\0 / MM\0* a BigTIFF) – rychlá kontrola v prohlížeči, ať se nenahrává zbytečně. */
@@ -2285,6 +2324,13 @@ async function checkTiffHeader(file) {
   for (const kind of USER_SOURCE_KINDS) {
     const input = document.getElementById(`user_${kind}`);
     if (!input) continue;
+    for (const radio of document.querySelectorAll(`input[name="user_${kind}_ui"]`)) {
+      radio.addEventListener("change", () => {
+        userSourceChoice[kind] = radio.value;
+        syncUserSources();
+        refreshSubmitChecklist();
+      });
+    }
     input.addEventListener("change", async () => {
       for (const f of Array.from(input.files || [])) {
         if (await checkTiffHeader(f)) userSourceBad.delete(f.name);
@@ -2341,7 +2387,7 @@ document.getElementById("job-form").addEventListener("submit", async (e) => {
     document.getElementById("user-sources")?.scrollIntoView({ behavior: "smooth", block: "center" });
     return;
   }
-  if (!bboxAllowed && !(ownElevation && lastSheets && lastSheets.too_large_reason === "elevation")) {
+  if (!bboxAllowed && !(ownElevation && userSourceFiles().every((files) => files.length) && lastSheets && lastSheets.too_large_reason === "elevation")) {
     showFormError(
       (lastSheets && lastSheets.hint) ||
         (lastSheets && isSprintSelected() && lastSheets.sprint_hint) ||
@@ -3378,7 +3424,7 @@ function refreshSubmitChecklist() {
     [t("web.js.form.check_type_scale"), Number.isFinite(scale) && scale > 0],
   ];
   const ownElevationOk =
-    userSourcesActive() && lastSheets && lastSheets.too_large_reason === "elevation" && !userSourcesProblem();
+    userSourceFiles().every((files) => files.length) && lastSheets && lastSheets.too_large_reason === "elevation" && !userSourcesProblem();
   items.push([
     t("web.js.form.check_area"),
     Boolean(document.getElementById("bbox-input").value) && (bboxAllowed || Boolean(ownElevationOk)),

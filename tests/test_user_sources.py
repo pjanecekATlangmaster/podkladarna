@@ -223,12 +223,52 @@ def test_user_upload_provider_reads_job_dir(data_dir, monkeypatch):
     assert Path(seen["spec"].split(":", 1)[1]) == (job_dir / "user_sources").resolve()
 
 
-@pytest.mark.parametrize("country, expected", [("FR", "user_upload"), ("CZ", "cz_openzu")])
-def test_elevation_source_only_outside_cz(monkeypatch, country, expected):
+@pytest.mark.parametrize("country, kinds, expected, surface", [
+    ("FR", None, "user_upload", "user_upload"),
+    ("FR", ["dtm"], "user_upload+fr_lidarhd", "fr_lidarhd"),
+    ("FR", ["dsm"], "user_upload+fr_lidarhd", "user_upload"),
+    ("XX", ["dtm"], "user_upload", "user_upload"),
+    ("CZ", ["dtm"], "cz_openzu", "cz_openzu"),
+])
+def test_elevation_source_only_outside_cz(monkeypatch, country, kinds, expected, surface):
     monkeypatch.setenv("COUNTRIES_BETA", "FR")
-    opts = {"country": country, "user_sources": True}
+    opts = {"country": country, "user_sources": True, **({"user_source_kinds": kinds} if kinds else {})}
     assert country_profile.elevation_source(opts) == expected
+    if country != "CZ":
+        assert country_profile.surface_source(opts) == surface
+        assert country_profile.country_elevation_used(opts) is ("+" in expected)
     assert country_profile.elevation_source({"country": country}) != "user_upload"
+
+
+def test_mixed_provider_offsets_only_country_half(data_dir, monkeypatch):
+    """Vlastní terén + povrch země: druhou polovinu dodá zdroj země, posun kvazigeoidu se vlastního kusu netýká."""
+    from app import settings
+
+    job_dir = settings.JOBS_DIR / "mix"
+    (job_dir / "user_sources" / "dtm").mkdir(parents=True)
+    _write_tile(job_dir / "user_sources" / "dtm" / "dtm_00.tif", 0, 200, 100, 100, 5.0)
+    out = job_dir / "work" / "dem" / "src"
+    out.mkdir(parents=True)
+    ours = elevation_raster.SourceRasters(Path("o_dtm.tif"), Path("o_dsm.tif"), lambda *_: 40.0)
+    monkeypatch.setitem(elevation_raster.PROVIDERS, "fr_lidarhd", lambda *_a, **_k: ours)
+    got = elevation_raster.resolve_provider("user_upload+fr_lidarhd")(None, out, None)
+    assert got.dtm == out / "user_dtm.vrt" and got.dsm == Path("o_dsm.tif")
+    assert got.user_kinds == ("dtm",) and got.vertical_offset is ours.vertical_offset
+
+
+@pytest.mark.parametrize("shift", [0.0, -0.6, 42.0])
+def test_surface_shift_on_bare_ground(shift):
+    """Posun povrchu proti terénu se měří na holé zemi; les ani ploché střechy ho nezkreslí."""
+    import numpy as np
+
+    rng = np.random.default_rng(1)
+    dem = np.fromfunction(lambda y, x: 100 + 0.1 * x + 0.05 * y, (300, 300))
+    dsm = dem + shift + rng.normal(0, 0.02, dem.shape)
+    dsm[:, :180] += rng.uniform(4, 20, (300, 180))  # les
+    dsm[20:120, 200:290] += 8.0  # plochá střecha přes třetinu volné plochy
+    assert elevation_raster.surface_shift(dem, dsm) == pytest.approx(shift, abs=0.08)
+    dsm[:] = dem + rng.uniform(4, 20, dem.shape)
+    assert elevation_raster.surface_shift(dem, dsm) is None
 
 
 def _post(client, files, **data):
@@ -267,16 +307,18 @@ def test_api_creates_private_job_and_skips_coverage_block(client, monkeypatch):
 
     def fake_prepare(staging, bbox, *, epsg=None):
         info = user_sources.RasterInfo("EPSG:2154", 1.0, 1200, 900, 1.0, 3.0)
-        for kind in user_sources.KINDS:
+        kinds = [k for k in user_sources.KINDS if (staging / f"{k}_00.upload").exists()]
+        for kind in kinds:
             assert (staging / f"{kind}_00.upload").read_bytes() == TIFF
             (staging / kind).mkdir()
             (staging / kind / f"{kind}.tif").write_bytes(TIFF)
-        return {kind: info for kind in user_sources.KINDS}
+        return {kind: info for kind in kinds}
 
     monkeypatch.setattr(user_sources, "prepare", fake_prepare)
 
     assert _post(client, FILES, private="1", notify_email="a@b.cz").json()["code"] == "api.user_sources.consent_required"
-    assert _post(client, FILES[:1], user_sources_consent="1").json()["code"] == "api.user_sources.both_required"
+    # Jen terén: povrch by dodal zdroj země, a ten výřez nepokrývá.
+    assert _post(client, FILES[:1], user_sources_consent="1").status_code == 400
     assert _post(client, FILES, user_sources_consent="1").json()["code"] == "api.user_sources.private_required"
 
     r = _post(client, FILES, user_sources_consent="1", private="1", notify_email="a@b.cz")
@@ -301,6 +343,16 @@ def test_api_creates_private_job_and_skips_coverage_block(client, monkeypatch):
     monkeypatch.setattr(user_sources, "has_free_space", lambda: True)
     r3 = _post(client, FILES, **again)
     assert r3.status_code == 200 and r3.json()["id"] != job["id"]
+    # Jen terén v pokryté zemi: povrch dodá zdroj země.
+    db.update_job(r3.json()["id"], status="done")
+    monkeypatch.setitem(elevation_raster.COVERAGE, "fr_lidarhd", lambda _b: 1.0)
+    monkeypatch.setattr(elevation_raster, "_COVERAGE_CACHE", {})
+    gate = []  # bez zálohy: výpadek zdroje země job s polovinou vlastních dat odmítne
+    monkeypatch.setattr(main.source_gate, "check", lambda _c, *, has_fallback: gate.append(has_fallback))
+    r4 = _post(client, FILES[:1], **again)
+    assert r4.status_code == 200 and gate == [False], r4.text
+    opts = db.get_job(r4.json()["id"])["options"]
+    assert opts["user_source_kinds"] == ["dtm"] and country_profile.elevation_source(opts) == "user_upload+fr_lidarhd"
 
 
 def test_api_reports_invalid_file(client, monkeypatch):
@@ -382,6 +434,7 @@ def test_area_outside_countries_only_with_own_data(client, monkeypatch):
 
     data = {"user_sources_consent": "1", "private": "1", "notify_email": "a@b.cz", "bbox": box}
     assert _post(client, [], **data).json()["code"] == "api.user_sources.needed"
+    assert _post(client, FILES[1:], **data).json()["code"] == "api.user_sources.terrain_required"
 
     def fake_prepare(staging, bbox, *, epsg=None):
         assert epsg == 2326
@@ -409,6 +462,8 @@ def test_citation_names_own_elevation():
     assert lines[0].startswith("Elevation: supplied by") and not any("LiDAR HD MNT" in ln for ln in lines)
     assert any("BD TOPO" in line for line in lines)
     assert "own data" in country_profile.citation(own) and "own data" not in country_profile.citation(plain)
+    mixed = country_profile.attribution_lines({**own, "user_source_kinds": ["dtm"]})
+    assert mixed[0].startswith("Elevation (terrain): supplied by") and any("LiDAR HD" in ln for ln in mixed)
     cz = {"country": "CZ"}
     assert country_profile.citation({**cz, "user_sources": True}) == country_profile.citation(cz)
 
