@@ -3435,6 +3435,8 @@ US_BUFFER_M = 20.0
 US_MIN_SPACING_M = 0.3
 US_MAX_POINTS = 600_000_000  # strop bodů na výřez (~5 GB LAZ); výřez nad ním skončí hláškou
 US_MAX_WORKUNITS = 3  # nejvýš tolik projektů na výřez (nejnovější, každý musí přidat pokrytí)
+US_GAP_BLOCK_PX = 10  # blok mřížky (m) bez jediného bodu povrchu = tam mračno nesahá (nebo voda)
+US_GAP_MIN_SHARE = 0.01  # od tohoto podílu výřezu bez bodů se zkusí další projekt
 US_GROUND_CLASS = 2
 US_NOISE_CLASSES = (7, 18)
 US_FETCH_WORKERS = 8
@@ -3442,6 +3444,22 @@ US_OLD_YEARS = 10  # mračno starší než tolik let: upozornění v logu (poros
 # Díry v terénu do tolika metrů od bodu země (pod hustým porostem QL 1 chybí země v ~28 % buněk 1 m) se doplní
 # nejbližší zemí; jinak by z nich byl CHM 0 (louka v lese). Větší díry (budovy, voda) zůstanou bez dat.
 US_DTM_GAP_M = 4.0
+
+
+def empty_blocks(valid: np.ndarray, size: int) -> np.ndarray:
+    """Maska buněk ve čtvercích ``size`` × ``size``, které nemají ani jednu platnou buňku (díry zdroje, ne řídká data)."""
+    h, w = valid.shape
+    pad = np.zeros((-(-h // size) * size, -(-w // size) * size), dtype=bool)
+    pad[:h, :w] = valid
+    any_valid = pad.reshape(pad.shape[0] // size, size, pad.shape[1] // size, size).any(axis=(1, 3))
+    return np.repeat(np.repeat(~any_valid, size, axis=0), size, axis=1)[:h, :w]
+
+
+def grow_blocks(mask: np.ndarray, size: int) -> np.ndarray:
+    """Maska rozšířená o ``size`` buněk na všechny strany (čtvercové okolí)."""
+    from scipy import ndimage
+
+    return ndimage.maximum_filter(mask, size=2 * size + 1)
 
 
 def fill_small_gaps(grid: np.ndarray, max_px: float) -> np.ndarray:
@@ -3614,30 +3632,50 @@ def us_3dep_provider(bounds, out_dir: Path, log=None) -> SourceRasters:
 
     area = box(*bbox_wgs84)
     chosen = []
-    covered = None
+    dtm = dsm = None
+    left = top = 0.0
     for name, wu in candidates(bbox_wgs84):
-        part = wu.geometry.intersection(area)
-        if part.is_empty:
+        if dsm is None:
+            wanted, part_window = area, window
+        else:
+            # Obrys mračna je jen hrubý (šestiúhelníky ~km): o dalším projektu rozhodují buňky, kde předchozí
+            # skutečně nemají body (Greenville: SC_SavannahPeeDee_1_2019 podle obrysu 100 %, body jen v západní třetině).
+            gaps = empty_blocks(dsm > NODATA / 2, US_GAP_BLOCK_PX)
+            if gaps.mean() < US_GAP_MIN_SHARE:
+                break
+            rows, cols = np.flatnonzero(gaps.any(axis=1)), np.flatnonzero(gaps.any(axis=0))
+            r0, r1 = max(0, rows[0] - US_GAP_BLOCK_PX), min(dsm.shape[0], rows[-1] + 1 + US_GAP_BLOCK_PX)
+            c0, c1 = max(0, cols[0] - US_GAP_BLOCK_PX), min(dsm.shape[1], cols[-1] + 1 + US_GAP_BLOCK_PX)
+            part_window = (left + c0, top - r1, left + c1, top - r0)
+            gx, gy = to_ll.transform([part_window[0], part_window[2], part_window[0], part_window[2]],
+                                     [part_window[1], part_window[1], part_window[3], part_window[3]])
+            wanted = box(min(gx), min(gy), max(gx), max(gy))
+        if wu.geometry.intersection(wanted).area < 0.01 * area.area:
             continue
-        gain = part.area if covered is None else part.difference(covered).area
-        if gain < 0.01 * area.area:
+        label = f"{wu.name} ({wu.ql}, {wu.year})" if wu.year else f"{wu.name} ({wu.ql})"
+        try:
+            g_dtm, g_dsm, g_left, g_top, points, _size = us_ept_grids(ept_url(name), part_window, log=log, label=label)
+        except Exception as exc:  # noqa: BLE001 – další mračno jen doplňuje díry (často jezero), job na něm nestojí
+            if dsm is None:
+                raise
+            log_issue(log, f"USA 3DEP {label}: doplňkové mračno se nenačetlo, místa bez bodů zůstanou nedoplněná ({exc})")
             continue
+        if not points:
+            continue  # obrys do výřezu zasahuje, body ne
         chosen.append((name, wu))
-        covered = part if covered is None else covered.union(part)
-        if covered.area >= 0.995 * area.area or len(chosen) >= US_MAX_WORKUNITS:
+        if dsm is None:
+            dtm, dsm, left, top = g_dtm, g_dsm, g_left, g_top
+        else:  # další projekt doplní buňky bez dat jen v dírách (+ blok kolem), ne řídká místa prvního
+            r, c = int(round(top - g_top)), int(round(g_left - left))
+            near = grow_blocks(gaps, US_GAP_BLOCK_PX)[r:r + g_dsm.shape[0], c:c + g_dsm.shape[1]]
+            for base, extra in ((dtm, g_dtm), (dsm, g_dsm)):
+                view = base[r:r + extra.shape[0], c:c + extra.shape[1]]
+                take = near & (view <= NODATA / 2)
+                view[take] = extra[take]
+        if len(chosen) >= US_MAX_WORKUNITS:
             break
     if not chosen:
         raise ElevationUnavailable("výřez je mimo pokrytí kvalitním mračnem LiDAR USGS 3DEP (QL 0 – QL 2)")
-    dtm = dsm = None
-    left = top = 0.0
-    for name, wu in chosen:
-        g_dtm, g_dsm, left, top, _pts, _size = us_ept_grids(ept_url(name), window, log=log,
-                                                            label=f"{wu.name} ({wu.ql}, {wu.year})" if wu.year else f"{wu.name} ({wu.ql})")
-        if dtm is None:
-            dtm, dsm = g_dtm, g_dsm
-        else:  # starší projekt jen doplní buňky bez dat
-            dtm = np.where(dtm > NODATA / 2, dtm, g_dtm)
-            dsm = np.where(dsm > NODATA / 2, dsm, g_dsm)
     dtm = fill_small_gaps(dtm, US_DTM_GAP_M)
     years = sorted({wu.year for _n, wu in chosen if wu.year})
     if years and years[0] <= _time.gmtime().tm_year - US_OLD_YEARS:
@@ -4119,20 +4157,41 @@ PROVIDERS["jp_toyama"] = jp_rinya_provider("jp_toyama")
 
 
 def br_sc_provider(bounds, out_dir: Path, log=None) -> SourceRasters:
-    """Santa Catarina: MDT (terén) a MDS (povrch) 1 m z WCS SIG@SC po dlaždicích 2 km, nuly a nesmysly → NoData."""
+    """Santa Catarina: MDT (terén) a MDS (povrch) 1 m z WCS SIG@SC po dlaždicích 2 km, nuly a nesmysly → NoData.
+
+    Spáry mezi listy (pruhy bez dat v nejjemnější úrovni mozaiky) se doplní z úrovně 2 m."""
     from concurrent.futures import ThreadPoolExecutor
 
+    from app.pipeline import reference_br as br
     from app.pipeline.reference_br import SC_BUFFER_M, SC_COVERAGES, SC_CRS, SC_MAX_SIDE_M, sc_clean, sc_url
 
     boxes = tile_boxes(_bounds_in(bounds, CRS_WKT, SC_CRS), max_side=SC_MAX_SIDE_M, buffer=SC_BUFFER_M, step=1.0)
     jobs = [(kind, k, box) for kind in SC_COVERAGES for k, box in enumerate(boxes)]
 
+    def fill_gaps(kind: str, k: int, box, grid: np.ndarray) -> np.ndarray:
+        raw = out_dir / f"br_sc_{kind}_{k}_coarse.tif"
+        name = "terén" if kind == "dtm" else "povrch"
+        try:
+            _download_retry(sc_url(kind, box, div=br.SC_COARSE), raw, log=log)
+            grid, share = br.fill_from_coarse(grid, sc_clean(_read(raw), NODATA), NODATA)
+        except Exception as exc:  # noqa: BLE001 – 1 m data jsou; doplnění spár nesmí shodit job
+            log_issue(log, f"Santa Catarina: {name}, dlaždice {k} – spáry bez dat se nepodařilo doplnit ({exc})")
+            return grid
+        finally:
+            raw.unlink(missing_ok=True)
+        if share > 0 and log:
+            log(f"  Santa Catarina: {name}, dlaždice {k} – spáry mezi listy ({share:.1%}) doplněny z úrovně 2 m")
+        return grid
+
     def fetch(job) -> Path:
         kind, k, box = job
         raw = _download_retry(sc_url(kind, box), out_dir / f"br_sc_{kind}_{k}_raw.tif", log=log)
         dest = out_dir / f"br_sc_{kind}_{k}.tif"
-        _write_tif(dest, sc_clean(_read(raw), NODATA), box[0], box[3], SC_CRS)
+        grid = sc_clean(_read(raw), NODATA)
         raw.unlink(missing_ok=True)
+        if float((grid == NODATA).mean()) >= br.SC_GAP_MIN_SHARE:
+            grid = fill_gaps(kind, k, box, grid)
+        _write_tif(dest, grid, box[0], box[3], SC_CRS)
         return dest
 
     with ThreadPoolExecutor(max_workers=_workers("br_sc", 2), thread_name_prefix="br-sc") as ex:
