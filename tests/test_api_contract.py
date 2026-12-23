@@ -36,6 +36,7 @@ def api_client(data_dir, monkeypatch):
         main, "query_sm5_sheets", lambda *a, **k: [{"mapnom": "PRAH77", "name": "Praha 7-7"}]
     )
     monkeypatch.setattr(main.worker, "enqueue", lambda *_a, **_k: None)
+    monkeypatch.setattr(main.worker, "start_drain_watch", lambda: None)  # viz conftest.client
     monkeypatch.setattr(main.worker, "queue_position", lambda *_a, **_k: 0)
 
     from fastapi.testclient import TestClient

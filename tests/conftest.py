@@ -43,7 +43,7 @@ def data_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture()
-def client(data_dir: Path):
+def client(data_dir: Path, monkeypatch: pytest.MonkeyPatch):
     import app.db as db
     import app.worker as worker
     import app.main as main
@@ -51,6 +51,8 @@ def client(data_dir: Path):
     importlib.reload(worker)
     importlib.reload(main)
     db.init_db()
+    # Vlákno hlídače by běželo do konce sady a sahalo do front pozdějších testů (náhodný pád test_prefetch v CI).
+    monkeypatch.setattr(worker, "start_drain_watch", lambda: None)
 
     from fastapi.testclient import TestClient
 
