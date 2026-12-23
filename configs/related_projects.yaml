@@ -28,13 +28,14 @@ projects:
       cs: "připraví podklad pro mapu z výškových dat a OpenStreetMap"
       en: "prepares a base map from elevation data and OpenStreetMap"
 
-  # Zatím jen česky (2026-12-23). Až bude anglicky, přidat do sites omapic.
+  # Česky Mapař, anglicky OMapper (Petr 2026-12-23). omapper.ulvi.app je zatím česky; až bude anglicky, přidat do sites omapic.
   - id: omapper
     enabled: true
     sites: [podkladarna, stavitel, ohra, roznos]
-    name: OMapper
+    name: {cs: "Mapař", en: "OMapper"}
     url:
-      cs: "https://omapper.ulvi.app/"
+      cs: "https://mapar.kibos.link/"
+      en: "https://omapper.ulvi.app/"
     role: {cs: "mapování v terénu", en: "field mapping"}
     text:
       cs: "úpravy mapy .omap přímo v terénu, v prohlížeči telefonu nebo tabletu"

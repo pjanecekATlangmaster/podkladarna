@@ -39,9 +39,9 @@ def test_enabled_entries_are_complete():
 @pytest.mark.parametrize(
     "host, query, shown, hidden",
     [
-        ("podkladarna.kibos.link", "", ["https://omapper.ulvi.app/", "https://stavitel.kibos.link/", "https://ohra.kibos.link/", "https://omapic.ulvi.app/?lang=cs", "Další nástroje:"], []),
-        ("example.eu", "", ["https://ocourse.ulvi.app/", "More tools:"], ["omapic.ulvi.app/?lang", "stavitel.kibos.link", "ogame.ulvi.app", "omapper.ulvi.app", "Podkladárna</a>"]),
-        ("example.eu", "?lang=cs", ["https://stavitel.kibos.link/", "Další nástroje:"], ["omapic.ulvi.app/?lang", "ohra.kibos.link", "omapper.ulvi.app", "Podkladárna</a>"]),
+        ("podkladarna.kibos.link", "", ["https://mapar.kibos.link/", ">Mapař</a>", "https://stavitel.kibos.link/", "https://ohra.kibos.link/", "https://omapic.ulvi.app/?lang=cs", "Další nástroje:"], ["omapper.ulvi.app"]),
+        ("example.eu", "", ["https://ocourse.ulvi.app/", "More tools:"], ["omapic.ulvi.app/?lang", "stavitel.kibos.link", "ogame.ulvi.app", "omapper.ulvi.app", "mapar.kibos.link", "Podkladárna</a>"]),
+        ("example.eu", "?lang=cs", ["https://stavitel.kibos.link/", "Další nástroje:"], ["omapic.ulvi.app/?lang", "ohra.kibos.link", "omapper.ulvi.app", "mapar.kibos.link", "Podkladárna</a>"]),
     ],
 )
 def test_links_per_domain(monkeypatch, tmp_path, host, query, shown, hidden):
