@@ -3422,7 +3422,6 @@ const SETTINGS_CHIPS = [
   { id: "dtm", label: "DTM" },
   { id: "kp_osm_objects", label: t("web.js.settings.chip_osm") },
   { id: "output_georef", label: "GeoTIFF", bool: true },
-  { id: "output_laz", label: "LAZ", bool: true },
   { id: "output_permits", label: t("web.js.settings.chip_permits"), bool: true },
   { id: "osm_tags", label: t("web.js.settings.chip_osm_tags"), bool: true },
   {
@@ -3619,7 +3618,7 @@ function selectedEstimateMinutes() {
   return mins;
 }
 
-/** Volba terénu .laz pro OCAD jen v Česku (mračno DMR 5G), s odhadem velikosti podle plochy výřezu. */
+/** Volba mračna .laz pro OCAD jen v Česku (DMR 5G + DMP OK), s odhadem velikosti podle plochy výřezu. */
 function refreshLazOption() {
   const wrap = document.getElementById("output-laz-wrap");
   if (!wrap) return;
@@ -3634,9 +3633,9 @@ function refreshLazOption() {
     est.textContent = "";
     return;
   }
-  // Měřeno 2026-12-17 (1 km² + okraj 30 m): zástavba a rovina ~0,6 MB/km², strmý les ~2 MB/km².
-  const lo = Math.max(1, Math.round(area * 0.8));
-  const hi = Math.max(lo + 1, Math.round(area * 2.5));
+  // Měřeno 2026-12-23 (1 km² + okraj 30 m, terén + budovy a vegetace na 0,5 m): Barrandov 3,0 MB, Harrachov 5,4 MB.
+  const lo = Math.max(1, Math.round(area * 3));
+  const hi = Math.max(lo + 1, Math.round(area * 6));
   est.textContent = t("web.js.laz.estimate", { lo, hi });
 }
 
