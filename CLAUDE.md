@@ -605,6 +605,11 @@ Ruční test po deployi (job s testovacími daty, preset např. Sprint, stažen�
   Po přípravě OSM se hlásí ⚠ místa bez dat mimo vodu od 1 % výřezu (povrch po blocích 10 m, terén jen v celých pruzích; co ohlásila už sonda
   výřezu, jen řádek logu). Santa Catarina: spáry mezi listy má jen úroveň 1 m, doplní se z 2 m (`reference_br.fill_from_coarse`, posun
   se dohledá). USA: další mračno 3DEP se přidá podle buněk bez bodů, ne podle hrubého obrysu. Česko beze změny.
+- **Vlastní výšky zadavatele** (Omapic mimo Česko, `app/user_sources.py`, vypínač `USER_SOURCES`; formulář Petr 2026-12-23): volba nad mapou,
+  modré státy s portálem (`configs/countries/portals.geojson` z `scripts/portal_areas.py`; nový `download` v registru = doplnit oblast).
+  Od 4.66.0 stačí jen terén, nebo jen povrch (`options.user_source_kinds`): v nabízené zemi druhou polovinu dodá zdroj země
+  (`elevation_source` = `user_upload+<zdroj>`, `mixed_upload_provider`), posun výšek změří `surface_shift` na holé rovné zemi a odečte se
+  od povrchu (od 1 m ⚠); mimo nabízené země stačí terén, porost je z OSM. Zdroj země se cituje dál, dodal-li aspoň polovinu.
 - **Poznámky k povolení vstupu do terénu** (4.54.0, Petr 2026-11-18 a 2026-12-17, `app/pipeline/permit_notes.py`, volba
   `output_permits`, výchozí vypnuto): složka `povoleni/` (`permits/`) v ZIPu se stránkou HTML a v Česku `parcely.csv`. Česko z RÚIAN
   MapServeru (obce, MČ, KÚ, ORP = orgán státní správy lesů, kraj, chráněná území 30–67 s odkazem AOPK a orgánem, parcely s odkazem do

@@ -57,7 +57,9 @@
     <h2>What to upload</h2>
     <ul>
       <li><strong>Terrain</strong> (DTM, bare ground) and <strong>surface</strong> (DSM, including trees
-        and buildings). Vegetation is computed from their difference, so both are needed.</li>
+        and buildings). Vegetation is computed from their difference.</li>
+      <li>One of them is enough. In a covered country we download the other half and align a possible difference of
+        height systems on bare ground. Elsewhere terrain is enough; vegetation is then drawn from OpenStreetMap only.</li>
       <li>Each one as a single GeoTIFF (.tif) or at most {{MAX_FILES}} neighbouring tiles of one dataset. Heights in metres
         in the first band and a NoData value. No VRT, ZIP, side files or coloured previews.</li>
       <li>A projected coordinate system in metres (for example UTM or the national grid), stored in the file. If it is

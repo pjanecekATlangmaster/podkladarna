@@ -12,6 +12,8 @@ Omapic nabízí (``countries.own_data_country``: kresba z OSM, souřadnice WGS 8
   nenabízí se k převzetí dat a nededuplikuje se s jiným jobem;
 - po doběhnutí jobu (úspěch i chyba) se nahraná data i vše z nich odvozené v ``work/`` smaže (``cleanup_job``), nespuštěné
   nahrávky po ``STAGING_MAX_AGE_S`` (``prune_staging``);
+- stačí i jen terén nebo jen povrch: v nabízené zemi druhou polovinu stáhne Omapic (posun výšek mezi nimi srovná
+  ``elevation_raster._align_surface``), mimo ni stačí terén (vegetace z OSM);
 - log jobu nese jen velikost, CRS a rozlišení – žádné názvy souborů ani metadata z TIFF tagů.
 
 Vypínač ``USER_SOURCES`` (výchozí vypnuto); v Česku se nahrávání nenabízí ani nepřijímá.
@@ -369,7 +371,7 @@ def _prepare_kind(staging: Path, kind: str, bbox_wgs84, epsg: int | None, deadli
     size_mb = sum(p.stat().st_size for p in raws) / 1e6
     tiles = [inspect(p, epsg=epsg, deadline=deadline) for p in raws]
     if not tiles:
-        raise UserSourceError("api.user_sources.both_required")
+        raise UserSourceError("api.user_sources.terrain_required")
     if sum(t.size[0] * t.size[1] for t in tiles) > MAX_TOTAL_PX:
         raise UserSourceError("api.user_sources.dimensions", max=MAX_SIDE_PX)
     # Mozaika (gdalbuildvrt) cizí systém nebo výrazně jiné rozlišení tiše vynechá nebo zhrubí.
@@ -420,11 +422,15 @@ def prepare(staging: Path, bbox_wgs84, *, epsg: int | None = None) -> dict[str, 
         deadline = time.monotonic() + CHECK_TOTAL_S
         out: dict[str, RasterInfo] = {}
         for kind in KINDS:
+            if not any(staging.glob(f"{kind}_*.upload")):
+                continue  # druhou polovinu dodá zdroj země, bez povrchu se vegetace kreslí z OSM
             try:
                 out[kind] = _prepare_kind(staging, kind, bbox_wgs84, epsg, deadline)
             except UserSourceError as exc:
                 exc.params.setdefault("kind", kind.upper())
                 raise
+        if len(out) < 2:
+            return out
         dtm, dsm = out["dtm"].mean_m, out["dsm"].mean_m
         # Průměry jen srovnatelné: obě sady kryjí výřez skoro stejně (jinak by rozhodl jiný kus terénu).
         if dtm is not None and dsm is not None and abs(out["dtm"].coverage - out["dsm"].coverage) < 0.02:
