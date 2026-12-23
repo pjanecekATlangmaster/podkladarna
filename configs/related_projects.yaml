@@ -1,9 +1,12 @@
-# Související projekty, na které web odkazuje (app/related_projects.py): řádek „Další nástroje“ v úvodu stránky,
-# věta u hotové mapy a řádek „Z jedné rodiny“ v patičce. Nový projekt = nový záznam tady, bez zásahu do kódu.
+# Jediný seznam rodiny projektů. Zdroj je tady (Podkladárna je hlavní projekt), Stavitel a další weby si ho kopírují.
+# Podkladárna a Omapic z něj berou (app/related_projects.py) pruh v hlavičce, řádek „Další nástroje“ v úvodu stránky,
+# větu u hotové mapy a řádek „Z jedné rodiny“ v patičce. Nový projekt = nový záznam tady, bez zásahu do kódu.
+# Společné barvy a písmo: web/static/family.css.
 #
 #   id        krátký identifikátor
 #   enabled   false = záznam je připravený, ale nikde se neukazuje (adresa ještě neběží)
-#   sites     cz = česká Podkladárna, intl = mezinárodní doména (Omapic, i v češtině)
+#   sites     weby, které na projekt odkazují: podkladarna (česká), omapic (mezinárodní doména, i v češtině),
+#             stavitel, ohra, omapper, roznos
 #   url       https adresa podle jazyka stránky; chybějící jazyk = en, pak cs
 #   name      název podle jazyka (nebo jeden text pro všechny)
 #   role      jedno až tři slova do patičky
@@ -12,10 +15,23 @@
 #
 # Pořadí záznamů = pořadí na webu. Omapic na Podkladárnu neodkazuje (Petr 2026-11-19), opačně ano.
 projects:
-  # Zatím jen česky (2026-12-23). Až bude anglicky, přidat do sites intl.
+  # Jen pro ostatní weby: česky Podkladárna, anglicky Omapic.
+  - id: podkladarna
+    enabled: true
+    sites: [stavitel, ohra, omapper, roznos]
+    name: {cs: "Podkladárna", en: "Omapic"}
+    url:
+      cs: "https://podkladarna.kibos.link/"
+      en: "https://omapic.ulvi.app/"
+    role: {cs: "mapa", en: "map"}
+    text:
+      cs: "připraví podklad pro mapu z výškových dat a OpenStreetMap"
+      en: "prepares a base map from elevation data and OpenStreetMap"
+
+  # Zatím jen česky (2026-12-23). Až bude anglicky, přidat do sites omapic.
   - id: omapper
     enabled: true
-    sites: [cz]
+    sites: [podkladarna, stavitel, ohra, roznos]
     name: OMapper
     url:
       cs: "https://omapper.ulvi.app/"
@@ -29,7 +45,7 @@ projects:
 
   - id: stavitel
     enabled: true
-    sites: [cz, intl]
+    sites: [podkladarna, omapic, ohra, omapper, roznos]
     name: Stavitel
     url:
       cs: "https://stavitel.kibos.link/"
@@ -43,10 +59,10 @@ projects:
       cs: "Až mapu ověříte a domapujete v terénu, tréninkové tratě na ní navrhne"
       en: "Once you have checked and finished the map in the field, plan training courses on it with"
 
-  # ogame.ulvi.app běží, ale hra umí jen česky (2026-12-23). Až bude anglicky, přidat do sites intl.
+  # ogame.ulvi.app běží, ale hra umí jen česky (2026-12-23). Až bude anglicky, přidat do sites omapic.
   - id: ohra
     enabled: true
-    sites: [cz]
+    sites: [podkladarna, stavitel, omapper, roznos]
     name: O-hra
     url:
       cs: "https://ohra.kibos.link/"
@@ -58,7 +74,7 @@ projects:
 
   - id: omapic
     enabled: true
-    sites: [cz]
+    sites: [podkladarna]
     name: Omapic
     url:
       cs: "https://omapic.ulvi.app/?lang=cs"
@@ -72,7 +88,7 @@ projects:
   # až tam bude vlastní stránka, a doplnit českou adresu.
   - id: roznos
     enabled: false
-    sites: [cz, intl]
+    sites: [podkladarna, omapic, stavitel, ohra, omapper]
     name: {cs: "Roznos", en: "Control placing"}
     url:
       en: "https://ohang.ulvi.app/"

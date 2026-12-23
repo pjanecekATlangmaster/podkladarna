@@ -1,5 +1,7 @@
 """Odkazy na související projekty z configs/related_projects.yaml (Petr 2026-12-22)."""
 
+import re
+
 import pytest
 import yaml
 from fastapi.testclient import TestClient
@@ -26,7 +28,7 @@ def test_enabled_entries_are_complete():
     items = yaml.safe_load(related_projects.CONFIG.read_text(encoding="utf-8"))["projects"]
     assert len({p["id"] for p in items}) == len(items)
     for item in items:
-        assert item["sites"] and set(item["sites"]) <= {"cz", "intl"}, item["id"]
+        assert item["sites"] and set(item["sites"]) <= {"podkladarna", "omapic", "stavitel", "ohra", "omapper", "roznos"}, item["id"]
         if not item["enabled"]:
             continue
         assert all(url.startswith("https://") for url in item["url"].values()) and item["url"], item["id"]
@@ -48,7 +50,7 @@ def test_links_per_domain(monkeypatch, tmp_path, host, query, shown, hidden):
     monkeypatch.setenv("SITES", SITES)
     monkeypatch.setenv("LANGS", "cs,en")
     html = TestClient(app).get("/" + query, headers={"host": host}).text
-    for css in ("related-tools", "related-next", "footer-family"):
+    for css in ("product-switch", "related-tools", "related-next", "footer-family"):
         assert f'class="{css}"' in html, css
     for text in shown:
         assert text in html, text
@@ -60,9 +62,9 @@ def test_links_per_domain(monkeypatch, tmp_path, host, query, shown, hidden):
 def test_new_project_needs_only_config(use_config):
     use_config(
         """projects:
-  - {id: a, enabled: true, sites: [cz], name: "<Nový>", url: {cs: "https://a.example/?x=1&y=2"}, role: {cs: role}, text: {cs: věta}}
-  - {id: b, enabled: true, sites: [cz], name: Skript, url: {cs: "javascript:alert(1)"}}
-  - {id: c, enabled: false, sites: [cz], name: Vypnutý, url: {cs: "https://c.example/"}}
+  - {id: a, enabled: true, sites: [podkladarna], name: "<Nový>", url: {cs: "https://a.example/?x=1&y=2"}, role: {cs: role}, text: {cs: věta}}
+  - {id: b, enabled: true, sites: [podkladarna], name: Skript, url: {cs: "javascript:alert(1)"}}
+  - {id: c, enabled: false, sites: [podkladarna], name: Vypnutý, url: {cs: "https://c.example/"}}
 """
     )
     html = related_projects.tools_html("en")
@@ -74,4 +76,18 @@ def test_new_project_needs_only_config(use_config):
 @pytest.mark.parametrize("text", ["", "projects: [", "projects:", "- a"])
 def test_broken_config_means_no_links(use_config, text):
     use_config(text)
-    assert related_projects.projects("cs") == [] and related_projects.footer_html("cs") == ""
+    assert related_projects.projects("cs") == [] and related_projects.header_html("cs") == "" and related_projects.footer_html("cs") == ""
+
+
+def test_family_css_loads_before_page_style():
+    """Společné barvy jsou jen ve family.css: každá stránka ho musí načíst před style.css, jinak přijde o barvy."""
+    from app import paid_flow
+    from app.main import WEB_DIR, _versioned_css
+
+    css = (WEB_DIR / "static" / "family.css").read_text(encoding="utf-8")
+    own = (WEB_DIR / "static" / "style.css").read_text(encoding="utf-8")
+    declared = set(re.findall(r"^\s*(--[\w-]+):", css + own, re.M))
+    assert set(re.findall(r"var\((--[\w-]+)\)", css + own)) <= declared
+    pages = [_versioned_css(p.read_text(encoding="utf-8")) for p in WEB_DIR.rglob("*.html")]
+    for html in [*pages, paid_flow._page("cs", "t", "").body.decode()]:
+        assert 0 < html.find("/static/family.css") < html.find("/static/style.css")

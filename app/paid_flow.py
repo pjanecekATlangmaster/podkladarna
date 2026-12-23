@@ -225,7 +225,7 @@ def _page(lang: str, title: str, body: str, *, status_code: int = 200) -> HTMLRe
         f'<!doctype html><html lang="{esc(lang)}"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f'<meta name="robots" content="noindex"><title>{esc(title)}</title>'
-        '<link rel="stylesheet" href="/static/style.css"></head>'
+        '<link rel="stylesheet" href="/static/family.css"><link rel="stylesheet" href="/static/style.css"></head>'
         f'<body><main class="order-page" style="max-width:720px;margin:2rem auto;padding:0 16px">'
         f"<h1>{esc(title)}</h1>{body}</main></body></html>"
     )

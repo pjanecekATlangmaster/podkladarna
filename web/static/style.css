@@ -1,16 +1,6 @@
+/* Společné barvy a písmo rodiny projektů jsou ve family.css (načítá se před tímto souborem). */
 :root {
-  --purple: #cc00cc;
-  --orange: #ff6600;
   --orange-text: #c24e00;
-  --green: #228b22;
-  --green-light: #9acd32;
-  --brown: #8b4513;
-  --blue: #0066cc;
-  --bg: #f4f6f0;
-  --card: #ffffff;
-  --text: #1a1a1a;
-  --muted: #5a5a5a;
-  --border: #d8ddd0;
   --page-pad-x: clamp(1rem, 2vw, 2rem);
   /* 100% viewport + padding; ne 96vw (na mobilu pak „o co jde“/patička vypadaly užší). */
   --page-max: 1720px;
@@ -20,7 +10,7 @@
 
 body {
   margin: 0;
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-body);
   background: var(--bg);
   color: var(--text);
   line-height: 1.5;
