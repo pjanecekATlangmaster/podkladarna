@@ -54,7 +54,7 @@ def test_links_per_domain(monkeypatch, tmp_path, host, query, shown, hidden):
         assert f'class="{css}"' in html, css
     for text in shown:
         assert text in html, text
-    # Adresa O-hry s pomlčkou neexistuje.
+    # Adresa O-Hry s pomlčkou neexistuje.
     for text in [*hidden, "o-hra.kibos.link", "PODKLADARNA_RELATED", "{{"]:
         assert text not in html, text
 

@@ -74,7 +74,7 @@ projects:
   - id: ohra
     enabled: true
     sites: [podkladarna, omapic, stavitel, omapper, roznos]
-    name: O-hra
+    name: O-Hra
     url:
       cs: "https://ohra.kibos.link/"
       en: "https://ogame.ulvi.app/"
