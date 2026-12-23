@@ -26,6 +26,8 @@ VEG_CELL_M = 0.5
 ZIP_DIR = "laz"
 FILE_NAME = "teren_budovy_vegetace.laz"
 CHUNK_POINTS = 5_000_000
+# Buněk mřížky povrchu na jeden zapsaný blok bodů.
+BLOCK_CELLS = 2_000_000
 GROUND_CLASS = 2
 SURFACE_CLASSES = (5, 6)
 
@@ -83,36 +85,64 @@ def _chunks_in_box(path: Path, box: tuple[float, float, float, float]):
             yield x[keep], y[keep], np.asarray(pts.z)[keep], np.asarray(pts.classification)[keep]
 
 
+class _TopGrid:
+    """Mřížka ``cell`` nad ``box``: nejvyšší výška (float32) a její třída (uint8), 5 B na buňku."""
+
+    def __init__(self, box: tuple[float, float, float, float], cell: float):
+        self.cell = cell
+        self.x0 = math.floor(box[0] / cell) * cell
+        self.y0 = math.floor(box[1] / cell) * cell
+        self.nx = int(math.ceil((box[2] - self.x0) / cell)) + 1
+        self.ny = int(math.ceil((box[3] - self.y0) / cell)) + 1
+        self.zmax = np.full(self.nx * self.ny, -np.inf, dtype=np.float32)
+        self.ctop = np.zeros(self.nx * self.ny, dtype=np.uint8)
+
+    def add(self, x, y, z, c) -> None:
+        surf = np.isin(c, SURFACE_CLASSES)
+        if not surf.any():
+            return
+        x, y, c = x[surf], y[surf], c[surf]
+        z = z[surf].astype(np.float32)
+        ix = np.clip(((x - self.x0) / self.cell).astype(np.int64), 0, self.nx - 1)
+        iy = np.clip(((y - self.y0) / self.cell).astype(np.int64), 0, self.ny - 1)
+        idx = iy * self.nx + ix
+        np.maximum.at(self.zmax, idx, z)
+        top = z >= self.zmax[idx]
+        self.ctop[idx[top]] = c[top]
+
+    def blocks(self, max_cells: int = BLOCK_CELLS):
+        """Obsazené buňky po blocích řádků: (x středu, y středu, výška, třída)."""
+        rows = max(1, max_cells // self.nx)
+        for r0 in range(0, self.ny, rows):
+            a, b = r0 * self.nx, min(self.ny, r0 + rows) * self.nx
+            filled = np.flatnonzero(np.isfinite(self.zmax[a:b])) + a
+            if not len(filled):
+                continue
+            iy, ix = np.divmod(filled, self.nx)
+            yield (
+                self.x0 + (ix + 0.5) * self.cell,
+                self.y0 + (iy + 0.5) * self.cell,
+                self.zmax[filled].astype(np.float64),
+                self.ctop[filled],
+            )
+
+
 def top_per_cell(
-    paths: list[Path], box: tuple[float, float, float, float], cell: float = VEG_CELL_M
-) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    """Nejvyšší bod tříd ``SURFACE_CLASSES`` v každé buňce mřížky ``cell`` (střed buňky, výška, třída)."""
-    x0 = math.floor(box[0] / cell) * cell
-    y0 = math.floor(box[1] / cell) * cell
-    nx = int(math.ceil((box[2] - x0) / cell)) + 1
-    ny = int(math.ceil((box[3] - y0) / cell)) + 1
-    zmax = np.full(nx * ny, -np.inf, dtype=np.float64)
-    ctop = np.zeros(nx * ny, dtype=np.uint8)
+    paths: list[Path],
+    box: tuple[float, float, float, float],
+    cell: float = VEG_CELL_M,
+    *,
+    max_cells: int = BLOCK_CELLS,
+):
+    """Nejvyšší bod tříd ``SURFACE_CLASSES`` v každé buňce mřížky ``cell``, po blocích řádků mřížky.
+
+    Paměť drží jen mřížku (5 B na buňku, 25 km² ~0,5 GB); body se skládají a zapisují po blocích.
+    """
+    grid = _TopGrid(box, cell)
     for path in paths:
         for x, y, z, c in _chunks_in_box(path, box):
-            surf = np.isin(c, SURFACE_CLASSES)
-            if not surf.any():
-                continue
-            x, y, z, c = x[surf], y[surf], z[surf], c[surf]
-            ix = np.clip(((x - x0) / cell).astype(np.int64), 0, nx - 1)
-            iy = np.clip(((y - y0) / cell).astype(np.int64), 0, ny - 1)
-            idx = iy * nx + ix
-            np.maximum.at(zmax, idx, z)
-            top = z >= zmax[idx]
-            ctop[idx[top]] = c[top]
-    filled = np.flatnonzero(np.isfinite(zmax))
-    iy, ix = np.divmod(filled, nx)
-    return (
-        x0 + (ix + 0.5) * cell,
-        y0 + (iy + 0.5) * cell,
-        zmax[filled],
-        ctop[filled],
-    )
+            grid.add(x, y, z, c)
+    yield from grid.blocks(max_cells)
 
 
 def export_terrain_laz(
@@ -127,25 +157,25 @@ def export_terrain_laz(
         if log:
             log("LAZ do ZIPu: ořez mračna v jobu není, soubor se nepřidá.")
         return None
-    from app.download_cache import lidar_veg_parts
-
-    import laspy
-
-    box = _padded(bounds_5514)
-    veg_parts = lidar_veg_parts(Path(ground).parent)
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
     n_ground = n_surface = 0
     try:
+        import laspy
+
+        from app.download_cache import lidar_veg_parts
+
+        box = _padded(bounds_5514)
+        veg_parts = lidar_veg_parts(Path(ground).parent)
         header = _header(box)
         with laspy.open(str(part), mode="w", header=header, do_compress=True) as writer:
             for x, y, z, _c in _chunks_in_box(Path(ground), box):
                 _write(writer, header, x, y, z, np.full(len(x), GROUND_CLASS, dtype=np.uint8))
                 n_ground += len(x)
             if veg_parts:
-                sx, sy, sz, sc = top_per_cell(veg_parts, box)
-                _write(writer, header, sx, sy, sz, sc)
-                n_surface = len(sx)
+                for sx, sy, sz, sc in top_per_cell(veg_parts, box):
+                    _write(writer, header, sx, sy, sz, sc)
+                    n_surface += len(sx)
         os.replace(part, dest)
     except Exception as exc:  # volitelný soubor nesmí shodit job
         if log:

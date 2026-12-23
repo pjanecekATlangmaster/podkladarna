@@ -74,6 +74,21 @@ def test_export_crops_and_thins_surface(tmp_path: Path, monkeypatch):
     assert "terén 2 bodů, budovy a vegetace 2 bodů" in lines[-1]
 
 
+def test_top_per_cell_blocks_match_single_block(tmp_path: Path):
+    rng = np.random.default_rng(1)
+    n = 5000
+    veg = _laz(tmp_path / "v.laz", rng.uniform(0, 40, n), rng.uniform(0, 30, n), rng.uniform(300, 330, n),
+               rng.choice([2, 5, 6], n))
+    box = (0.0, 0.0, 40.0, 30.0)
+    one = [np.concatenate(a) for a in zip(*terrain_laz.top_per_cell([veg], box, max_cells=10**9))]
+    many = list(terrain_laz.top_per_cell([veg], box, max_cells=100))
+    assert len(many) > 5
+    joined = [np.concatenate(a) for a in zip(*many)]
+    for a, b in zip(one, joined):
+        assert np.array_equal(a, b)
+    assert set(np.unique(joined[3])) <= {5, 6}
+
+
 def test_export_failure_does_not_raise(tmp_path: Path):
     bad = tmp_path / "lidar" / "ground_merged.laz"
     bad.parent.mkdir()
