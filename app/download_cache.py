@@ -609,7 +609,7 @@ def laz_looks_truncated(path: Path) -> bool:
             for _ in range(n_vlr):
                 if pos + 54 > offset:
                     return True
-                f.seek(pos + 52)
+                f.seek(pos + 20)
                 raw = f.read(2)
                 if len(raw) < 2:
                     return True

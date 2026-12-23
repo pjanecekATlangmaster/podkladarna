@@ -29,6 +29,7 @@
         <p class="usage-box-donations" id="usage-box-donations" hidden></p>
         <p class="usage-box-note" id="usage-box-note"></p>
       </aside>
+      <!-- PODKLADARNA_LANG_SWITCH -->
     </div>
   </header>
 
@@ -178,6 +179,18 @@
           <div class="hint" id="references-hint">
             {{h:web.page.podklady_se_pribali_do_zipu_jako}}
           </div>
+          <div id="output-laz-wrap">
+            <label class="checkbox-row">
+              <input type="checkbox" name="output_laz" id="output_laz" value="1" />
+              {{h:web.page.output_laz_label}}
+            </label>
+            <div class="hint">
+              {{h:web.page.output_laz_hint}}<span id="output-laz-estimate"></span>
+              <details class="hint-more"><summary>{{h:web.page.vice}}</summary>
+                {{h:web.page.output_laz_more}}
+              </details>
+            </div>
+          </div>
         </div>
 
         <details class="advanced-settings" id="advanced-settings">
@@ -321,19 +334,6 @@
               <details class="hint-more"><summary>{{h:web.page.vice}}</summary>
                 {{h:web.page.raster_mapy_s_pgw_geotiff_pres}}
               </details>
-            </div>
-
-            <div id="output-laz-wrap">
-              <label class="checkbox-row">
-                <input type="checkbox" name="output_laz" id="output_laz" value="1" />
-                {{h:web.page.output_laz_label}}
-              </label>
-              <div class="hint">
-                {{h:web.page.output_laz_hint}}<span id="output-laz-estimate"></span>
-                <details class="hint-more"><summary>{{h:web.page.vice}}</summary>
-                  {{h:web.page.output_laz_more}}
-                </details>
-              </div>
             </div>
 
             <label class="checkbox-row">
@@ -562,11 +562,10 @@
   <footer class="site-footer page-wrap">
     <p>
       {{t:web.brand}} v{{APP_VERSION}} ·
-      <!-- PODKLADARNA_SOURCE_LINKS --><a href="/licence">{{t:web.footer.licence}}</a>
+      <a href="/licence">{{t:web.footer.licence}}</a>
       · <a href="/podpora">{{t:web.footer.support}}</a>
     </p>
     <!-- PODKLADARNA_USAGE -->
-    <!-- PODKLADARNA_LANG_SWITCH -->
     <!-- PODKLADARNA_RELATED_FOOTER -->
     <p class="footer-sources">
       {{t:web.footer.data}} <a href="https://geoportal.cuzk.gov.cz/" target="_blank" rel="noopener">{{h:web.page.cuzk}}</a>

@@ -70,6 +70,9 @@ projects:
     text:
       cs: "rozdělí kontroly mezi roznašeče a vede je v terénu s mapou v telefonu"
       en: "divides controls among people and guides them in the field with the map on a phone"
+    after_map:
+      cs: "Kontroly na trénink rozdělí mezi roznašeče a v terénu je k nim navede"
+      en: "Share out the controls for a training session and find their spots in the field with"
 
   - id: ohra
     enabled: true

@@ -30,7 +30,7 @@ def _las_header(*, n_vlr: int = 1, vlr_len: int = 34, offset: int | None = None,
     body = bytearray()
     for _ in range(n_vlr):
         vlr = bytearray(54)
-        struct.pack_into("<H", vlr, 52, vlr_len)
+        struct.pack_into("<H", vlr, 20, vlr_len)  # Record Length After Header
         body += vlr + bytes(vlr_len)
     return bytes(header + body)
 

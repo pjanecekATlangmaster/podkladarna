@@ -457,21 +457,6 @@ def _page_source(name: str, request: Request) -> str:
     return (WEB_DIR / name).read_text(encoding="utf-8")
 
 
-GITHUB_REPO_URL = "https://github.com/pjanecekATlangmaster/podkladarna"
-
-
-def source_links_html(lang: str, *, intl: bool = False) -> str:
-    """Odkazy na zdrojový kód a Issues v patičce jen v české verzi na české doméně (mezinárodní verze GitHub
-    neukazuje nikde, ani česky; Petr 2026-11-19)."""
-    if intl or lang != i18n.SOURCE_LANG:
-        return ""
-    return (
-        f'<a href="{GITHUB_REPO_URL}" target="_blank" rel="noopener">{{{{t:web.footer.source_code}}}}</a>\n'
-        f'      · <a href="{GITHUB_REPO_URL}/issues" target="_blank" rel="noopener">{{{{t:web.footer.issues}}}}</a>\n'
-        "      · "
-    )
-
-
 SAMPLE_KINDS = ("sprint", "les", "mtbo")
 # Mezinárodní stránka (Petr 2026-11-17): ukázky z národních podkladů ciziny + česká mapa s DTM jako „reference: Česko“.
 SAMPLE_KINDS_EN = SAMPLE_KINDS + ("reference",)
@@ -648,7 +633,6 @@ def index(request: Request) -> HTMLResponse:
         # Doména i pro jiné země: texty o souřadnicích bez S-JTSK (česká doména beze změny).
         for key in _INTL_PAGE_KEYS:
             html = html.replace(f"{{{{h:{key}}}}}", f"{{{{h:{key}_intl}}}}")
-    html = html.replace("<!-- PODKLADARNA_SOURCE_LINKS -->", source_links_html(lang, intl=intl))
     html = html.replace("<!-- PODKLADARNA_SAMPLES -->", samples_html(lang))
     html = html.replace("<!-- PODKLADARNA_RELATED_HEADER -->", related_projects.header_html(lang, intl=intl))
     html = html.replace("<!-- PODKLADARNA_RELATED_TOOLS -->", related_projects.tools_html(lang, intl=intl))
