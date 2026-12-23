@@ -1157,9 +1157,8 @@ footer a { color: var(--green); }
 }
 
 .related-tools ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.15rem 1.25rem;
+  display: grid;
+  gap: 0.15rem;
   margin: 0;
   padding: 0;
   list-style: none;
