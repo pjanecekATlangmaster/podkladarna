@@ -1,0 +1,31 @@
+# Rodina projektů: společný vzhled a seznam
+
+Podkladárna / Omapic je hlavní projekt a má u společných věcí poslední slovo. Stavitel, O-hra, Mapař (anglicky OMapper) a Roznos je přebírají
+a mohou je připomínkovat. Weby jsou jinak samostatné: odkazují na sebe obyčejnými odkazy, data si nepředávají.
+
+## Co je společné
+
+| Soubor (zdroj je v tomto repu) | Obsah |
+|---|---|
+| `configs/related_projects.yaml` | názvy, adresy a věty česky a anglicky, zapnuto / vypnuto, který web na koho odkazuje (`sites`) |
+| `web/static/family.css` | barvy, písmo a pruh s odkazy v hlavičce (`.product-switch`) |
+
+Každý web má vlastní odstín `--accent` (Podkladárna zelená, Stavitel tyrkysová, O-hra modrá), logo, rozložení
+a ovládací prvky. Texty stránek ani komponenty se nesdílejí.
+
+## Jak soubory převzít
+
+- Zkopírovat beze změny do svého repa a poznamenat commit, ze kterého kopie je. Repo je veřejné, stačí
+  `https://raw.githubusercontent.com/pjanecekATlangmaster/podkladarna/<commit>/<cesta>`.
+- `family.css` načíst před vlastním stylem a v něm nastavit jen `--accent`. Kopii neupravovat; co nesedí, patří do připomínky.
+- Ze seznamu zobrazit záznamy s `enabled: true`, které mají vlastní web v `sites`, a jen s adresou `https://`.
+- Za běhu se nic nestahuje. Zastaralou kopii má test jen ohlásit, ne shodit: změna v Podkladárně nesmí blokovat cizí PR.
+
+## Připomínky a návrhy z ostatních projektů
+
+1. Založit issue v repu Podkladárny s názvem „Rodina: …“ (co nevyhovuje, na kterém webu, návrh), nebo rovnou PR
+   s úpravou společného souboru. Repo je veřejné: žádné interní adresy, údaje uživatelů ani kód soukromých projektů.
+2. Vlákno Podkladárny návrh posoudí a odpoví v issue: přijato (PR), upraveno, nebo zamítnuto s důvodem. Spor rozhoduje Petr.
+3. Změna, která ostatním webům mění vzhled nebo maže proměnnou, se nejdřív ohlásí stejným issue, aby se k ní mohly
+   vyjádřit před mergem. Nový nebo opravený odkaz v seznamu ohlášení nepotřebuje.
+4. Po mergi si web převezme novou kopii vlastním PR, až se mu to hodí.
