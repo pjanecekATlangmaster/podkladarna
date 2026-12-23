@@ -16,7 +16,8 @@ potřebuje jeho použití.
 - **Povinné:** společné barvy a písmo z `family.css`, pruh rodiny v hlavičce, názvy a adresy ze seznamu.
 - **Volné:** rozložení, ovládací prvky, velikosti, obrazovky aplikace (mapa, hra, práce v terénu), logo a odstín `--accent`
   (Podkladárna zelená, Stavitel tyrkysová, O-hra modrá). Texty stránek ani komponenty se nesdílejí. Kde pruh na pracovní
-  obrazovce překáží, stačí na úvodní stránce.
+  obrazovce překáží, stačí na úvodní stránce, na telefonu může být v nabídce.
+- **Tmavý režim:** `family.css` má jen světlé barvy. Web, který tmavý režim potřebuje, si je v něm přepíše ve vlastním stylu.
 
 ## Jak soubory převzít
 
