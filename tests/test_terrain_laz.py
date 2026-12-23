@@ -1,4 +1,4 @@
-"""Volitelné mračno (.laz) v ZIPu pro OCAD DEM (``output_laz``): terén + budovy a vegetace na 0,5 m (4.64.0)."""
+"""Volitelné mračno (.laz) v ZIPu pro OCAD DEM (``output_laz``): terén + budovy a vegetace na 0,5 m (4.65.0)."""
 
 from __future__ import annotations
 
