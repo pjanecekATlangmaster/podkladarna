@@ -181,7 +181,7 @@ docker compose -f docker-compose.nas-ab.yml logs --tail=100 podkladarna
 
 - Společný seznam `configs/related_projects.yaml` a vzhled `web/static/family.css` mají zdroj tady, ostatní weby si je kopírují
   (Petr 2026-12-23, Podkladárna má hlavní slovo). Do `family.css` nepatří nic jen pro Podkladárnu, to jde do `style.css`.
-- Připomínky ostatních projektů chodí jako issue „Rodina: …“; před změnou vzhledu, která se jich dotkne, je nech vyjádřit.
+- Připomínky ostatních projektů chodí jako zpráva „Rodina: …“ koordinátorovi (záloha issue); před změnou vzhledu, která se jich dotkne, je nech vyjádřit.
   Pravidla: `docs/rodina-projektu.md`.
 
 ## Ostré prostředí
