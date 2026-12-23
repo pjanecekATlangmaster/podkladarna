@@ -12,6 +12,21 @@
 #
 # Pořadí záznamů = pořadí na webu. Omapic na Podkladárnu neodkazuje (Petr 2026-11-19), opačně ano.
 projects:
+  # Zatím jen česky (2026-12-23). Až bude anglicky, přidat do sites intl.
+  - id: omapper
+    enabled: true
+    sites: [cz]
+    name: OMapper
+    url:
+      cs: "https://omapper.ulvi.app/"
+    role: {cs: "mapování v terénu", en: "field mapping"}
+    text:
+      cs: "úpravy mapy .omap přímo v terénu, v prohlížeči telefonu nebo tabletu"
+      en: "edit an .omap map in the field, in the browser of a phone or tablet"
+    after_map:
+      cs: "Mapu .omap můžete v terénu upravovat přímo v prohlížeči, v nástroji"
+      en: "You can edit the .omap map in the field right in the browser with"
+
   - id: stavitel
     enabled: true
     sites: [cz, intl]
