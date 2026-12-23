@@ -9,6 +9,8 @@
 #             stavitel, ohra, omapper, roznos
 #   url       https adresa podle jazyka stránky; chybějící jazyk = en, pak cs
 #   name      název podle jazyka (nebo jeden text pro všechny)
+#             anglicky podle domény: OCourse, OHang, OGame, OMapper, Omapic (Petr 2026-12-23)
+#   hint      krátká vysvětlivka v pruhu v hlavičce (po najetí myší, na telefonu text za názvem)
 #   role      jedno až tři slova do patičky
 #   text      jedna věta, k čemu nástroj je
 #   after_map nepovinné: věta u hotové mapy (název projektu s odkazem se připojí za ni)
@@ -20,6 +22,7 @@ projects:
     enabled: true
     sites: [stavitel, ohra, omapper, roznos]
     name: {cs: "Podkladárna", en: "Omapic"}
+    hint: {cs: "Podklady map", en: "Base maps"}
     url:
       cs: "https://podkladarna.kibos.link/"
       en: "https://omapic.ulvi.app/"
@@ -32,6 +35,7 @@ projects:
     enabled: true
     sites: [podkladarna, omapic, stavitel, ohra, roznos]
     name: {cs: "Mapař", en: "OMapper"}
+    hint: {cs: "Mapování v terénu", en: "Field mapping"}
     url:
       cs: "https://mapar.kibos.link/"
       en: "https://omapper.ulvi.app/"
@@ -46,7 +50,8 @@ projects:
   - id: stavitel
     enabled: true
     sites: [podkladarna, omapic, ohra, omapper, roznos]
-    name: Stavitel
+    name: {cs: "Stavitel", en: "OCourse"}
+    hint: {cs: "Stavba tratí", en: "Course planning"}
     url:
       cs: "https://stavitel.kibos.link/"
       en: "https://ocourse.ulvi.app/"
@@ -62,7 +67,8 @@ projects:
   - id: roznos
     enabled: true
     sites: [podkladarna, omapic, stavitel, ohra, omapper]
-    name: {cs: "Roznos", en: "Control placing"}
+    name: {cs: "Roznos", en: "OHang"}
+    hint: {cs: "Rozdělení kontrol", en: "Control placing"}
     url:
       cs: "https://roznos.kibos.link/"
       en: "https://ohang.ulvi.app/"
@@ -77,7 +83,8 @@ projects:
   - id: ohra
     enabled: true
     sites: [podkladarna, omapic, stavitel, omapper, roznos]
-    name: O-Hra
+    name: {cs: "O-Hra", en: "OGame"}
+    hint: {cs: "Orientační běh ve 3D", en: "Orienteering in 3D"}
     url:
       cs: "https://ohra.kibos.link/"
       en: "https://ogame.ulvi.app/"
@@ -90,6 +97,7 @@ projects:
     enabled: true
     sites: [podkladarna]
     name: Omapic
+    hint: {cs: "Mapy v zahraničí", en: "Maps abroad"}
     url:
       cs: "https://omapic.ulvi.app/?lang=cs"
       en: "https://omapic.ulvi.app/?lang=en"

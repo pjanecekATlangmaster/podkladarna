@@ -32,7 +32,7 @@ def test_enabled_entries_are_complete():
         if not item["enabled"]:
             continue
         assert all(url.startswith("https://") for url in item["url"].values()) and item["url"], item["id"]
-        for field in ("role", "text"):
+        for field in ("hint", "role", "text"):
             assert item[field]["cs"] and item[field]["en"], (item["id"], field)
 
 
@@ -40,7 +40,7 @@ def test_enabled_entries_are_complete():
     "host, query, shown, hidden",
     [
         ("podkladarna.kibos.link", "", ["https://mapar.kibos.link/", ">Mapař</a>", "https://stavitel.kibos.link/", "https://ohra.kibos.link/", "https://roznos.kibos.link/", "https://omapic.ulvi.app/?lang=cs", "Další nástroje:"], []),
-        ("example.eu", "", ["https://ocourse.ulvi.app/", "https://omapper.ulvi.app/", "https://ogame.ulvi.app/", "https://ohang.ulvi.app/", "More tools:"], ["omapic.ulvi.app/?lang", "stavitel.kibos.link", "mapar.kibos.link", "ohra.kibos.link", "roznos.kibos.link", "Podkladárna</a>"]),
+        ("example.eu", "", ["https://ocourse.ulvi.app/", "https://omapper.ulvi.app/", "https://ogame.ulvi.app/", "https://ohang.ulvi.app/", '>OHang<span class="product-hint"> Control placing</span></a>', ">OCourse</a>", ">OGame</a>", "More tools:"], ["omapic.ulvi.app/?lang", ">Stavitel", ">O-Hra", "stavitel.kibos.link", "mapar.kibos.link", "ohra.kibos.link", "roznos.kibos.link", "Podkladárna</a>"]),
         ("example.eu", "?lang=cs", ["https://stavitel.kibos.link/", "https://mapar.kibos.link/", "https://ohra.kibos.link/", "https://roznos.kibos.link/", "Další nástroje:"], ["omapic.ulvi.app/?lang", "Podkladárna</a>"]),
     ],
 )

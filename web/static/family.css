@@ -35,3 +35,36 @@
 }
 
 .product-switch a:hover { text-decoration: underline; }
+
+/* Vysvětlivka za názvem projektu (OHang – Control placing): po najetí myší nebo z klávesnice bublina, čtečka ji čte vždy.
+   Kde se najet nedá (telefon, tablet) nebo je úzké okno, stojí jako text za názvem. */
+.product-switch a { position: relative; }
+
+.product-hint {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 20;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  background: var(--text);
+  color: var(--card);
+  font-weight: 400;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.product-switch a:hover .product-hint,
+.product-switch a:focus-visible .product-hint { opacity: 1; }
+
+@media (hover: none), (max-width: 600px) {
+  .product-hint {
+    position: static;
+    padding: 0;
+    background: none;
+    color: var(--muted);
+    white-space: normal;
+    opacity: 1;
+  }
+}
