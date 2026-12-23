@@ -1,6 +1,5 @@
 /* Společné barvy a písmo rodiny projektů jsou ve family.css (načítá se před tímto souborem). */
 :root {
-  --orange-text: #c24e00;
   --page-pad-x: clamp(1rem, 2vw, 2rem);
   /* 100% viewport + padding; ne 96vw (na mobilu pak „o co jde“/patička vypadaly užší). */
   --page-max: 1720px;
