@@ -83,6 +83,7 @@ class Workunit:
 def _get(url: str, timeout: float = HTTP_TIMEOUT_S, *, retries: int = HTTP_RETRIES, wait_s: float = 2.0) -> bytes:
     """GET s opakováním přechodných chyb (5xx, 429, síť): výřez čte stovky až tisíce uzlů EPT a jedno
     „SlowDown“ z S3 by jinak shodilo celý job."""
+    import http.client
     import urllib.error
 
     from app.pipeline.fetch_openzu import USER_AGENT
@@ -95,7 +96,7 @@ def _get(url: str, timeout: float = HTTP_TIMEOUT_S, *, retries: int = HTTP_RETRI
         except urllib.error.HTTPError as exc:
             if attempt >= retries or not (exc.code == 429 or exc.code >= 500):
                 raise
-        except (urllib.error.URLError, TimeoutError, ConnectionError):
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException):
             if attempt >= retries:
                 raise
         time.sleep(wait_s * (attempt + 1))

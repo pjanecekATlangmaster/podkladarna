@@ -3653,7 +3653,13 @@ def us_3dep_provider(bounds, out_dir: Path, log=None) -> SourceRasters:
         if wu.geometry.intersection(wanted).area < 0.01 * area.area:
             continue
         label = f"{wu.name} ({wu.ql}, {wu.year})" if wu.year else f"{wu.name} ({wu.ql})"
-        g_dtm, g_dsm, g_left, g_top, points, _size = us_ept_grids(ept_url(name), part_window, log=log, label=label)
+        try:
+            g_dtm, g_dsm, g_left, g_top, points, _size = us_ept_grids(ept_url(name), part_window, log=log, label=label)
+        except Exception as exc:  # noqa: BLE001 – další mračno jen doplňuje díry (často jezero), job na něm nestojí
+            if dsm is None:
+                raise
+            log_issue(log, f"USA 3DEP {label}: doplňkové mračno se nenačetlo, místa bez bodů zůstanou nedoplněná ({exc})")
+            continue
         if not points:
             continue  # obrys do výřezu zasahuje, body ne
         chosen.append((name, wu))

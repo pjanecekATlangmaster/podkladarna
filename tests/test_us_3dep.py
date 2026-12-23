@@ -6,7 +6,7 @@ import json
 import numpy as np
 import pytest
 
-from app import countries, settings, source_status
+from app import countries, log_i18n, settings, source_status
 from app.pipeline import elevation_raster, reference_us
 from app.pipeline.job_progress import SOURCE_ELEVATION
 
@@ -181,8 +181,9 @@ def test_small_dtm_gaps_filled_large_kept():
     assert out[0, 7] == nd and out[0, 11] == nd  # dál zůstane bez dat (CHM 0, budova)
 
 
-@pytest.mark.parametrize("code, calls, ok", [(503, 2, True), (404, 1, False)])
+@pytest.mark.parametrize("code, calls, ok", [(503, 2, True), (None, 2, True), (404, 1, False)])
 def test_get_retries_transient_errors_only(monkeypatch, code, calls, ok):
+    import http.client
     import urllib.error
 
     seen = []
@@ -200,6 +201,8 @@ def test_get_retries_transient_errors_only(monkeypatch, code, calls, ok):
     def fake(req, timeout):
         seen.append(req.full_url)
         if len(seen) == 1:
+            if code is None:  # useknuté tělo odpovědi
+                raise http.client.IncompleteRead(b"o", 1)
             raise urllib.error.HTTPError(req.full_url, code, "x", {}, None)
         return _Resp()
 
@@ -212,8 +215,11 @@ def test_get_retries_transient_errors_only(monkeypatch, code, calls, ok):
     assert len(seen) == calls
 
 
-def test_second_cloud_fills_only_where_first_has_no_points(tmp_path, monkeypatch):
-    """Obrys prvního mračna slibuje celý výřez, body má jen vlevo: přidá se další, a to jen v díře."""
+@pytest.mark.parametrize("failing", ["", "B", "A"])
+def test_second_cloud_fills_only_where_first_has_no_points(tmp_path, monkeypatch, failing):
+    """Obrys prvního mračna slibuje celý výřez, body má jen vlevo: přidá se další, a to jen v díře.
+
+    Selhání doplňkového mračna job neshodí (varování a další kandidát), selhání prvního ano."""
     from shapely.geometry import box
 
     from app.pipeline import crs_5514, gdal_cli_raster
@@ -228,8 +234,10 @@ def test_second_cloud_fills_only_where_first_has_no_points(tmp_path, monkeypatch
     def grids(url, window, *, log=None, label=""):
         name = url.rsplit("/", 1)[1]
         asked.append((name, window))
+        if name == failing:
+            raise OSError("spojení přerušeno")
         w, h = int(window[2] - window[0]), int(window[3] - window[1])
-        grid = np.full((h, w), {"A": 10.0, "B": 20.0}[name], dtype="float32")
+        grid = np.full((h, w), {"A": 10.0, "B": 20.0, "C": 20.0}[name], dtype="float32")
         if name == "A":
             grid[:, 100:] = er.NODATA
             grid[50, 50] = er.NODATA  # jediná buňka bez bodu uvnitř mračna není díra
@@ -239,9 +247,17 @@ def test_second_cloud_fills_only_where_first_has_no_points(tmp_path, monkeypatch
     out = {}
     monkeypatch.setattr(gdal_cli_raster, "write_float32_geotiff",
                         lambda dest, arr, gt, **kw: (out.update({dest.name: arr}), dest)[1])
-    er.us_3dep_provider((400000.0, 3800000.0, 400260.0, 3800160.0), tmp_path)
+    lines = []
+    args = ((400000.0, 3800000.0, 400260.0, 3800160.0), tmp_path, lines.append)
+    if failing == "A":
+        with pytest.raises(OSError):
+            er.us_3dep_provider(*args)
+        return
+    er.us_3dep_provider(*args)
+    issues = [ln for ln in lines if ln.startswith("⚠")]
+    assert len(issues) == (failing == "B") and all("could not be loaded" in log_i18n.translate_line(i, "en") for i in issues)
     dsm = out["us_3dep_dsm.tif"]
-    assert [n for n, _w in asked] == ["A", "B"]  # po doplnění díry se třetí projekt nečte
+    assert [n for n, _w in asked] == (["A", "B", "C"] if failing else ["A", "B"])  # po doplnění díry se třetí projekt nečte
     assert asked[1][1] == (400070.0, 3799980.0, 400280.0, 3800180.0)  # jen okno díry + blok
     assert (dsm[:, :100][dsm[:, :100] > 0] == 10).all() and dsm[50, 50] == er.NODATA
     assert (dsm[:, 100:] == 20).all()

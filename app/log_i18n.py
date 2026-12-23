@@ -578,6 +578,8 @@ RULES: tuple[tuple[str, str], ...] = (
      "dopočítané z okolí a porost není podle výšky",
      "Elevation models: the source has no elevation data for {p} % of the area ({h} ha outside water) – contours there "
      "are missing or interpolated from the surroundings and vegetation does not follow its height"),
+    ("USA 3DEP {l}: doplňkové mračno se nenačetlo, místa bez bodů zůstanou nedoplněná ({e|p})",
+     "USA 3DEP {l}: the supplementary point cloud could not be loaded, places without points stay unfilled ({e})"),
     ("Kontrola úplnosti výšek: přeskočeno ({e|p})", "Elevation completeness check: skipped ({e})"),
     ("Santa Catarina: terén, dlaždice {k} – spáry mezi listy ({s}) doplněny z úrovně 2 m",
      "Santa Catarina: terrain, tile {k} – gaps between sheets ({s}) filled from the 2 m level"),
