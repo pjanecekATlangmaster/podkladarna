@@ -7,6 +7,10 @@
 # Nadpis začíná „Verze X.Y – “ (anglicky „Version X.Y – “). PR s viditelnou změnou pro uživatele přidá záznam
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
+  - date: "2026-12-23"
+    scope: intl
+    title: "Verze 4.63 – mimo země s vlastní technickou mapou se budovy, které v OpenStreetMap chybí, doplní z Overture Maps (hlavně jižní Brazílie, Portugalsko, Navarra, Japonsko a části USA, Kanady a Anglie); poloha se srovná podle výškových dat"
+    title_en: "Version 4.63 – where a country has no detailed official map, buildings missing in OpenStreetMap are added from Overture Maps (mainly southern Brazil, Portugal, Navarre, Japan and parts of the USA, Canada and England); their position is adjusted using the elevation data"
   - date: "2026-12-22"
     title: "Verze 4.62 – odkazy na související nástroje v úvodu stránky a u hotové mapy: Stavitel navrhne tréninkové tratě nad mapou, kterou jste domapovali v terénu"
     title_en: "Version 4.62 – links to related tools in the introduction and next to a finished map: Stavitel plans training courses on a map you have finished in the field"

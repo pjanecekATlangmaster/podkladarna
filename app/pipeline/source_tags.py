@@ -197,10 +197,12 @@ TECH_FENCE_TAGS = {"416": {"barrier": "hedge"}}
 
 def technical_map_records(work_dir: Path) -> list[dict]:
     """Prvky obdoby DTM z ``work_dir/dtm`` (jen když ``fences.json`` nese ``source`` cizí technické mapy)."""
-    from app.pipeline.dtm_import import dtm_dir, fences_path
+    from app.pipeline.dtm_import import buildings_path, dtm_dir, fences_path
 
     meta_path = fences_path(Path(work_dir))
     try:
+        if not meta_path.is_file():  # Overture: jen budovy, bez ``fences.json``; zdroj nese soubor budov
+            meta_path = buildings_path(Path(work_dir))
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []

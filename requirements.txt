@@ -4,6 +4,9 @@ python-multipart>=0.0.12
 pyyaml>=6.0.2
 # EPC QR kód pro dobrovolný dar převodem v EUR (app/donations.py), čistý Python bez závislostí.
 segno>=1.6
+# Budovy Overture Maps mimo Česko (app/pipeline/overture_buildings.py): čtení GeoParquetu po částech přes HTTP.
+# Do 21 včetně jde s NumPy 1 i 2 (novější NumPy 1 odmítne).
+pyarrow>=17,<22
 pyproj>=3.6.0
 almanac-compute>=0.1.0
 # Vegetace: hustota LiDAR odrazu (vegetation_density); bez laspy fallback CHM.

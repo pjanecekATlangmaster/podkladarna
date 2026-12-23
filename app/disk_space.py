@@ -204,6 +204,7 @@ def aoi_cache_roots() -> list[tuple[Path, int]]:
         (root / "de_leipzig", LEIPZIG_DSGK_CACHE_MAX_AGE_DAYS),  # Stadtgrundkarte Lipsko, položka = sada (dsgk)
         (root / "fi_mtk", settings.FI_MTK_CACHE_MAX_AGE_DAYS),  # Maastotietokanta, položka = ZIP poloviny listu
         (root / "es_catastro", ES_CATASTRO_CACHE_MAX_AGE_DAYS),  # budovy Catastro, položka = ZIP obce (kód) nebo feedy
+        (root / "overture", DE_INDEX_CACHE_MAX_AGE_DAYS),  # index souborů budov Overture (obnova po 7 dnech)
         # indexy dlaždic německých zemí (položka = soubor indexu); obnovují se po 7 / 30 dnech, nepoužívané se smažou
         (root / "de_meta4", DE_INDEX_CACHE_MAX_AGE_DAYS),
         *((root / f"{key}_index", DE_INDEX_CACHE_MAX_AGE_DAYS) for key in _zip_range_keys()),

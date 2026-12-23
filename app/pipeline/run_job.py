@@ -30,6 +30,7 @@ from app.pipeline.country_profile import (
     job_country_code,
     process_uses_cz_sources,
     set_process_country,
+    TECHNICAL_MAP_OVERTURE,
     technical_map_source,
     uses_cz_sources,
 )
@@ -56,7 +57,7 @@ from app.pipeline.job_options import (
 )
 from app.pipeline.job_grid import DEFAULT_RESOLUTION_M, write_job_grid
 from app.pipeline import dtm_summary
-from app.pipeline import permit_notes, terrain_laz
+from app.pipeline import overture_buildings, permit_notes, terrain_laz
 from app.pipeline.dtm_import import clear_job_memo, start_dtm_prefetch
 from app.pipeline.technical_maps import foreign as foreign_technical_map
 from app.pipeline.residual_paved import start_residual_osm_prefetch
@@ -204,6 +205,12 @@ def technical_map_line(tech_map: str, dtm_on: bool) -> str:
     """Řádek logu o kresbě z technické mapy země (DTM ČÚZK, BGT …)."""
     spec = foreign_technical_map(tech_map)
     if spec is not None:
+        if spec.key == TECHNICAL_MAP_OVERTURE:
+            return (
+                "Kresba: z OSM, budovy, které v OSM chybí, doplní Overture Maps (stahuje se na pozadí)."
+                if dtm_on
+                else "Kresba: z OSM (doplnění budov z Overture Maps vypnuto)."
+            )
         return (
             f"Kresba z {spec.short}: ano – {spec.short} ({spec.content}) se stahuje na pozadí, do mapy jde při sestavení."
             if dtm_on
@@ -1732,6 +1739,12 @@ def _package_output(
                         else f"Čekám na {dtm_step} z pozadí…"
                     )
                 dtm_out = dtm_prefetch.result()  # chyby řeší vlákno samo (job pokračuje bez DTM)
+                if dtm_out is not None and technical_map_source(options) == TECHNICAL_MAP_OVERTURE:
+                    # Budovy Overture se srovnají a vyberou až podle hotového OSM a výšek.
+                    try:
+                        overture_buildings.finalize(kp_cwd, elevation=elevation_source(options), log=log)
+                    except Exception as exc:
+                        log_issue(log, f"Technická mapa Overture: budovy se nepodařilo doplnit ({type(exc).__name__})")
                 if progress is not None and (dtm_out is None or dtm_prefetch.failed):
                     # Krok se nesmí tvářit jako hotový s daty: web ho ukáže jako nedostupný.
                     progress.done(

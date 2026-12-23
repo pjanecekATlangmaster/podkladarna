@@ -2181,6 +2181,30 @@ sources:
     - "Obálky provincií přesahují do sousedních regionů, okolí se doplní z DG Catastro; enkláva Treviño (Burgos) z OSM."
     - "Jen výřez do 40 km²."
 
+- id: overture
+  countries: [LI, AT, DE-BY, DE-BW, DE-SL, DE-HH, DE-HB, DE-SH, GB-ENG, GB-SCT, GB-WLS, ES-NC, IT, FI, LU, "NO", SI, PT, US, NZ, CA, JP-28, JP-14, JP-16, BR-SC]
+  kinds: [buildings]
+  name: Overture Maps Buildings – půdorysy budov, které v OSM chybí (Google Open Buildings, Microsoft, Zenodo Shi et al., Esri, IGN España), GeoParquet po částech
+  provider: Overture Maps Foundation
+  url: https://stac.overturemaps.org/catalog.json
+  info: https://docs.overturemaps.org/guides/buildings/
+  role: kresba
+  status: used
+  code: app/pipeline/overture_buildings.py
+  provider_key: overture
+  probe: overture
+  license:
+    class: public
+    name: ODbL 1.0 (téma budov); zdroje Google, Esri, Zenodo a IGN España CC BY 4.0, Microsoft ODbL, Vancouver OGL
+    url: https://docs.overturemaps.org/attribution/
+    attribution: © OpenStreetMap contributors, Overture Maps Foundation
+  access: free
+  checked: "Claude 2026-12-23 z cloudu: vydání 2026-12-16.0, výřez 4 km² 2–14 MB za ~1 s bez účtu; měření 28 míst a 15 regionů v přehledu zdrojů kap. 0.10"
+  issues:
+    - "Jen doplněk (Petr 2026-12-23): OSM má přednost, bere se jen budova, kterou OSM nemá; země s technickou mapou a Česko beze změny."
+    - "Půdorysy Microsoftu bývají posunuté (Sanda, Hjógo ~4 m k jihu), před kreslením se srovnají podle DSM − DTM; budova bez výšky se nekreslí, kromě Santa Catariny (povrch 2010–2012)."
+    - "Na serveru zůstávají jen poslední dvě měsíční vydání, adresa se bere z katalogu STAC."
+
 - id: si_arso
   countries:
   - SI

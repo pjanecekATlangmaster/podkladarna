@@ -139,6 +139,15 @@ FOREIGN: dict[str, TechnicalMap] = {
         content="budovy",
         module="app.pipeline.catastro_es",
     ),
+    # Doplněk budov tam, kde technická mapa země není (``country_profile.technical_map_source``); v countries.yaml se nepíše.
+    "overture": TechnicalMap(
+        key="overture",
+        short="Overture",
+        step="data Overture",
+        background="Budovy Overture Maps",
+        content="budovy, které v OSM chybí",
+        module="app.pipeline.overture_buildings",
+    ),
     "us_city": TechnicalMap(
         key="us_city",
         short="Planimetrics",

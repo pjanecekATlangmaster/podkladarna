@@ -49,6 +49,7 @@ from app.pipeline.reference_at import AT_BASEMAP_PROBE, AT_BEV_PROBE, AT_FMZK_PR
 from app.pipeline.reference_de import DE_BE_DGM_PROBE, DE_BE_DOP_PROBE, DE_BE_SB_PROBE
 from app.pipeline.bdtopo_fr import probe_url as bdtopo_probe_url
 from app.pipeline.catastro_es import probe_url as catastro_probe_url
+from app.pipeline.overture_buildings import CATALOG_URL as OVERTURE_CATALOG_URL
 from app.pipeline.reference_fr import FR_LIDAR_PROBE, FR_ORTHO_PROBE, FR_PDV_PROBE
 from app.pipeline.reference_ee import EE_ELEVATION_PROBE, EE_ETAK_PROBE, EE_ORTHO_PROBE
 from app.pipeline.zbgis_sk import DATASETS as SK_ZBGIS_DATASETS
@@ -668,6 +669,14 @@ PROBES: tuple[Probe, ...] = (
         countries=("ES-AN", "ES-CT", "ES-VC", "ES-CL"),
         # Sonda je HEAD hlavního feedu ATOM; servery Catastra odpovídají pomalu, delší limit brání falešnému výpadku.
         timeout_s=OSM_PROBE_TIMEOUT_S,
+    ),
+    Probe(
+        "overture",
+        "Overture Maps – budovy, které v OSM chybí",
+        (OVERTURE_CATALOG_URL,),
+        "Budovy se nakreslí jen z OSM.",
+        needs="dtm",
+        countries=tuple(code for code, c in countries.load_countries().items() if c.uses_overture),
     ),
     Probe(
         "be_grb",
