@@ -1,0 +1,36 @@
+/* Společný vzhled rodiny projektů (Podkladárna / Omapic, Stavitel, O-hra, Roznos).
+   Zdroj je tady, ostatní weby si soubor kopírují beze změny; seznam projektů je v configs/related_projects.yaml.
+   Každý web ho načte před vlastním stylem a nastaví si jen svůj odstín --accent. Nic specifického pro jeden web sem nepatří. */
+:root {
+  --purple: #cc00cc;
+  --orange: #ff6600;
+  --brown: #8b4513;
+  --blue: #0066cc;
+  --green: #228b22;
+  --green-light: #9acd32;
+  --bg: #f4f6f0;
+  --card: #ffffff;
+  --text: #1a1a1a;
+  --muted: #5a5a5a;
+  --border: #d8ddd0;
+  --accent: var(--green);
+  --font-body: "Segoe UI", system-ui, sans-serif;
+}
+
+/* Pruh v hlavičce pod názvem webu: odkazy na ostatní projekty. */
+.product-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.1rem 0.35rem;
+  margin: 0.15rem 0 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.product-switch a {
+  color: var(--accent);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.product-switch a:hover { text-decoration: underline; }
