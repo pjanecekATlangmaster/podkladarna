@@ -23,9 +23,11 @@ a ovládací prvky. Texty stránek ani komponenty se nesdílejí.
 
 ## Připomínky a návrhy z ostatních projektů
 
-1. Založit issue v repu Podkladárny s názvem „Rodina: …“ (co nevyhovuje, na kterém webu, návrh), nebo rovnou PR
-   s úpravou společného souboru. Repo je veřejné: žádné interní adresy, údaje uživatelů ani kód soukromých projektů.
-2. Vlákno Podkladárny návrh posoudí a odpoví v issue: přijato (PR), upraveno, nebo zamítnuto s důvodem. Spor rozhoduje Petr.
-3. Změna, která ostatním webům mění vzhled nebo maže proměnnou, se nejdřív ohlásí stejným issue, aby se k ní mohly
+1. Poslat koordinátorovi projektu Podkladárna zprávu začínající „Rodina:“ – web a stav (posuzuji / PR otevřený / nasazeno /
+   nepřevezmu a proč), commit společných souborů, co nevyhovuje a návrh, změny názvu, adresy nebo jazyka webu. Posílá se
+   po posouzení, po nasazení a při každé takové změně. Když zpráva nejde poslat, předá ji Petr nebo issue „Rodina: …“ v tomto
+   repu. Repo je veřejné: žádné interní adresy, údaje uživatelů ani kód soukromých projektů.
+2. Podkladárna návrh posoudí a odpoví: přijato (PR a nový commit), upraveno, nebo zamítnuto s důvodem. Spor rozhoduje Petr.
+3. Změna, která ostatním webům mění vzhled nebo maže proměnnou, se nejdřív ohlásí všem projektům, aby se k ní mohly
    vyjádřit před mergem. Nový nebo opravený odkaz v seznamu ohlášení nepotřebuje.
 4. Po mergi si web převezme novou kopii vlastním PR, až se mu to hodí.
