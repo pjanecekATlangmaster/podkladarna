@@ -6,7 +6,7 @@
 #   id        krátký identifikátor
 #   enabled   false = záznam je připravený, ale nikde se neukazuje (adresa ještě neběží)
 #   sites     weby, které na projekt odkazují: podkladarna (česká), omapic (mezinárodní doména, i v češtině),
-#             stavitel, ohra, roznos
+#             stavitel, ohra, omapper, roznos
 #   url       https adresa podle jazyka stránky; chybějící jazyk = en, pak cs
 #   name      název podle jazyka (nebo jeden text pro všechny)
 #   role      jedno až tři slova do patičky
@@ -18,7 +18,7 @@ projects:
   # Jen pro ostatní weby: česky Podkladárna, anglicky Omapic.
   - id: podkladarna
     enabled: true
-    sites: [stavitel, ohra, roznos]
+    sites: [stavitel, ohra, omapper, roznos]
     name: {cs: "Podkladárna", en: "Omapic"}
     url:
       cs: "https://podkladarna.kibos.link/"
@@ -28,9 +28,24 @@ projects:
       cs: "připraví podklad pro mapu z výškových dat a OpenStreetMap"
       en: "prepares a base map from elevation data and OpenStreetMap"
 
+  # Zatím jen česky (2026-12-23). Až bude anglicky, přidat do sites omapic.
+  - id: omapper
+    enabled: true
+    sites: [podkladarna, stavitel, ohra, roznos]
+    name: OMapper
+    url:
+      cs: "https://omapper.ulvi.app/"
+    role: {cs: "mapování v terénu", en: "field mapping"}
+    text:
+      cs: "úpravy mapy .omap přímo v terénu, v prohlížeči telefonu nebo tabletu"
+      en: "edit an .omap map in the field, in the browser of a phone or tablet"
+    after_map:
+      cs: "Mapu .omap můžete v terénu upravovat přímo v prohlížeči, v nástroji"
+      en: "You can edit the .omap map in the field right in the browser with"
+
   - id: stavitel
     enabled: true
-    sites: [podkladarna, omapic, ohra, roznos]
+    sites: [podkladarna, omapic, ohra, omapper, roznos]
     name: Stavitel
     url:
       cs: "https://stavitel.kibos.link/"
@@ -47,7 +62,7 @@ projects:
   # ogame.ulvi.app běží, ale hra umí jen česky (2026-12-23). Až bude anglicky, přidat do sites omapic.
   - id: ohra
     enabled: true
-    sites: [podkladarna, stavitel, roznos]
+    sites: [podkladarna, stavitel, omapper, roznos]
     name: O-hra
     url:
       cs: "https://ohra.kibos.link/"
@@ -73,7 +88,7 @@ projects:
   # až tam bude vlastní stránka, a doplnit českou adresu.
   - id: roznos
     enabled: false
-    sites: [podkladarna, omapic, stavitel, ohra]
+    sites: [podkladarna, omapic, stavitel, ohra, omapper]
     name: {cs: "Roznos", en: "Control placing"}
     url:
       en: "https://ohang.ulvi.app/"

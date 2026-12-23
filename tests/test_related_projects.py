@@ -28,7 +28,7 @@ def test_enabled_entries_are_complete():
     items = yaml.safe_load(related_projects.CONFIG.read_text(encoding="utf-8"))["projects"]
     assert len({p["id"] for p in items}) == len(items)
     for item in items:
-        assert item["sites"] and set(item["sites"]) <= {"podkladarna", "omapic", "stavitel", "ohra", "roznos"}, item["id"]
+        assert item["sites"] and set(item["sites"]) <= {"podkladarna", "omapic", "stavitel", "ohra", "omapper", "roznos"}, item["id"]
         if not item["enabled"]:
             continue
         assert all(url.startswith("https://") for url in item["url"].values()) and item["url"], item["id"]
@@ -39,9 +39,9 @@ def test_enabled_entries_are_complete():
 @pytest.mark.parametrize(
     "host, query, shown, hidden",
     [
-        ("podkladarna.kibos.link", "", ["https://stavitel.kibos.link/", "https://ohra.kibos.link/", "https://omapic.ulvi.app/?lang=cs", "Další nástroje:"], []),
-        ("example.eu", "", ["https://ocourse.ulvi.app/", "More tools:"], ["omapic.ulvi.app/?lang", "stavitel.kibos.link", "ogame.ulvi.app", "Podkladárna</a>"]),
-        ("example.eu", "?lang=cs", ["https://stavitel.kibos.link/", "Další nástroje:"], ["omapic.ulvi.app/?lang", "ohra.kibos.link", "Podkladárna</a>"]),
+        ("podkladarna.kibos.link", "", ["https://omapper.ulvi.app/", "https://stavitel.kibos.link/", "https://ohra.kibos.link/", "https://omapic.ulvi.app/?lang=cs", "Další nástroje:"], []),
+        ("example.eu", "", ["https://ocourse.ulvi.app/", "More tools:"], ["omapic.ulvi.app/?lang", "stavitel.kibos.link", "ogame.ulvi.app", "omapper.ulvi.app", "Podkladárna</a>"]),
+        ("example.eu", "?lang=cs", ["https://stavitel.kibos.link/", "Další nástroje:"], ["omapic.ulvi.app/?lang", "ohra.kibos.link", "omapper.ulvi.app", "Podkladárna</a>"]),
     ],
 )
 def test_links_per_domain(monkeypatch, tmp_path, host, query, shown, hidden):

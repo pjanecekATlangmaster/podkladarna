@@ -1,6 +1,6 @@
 # Rodina projektů: společný vzhled a seznam
 
-Podkladárna / Omapic je hlavní projekt a má u společných věcí poslední slovo. Stavitel, O-hra a Roznos je přebírají
+Podkladárna / Omapic je hlavní projekt a má u společných věcí poslední slovo. Stavitel, O-hra, OMapper a Roznos je přebírají
 a mohou je připomínkovat. Weby jsou jinak samostatné: odkazují na sebe obyčejnými odkazy, data si nepředávají.
 
 ## Co je společné

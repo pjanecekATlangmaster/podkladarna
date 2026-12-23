@@ -1,4 +1,4 @@
-/* Společný vzhled rodiny projektů (Podkladárna / Omapic, Stavitel, O-hra, Roznos).
+/* Společný vzhled rodiny projektů (Podkladárna / Omapic, Stavitel, O-hra, OMapper, Roznos).
    Zdroj je tady, ostatní weby si soubor kopírují beze změny; seznam projektů je v configs/related_projects.yaml.
    Každý web ho načte před vlastním stylem a nastaví si jen svůj odstín --accent. Nic specifického pro jeden web sem nepatří. */
 :root {
