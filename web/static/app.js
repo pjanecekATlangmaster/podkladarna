@@ -3424,7 +3424,7 @@ function refreshSubmitChecklist() {
     [t("web.js.form.check_type_scale"), Number.isFinite(scale) && scale > 0],
   ];
   const ownElevationOk =
-    userSourceFiles().every((files) => files.length) && lastSheets && lastSheets.too_large_reason === "elevation" && !userSourcesProblem();
+    userSourcesActive() && userSourceFiles().every((files) => files.length) && lastSheets && lastSheets.too_large_reason === "elevation" && !userSourcesProblem();
   items.push([
     t("web.js.form.check_area"),
     Boolean(document.getElementById("bbox-input").value) && (bboxAllowed || Boolean(ownElevationOk)),

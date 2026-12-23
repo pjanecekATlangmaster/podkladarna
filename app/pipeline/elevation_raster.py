@@ -5149,6 +5149,7 @@ def chm_from_rasters(dem_raw: Path, dem_filled: Path, dsm: Path, dest: Path) -> 
 
 # Srovnání vlastního terénu s naším povrchem (a naopak): posun se měří na holé rovné zemi a odečte od povrchu.
 SHIFT_FLAT_M = 0.15  # holá zem: rozdíl povrch − terén se v okně 5 × 5 buněk mění nejvýš o tolik
+SHIFT_WATER_FLAT_M = 0.005  # dokonale rovný terén = urovnaná hladina; v povrchu z jiného náletu bývá jinak vysoko
 SHIFT_MIN_CELLS = 400
 SHIFT_BIN_M = 0.1
 SHIFT_PEAK_SHARE = 0.3  # nejnižší vrchol rozdělení s aspoň tímto podílem nejvyššího (ploché střechy jsou výš)
@@ -5165,7 +5166,8 @@ def surface_shift(dem: np.ndarray, dsm: np.ndarray) -> float | None:
         return None
     diff = np.where(valid, dsm - dem, 0.0)
     spread = ndimage.maximum_filter(diff, size=5) - ndimage.minimum_filter(diff, size=5)
-    flat = diff[ndimage.minimum_filter(valid, size=5) & (spread <= SHIFT_FLAT_M)]
+    water = ndimage.maximum_filter(dem, size=5) - ndimage.minimum_filter(dem, size=5) <= SHIFT_WATER_FLAT_M
+    flat = diff[ndimage.minimum_filter(valid, size=5) & (spread <= SHIFT_FLAT_M) & ~water]
     if flat.size < SHIFT_MIN_CELLS:
         return None
     first = np.floor(flat.min() / SHIFT_BIN_M) - 1

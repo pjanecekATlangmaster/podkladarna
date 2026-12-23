@@ -257,9 +257,9 @@ def test_mixed_provider_offsets_only_country_half(data_dir, monkeypatch):
     assert got.user_kinds == ("dtm",) and got.vertical_offset is ours.vertical_offset
 
 
-@pytest.mark.parametrize("shift", [0.0, -0.6, 42.0])
-def test_surface_shift_on_bare_ground(shift):
-    """Posun povrchu proti terénu se měří na holé zemi; les ani ploché střechy ho nezkreslí."""
+@pytest.mark.parametrize("shift, water", [(0.0, None), (-0.6, None), (42.0, None), (2.3, -1.5), (2.3, -0.5), (-2.3, 1.5)])
+def test_surface_shift_on_bare_ground(shift, water):
+    """Posun povrchu proti terénu se měří na holé zemi; les, ploché střechy ani jinak vysoká hladina ho nezkreslí."""
     import numpy as np
 
     rng = np.random.default_rng(1)
@@ -267,6 +267,9 @@ def test_surface_shift_on_bare_ground(shift):
     dsm = dem + shift + rng.normal(0, 0.02, dem.shape)
     dsm[:, :180] += rng.uniform(4, 20, (300, 180))  # les
     dsm[20:120, 200:290] += 8.0  # plochá střecha přes třetinu volné plochy
+    if water is not None:  # urovnaná hladina, v povrchu z jiného náletu o ``water`` jinde
+        dem[:, :90] = 95.0
+        dsm[:, :90] = 95.0 + shift + water
     assert elevation_raster.surface_shift(dem, dsm) == pytest.approx(shift, abs=0.08)
     dsm[:] = dem + rng.uniform(4, 20, dem.shape)
     assert elevation_raster.surface_shift(dem, dsm) is None
