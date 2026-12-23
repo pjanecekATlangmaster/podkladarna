@@ -594,6 +594,10 @@ Ruční test po deployi (job s testovacími daty, preset např. Sprint, stažen�
   skládáním map: společný posun podle DSM − DTM (Microsoft v Sandě ~4 m k jihu), budova bez výšky pryč (ne u `OLD_SURFACE` = Santa
   Catarina 2010–2012 a kde povrch budovy neukazuje, Finsko), na OSM budově nebo přes OSM silnici pryč. GeoParquet po částech přes HTTP
   (`pyarrow` < 22 kvůli NumPy 1), 4 km² 2–14 MB. Volba `dtm=0` vypne. Měření: přehled zdrojů kap. 0.10.
+- **Díry ve výškách mimo Česko** (4.63.2, 2026-12-23, `app/pipeline/elevation_gaps.py`): díra zdroje se kreslila jako louka bez varování.
+  Po přípravě OSM se hlásí ⚠ místa bez dat mimo vodu od 1 % výřezu (povrch po blocích 10 m, terén jen v celých pruzích; co ohlásila už sonda
+  výřezu, jen řádek logu). Santa Catarina: spáry mezi listy má jen úroveň 1 m, doplní se z 2 m (`reference_br.fill_from_coarse`, posun
+  se dohledá). USA: další mračno 3DEP se přidá podle buněk bez bodů, ne podle hrubého obrysu. Česko beze změny.
 - **Poznámky k povolení vstupu do terénu** (4.54.0, Petr 2026-11-18 a 2026-12-17, `app/pipeline/permit_notes.py`, volba
   `output_permits`, výchozí vypnuto): složka `povoleni/` (`permits/`) v ZIPu se stránkou HTML a v Česku `parcely.csv`. Česko z RÚIAN
   MapServeru (obce, MČ, KÚ, ORP = orgán státní správy lesů, kraj, chráněná území 30–67 s odkazem AOPK a orgánem, parcely s odkazem do

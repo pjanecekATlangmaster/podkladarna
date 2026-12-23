@@ -2262,6 +2262,8 @@ sources:
   issues:
   - Novější projekty (zhruba 2024+, 357 z 1 979 projektů QL 0 – QL 2) v bucketu EPT ještě nejsou; vezme se starší projekt
     téhož místa, jinak výřez hlásí, že data nejsou. Hotové LAZ těchto projektů jsou jen po dlaždicích na rockyweb.
+  - Obrys mračna v ``resources.geojson`` je hrubý a na rozhraní projektů slibuje víc, než mračno má (Greenville SC 2026-12-23);
+    další projekt se proto přidává podle buněk, kde předchozí nemá body.
   - Velká část projektů je ze snímkování bez listí (jaro, podzim) – výška listnáčů z větví bývá nižší.
 - id: us_wesm
   countries:
@@ -4743,6 +4745,7 @@ sources:
   - Přihlášení chce i stahování na stránce UDESC GeoLab; její souhlas s komerčním a odvozeným užitím platí jen pro MDT, pro povrch (MDS) výslovný souhlas není.
   - 'API výšek (``/api/dtm``) vydává jen terén, u kterého UDESC užití i odvozeniny výslovně povoluje, proto ``dtm_api: true``.'
   - Díry (moře, spáry mezi listy desítky metrů) mají hodnotu 0 místo NoData, čistí je ``reference_br.sc_clean``.
+  - Spáry mezi listy (pruhy 40–70 m) má jen nejjemnější úroveň mozaiky a opakovaný dotaz je nezmění; doplní se z úrovně 2 m (``fill_from_coarse``, 2026-12-23).
   - Služba přes http vrací 503, jen https.
 
 - id: br_salvador_lidar

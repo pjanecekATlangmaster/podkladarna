@@ -210,3 +210,38 @@ def test_get_retries_transient_errors_only(monkeypatch, code, calls, ok):
         with pytest.raises(urllib.error.HTTPError):
             reference_us._get("https://example.invalid/a", wait_s=0)
     assert len(seen) == calls
+
+
+def test_second_cloud_fills_only_where_first_has_no_points(tmp_path, monkeypatch):
+    """Obrys prvního mračna slibuje celý výřez, body má jen vlevo: přidá se další, a to jen v díře."""
+    from shapely.geometry import box
+
+    from app.pipeline import crs_5514, gdal_cli_raster
+    from app.pipeline import elevation_raster as er
+
+    monkeypatch.setattr(crs_5514, "CRS_PROJ4", "EPSG:26917")
+    whole = box(-180, -90, 180, 90)
+    cands = [(n, reference_us.Workunit(n, "QL 1", y, whole)) for n, y in (("A", 2019), ("B", 2018), ("C", 2010))]
+    monkeypatch.setattr(reference_us, "candidates", lambda bbox: cands)
+    asked = []
+
+    def grids(url, window, *, log=None, label=""):
+        name = url.rsplit("/", 1)[1]
+        asked.append((name, window))
+        w, h = int(window[2] - window[0]), int(window[3] - window[1])
+        grid = np.full((h, w), {"A": 10.0, "B": 20.0}[name], dtype="float32")
+        if name == "A":
+            grid[:, 100:] = er.NODATA
+            grid[50, 50] = er.NODATA  # jediná buňka bez bodu uvnitř mračna není díra
+        return grid.copy(), grid.copy(), window[0], window[3], 1000, 1
+
+    monkeypatch.setattr(er, "us_ept_grids", grids)
+    out = {}
+    monkeypatch.setattr(gdal_cli_raster, "write_float32_geotiff",
+                        lambda dest, arr, gt, **kw: (out.update({dest.name: arr}), dest)[1])
+    er.us_3dep_provider((400000.0, 3800000.0, 400260.0, 3800160.0), tmp_path)
+    dsm = out["us_3dep_dsm.tif"]
+    assert [n for n, _w in asked] == ["A", "B"]  # po doplnění díry se třetí projekt nečte
+    assert asked[1][1] == (400070.0, 3799980.0, 400280.0, 3800180.0)  # jen okno díry + blok
+    assert (dsm[:, :100][dsm[:, :100] > 0] == 10).all() and dsm[50, 50] == er.NODATA
+    assert (dsm[:, 100:] == 20).all()

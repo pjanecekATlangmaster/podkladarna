@@ -574,6 +574,19 @@ RULES: tuple[tuple[str, str], ...] = (
      "LiDAR point cloud {y} (vegetation, COPC to {d} m): {n} tiles, {m} MB downloaded"),
     ("{p|p}: {n} uzlů EPT, {m} mil. bodů ve výřezu, {s} MB",
      "{p}: {n} EPT nodes, {m} million points in the area, {s} MB"),
+    ("Výškové modely: {p} % výřezu ({h} ha mimo vodu) nemá výšková data zdroje – vrstevnice tam chybí nebo jsou "
+     "dopočítané z okolí a porost není podle výšky",
+     "Elevation models: the source has no elevation data for {p} % of the area ({h} ha outside water) – contours there "
+     "are missing or interpolated from the surroundings and vegetation does not follow its height"),
+    ("Kontrola úplnosti výšek: přeskočeno ({e|p})", "Elevation completeness check: skipped ({e})"),
+    ("Santa Catarina: terén, dlaždice {k} – spáry mezi listy ({s}) doplněny z úrovně 2 m",
+     "Santa Catarina: terrain, tile {k} – gaps between sheets ({s}) filled from the 2 m level"),
+    ("Santa Catarina: povrch, dlaždice {k} – spáry mezi listy ({s}) doplněny z úrovně 2 m",
+     "Santa Catarina: surface, tile {k} – gaps between sheets ({s}) filled from the 2 m level"),
+    ("Santa Catarina: terén, dlaždice {k} – spáry bez dat se nepodařilo doplnit ({e|p})",
+     "Santa Catarina: terrain, tile {k} – gaps without data could not be filled ({e})"),
+    ("Santa Catarina: povrch, dlaždice {k} – spáry bez dat se nepodařilo doplnit ({e|p})",
+     "Santa Catarina: surface, tile {k} – gaps without data could not be filled ({e})"),
     # --- vrstevnice ---
     ("Vrstevnice GDAL: interval {i} m (pomocné 103: {f}), DEM {d} m, smooth {s} m, Chaikin {c}, min_délka {m} m, stitch {t} m",
      "Contours GDAL: interval {i} m (form lines 103: {f}), DEM {d} m, smooth {s} m, Chaikin {c}, min_length {m} m, stitch {t} m"),

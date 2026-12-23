@@ -9,6 +9,10 @@
 milestones:
   - date: "2026-12-23"
     scope: intl
+    title: "Verze 4.63 – úplnější terén a porost: v brazilské Santa Catarině zmizely pruhy bez dat, v USA se výřez na rozhraní dvou náletů LiDARu doplní ze sousedního; když zdroj výšek kus výřezu opravdu nemá, hotová mapa na to upozorní"
+    title_en: "Version 4.63 – more complete terrain and vegetation: strips without data in Santa Catarina, Brazil are gone, and in the USA an area on the border of two LiDAR surveys is completed from the neighbouring one; when the elevation source really has no data for part of the area, the finished map says so"
+  - date: "2026-12-23"
+    scope: intl
     title: "Verze 4.63 – mimo země s vlastní technickou mapou se budovy, které v OpenStreetMap chybí, doplní z Overture Maps (hlavně jižní Brazílie, Portugalsko, Navarra, Japonsko a části USA, Kanady a Anglie); poloha se srovná podle výškových dat"
     title_en: "Version 4.63 – where a country has no detailed official map, buildings missing in OpenStreetMap are added from Overture Maps (mainly southern Brazil, Portugal, Navarre, Japan and parts of the USA, Canada and England); their position is adjusted using the elevation data"
   - date: "2026-12-22"
