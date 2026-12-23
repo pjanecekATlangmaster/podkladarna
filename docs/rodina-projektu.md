@@ -10,8 +10,13 @@ a mohou je připomínkovat. Weby jsou jinak samostatné: odkazují na sebe obyč
 | `configs/related_projects.yaml` | názvy, adresy a věty česky a anglicky, zapnuto / vypnuto, který web na koho odkazuje (`sites`) |
 | `web/static/family.css` | barvy, písmo a pruh s odkazy v hlavičce (`.product-switch`) |
 
-Každý web má vlastní odstín `--accent` (Podkladárna zelená, Stavitel tyrkysová, O-hra modrá), logo, rozložení
-a ovládací prvky. Texty stránek ani komponenty se nesdílejí.
+Sjednocuje se identita, ne rozhraní (Petr 2026-12-23): má být poznat, že weby patří k sobě, ale každý vypadá tak, jak to
+potřebuje jeho použití.
+
+- **Povinné:** společné barvy a písmo z `family.css`, pruh rodiny v hlavičce, názvy a adresy ze seznamu.
+- **Volné:** rozložení, ovládací prvky, velikosti, obrazovky aplikace (mapa, hra, práce v terénu), logo a odstín `--accent`
+  (Podkladárna zelená, Stavitel tyrkysová, O-hra modrá). Texty stránek ani komponenty se nesdílejí. Kde pruh na pracovní
+  obrazovce překáží, stačí na úvodní stránce.
 
 ## Jak soubory převzít
 
