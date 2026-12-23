@@ -374,3 +374,14 @@ def test_intl_site_czech_uses_intl_brand_and_texts(client, monkeypatch):
     assert not any(k.endswith("_intl") for k in free_payload["messages"])
     # Mimo požadavek (job, e-mail) se nic nemění.
     assert i18n.brand("cs") == "Podkladárna"
+
+
+def test_more_link_says_less_when_open(client, monkeypatch):
+    """Každé rozbalovací „Více“ má i popisek „Méně“ pro otevřený stav (přepíná ho CSS podle ``open``)."""
+    monkeypatch.delenv("SITES", raising=False)
+    monkeypatch.setenv("LANGS", "cs,en")
+    for lang, more, less in (("cs", "Více", "Méně"), ("en", "More", "Less")):
+        html = client.get(f"/?lang={lang}").text
+        pair = f'<span class="hint-more-closed">{more}</span><span class="hint-more-open">{less}</span>'
+        assert html.count(pair) > 0
+        assert f"<summary>{more}</summary>" not in html

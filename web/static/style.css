@@ -1308,6 +1308,12 @@ footer a { color: var(--green); }
   margin: 0.2rem 0;
 }
 
+/* Odkaz „Více“ se po rozbalení změní na „Méně“. */
+.hint-more:not([open]) > summary > .hint-more-open,
+.hint-more[open] > summary > .hint-more-closed {
+  display: none;
+}
+
 .submit-ask {
   margin: 0.75rem 0 0.35rem;
 }
