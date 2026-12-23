@@ -32,9 +32,10 @@ projects:
   - id: omapper
     enabled: true
     sites: [podkladarna, stavitel, ohra, roznos]
-    name: OMapper
+    name: {cs: "Mapař", en: "OMapper"}
     url:
-      cs: "https://omapper.ulvi.app/"
+      cs: "https://mapar.kibos.link/"
+      en: "https://omapper.ulvi.app/"
     role: {cs: "mapování v terénu", en: "field mapping"}
     text:
       cs: "úpravy mapy .omap přímo v terénu, v prohlížeči telefonu nebo tabletu"
