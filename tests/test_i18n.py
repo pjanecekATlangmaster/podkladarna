@@ -368,7 +368,7 @@ def test_intl_site_czech_uses_intl_brand_and_texts(client, monkeypatch):
     free = client.get("/", headers={"host": "pt.kibos.link"})
     assert "<title>Podkladárna</title>" in free.text
     # Omapic jen jako odkaz na související projekt (configs/related_projects.yaml), jinak nikde.
-    assert "Omapic" not in re.sub(r'<a href="https://omapic\.ulvi\.app/[^>]*>Omapic</a>', "", free.text)
+    assert "Omapic" not in re.sub(r'<a href="https://omapic\.ulvi\.app/[^>]*>Omapic.*?</a>', "", free.text)
     free_payload = json.loads(re.search(r"window\.I18N = (\{.*?\});</script>", free.text).group(1))
     assert free_payload["messages"]["web.js.feedback.sent"] == "Díky — zpráva je u Petra."
     assert not any(k.endswith("_intl") for k in free_payload["messages"])

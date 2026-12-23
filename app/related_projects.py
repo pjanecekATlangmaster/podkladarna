@@ -20,7 +20,7 @@ from app import i18n
 logger = logging.getLogger(__name__)
 
 CONFIG = Path(__file__).resolve().parent.parent / "configs" / "related_projects.yaml"
-_TEXT_FIELDS = ("name", "url", "role", "text", "after_map")
+_TEXT_FIELDS = ("name", "hint", "url", "role", "text", "after_map")
 
 
 @lru_cache(maxsize=1)
@@ -54,13 +54,14 @@ def projects(lang: str, *, intl: bool = False) -> list[dict[str, str]]:
     return out
 
 
-def _link(project: dict[str, str]) -> str:
-    return f'<a href="{escape(project["url"])}" target="_blank" rel="noopener">{escape(project["name"])}</a>'
+def _link(project: dict[str, str], hint: bool = False) -> str:
+    tip = f'<span class="product-hint"> {escape(project["hint"])}</span>' if hint and project["hint"] else ""
+    return f'<a href="{escape(project["url"])}" target="_blank" rel="noopener">{escape(project["name"])}{tip}</a>'
 
 
 def header_html(lang: str, *, intl: bool = False) -> str:
-    """Pruh v hlavičce pod názvem webu, stejný na všech webech rodiny (``family.css``)."""
-    links = " · ".join(_link(p) for p in projects(lang, intl=intl))
+    """Pruh v hlavičce pod názvem webu, stejný na všech webech rodiny (``family.css``); vysvětlivka po najetí myší nebo z klávesnice."""
+    links = " · ".join(_link(p, hint=True) for p in projects(lang, intl=intl))
     if not links:
         return ""
     return (
