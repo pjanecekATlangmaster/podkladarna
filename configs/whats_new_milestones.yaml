@@ -8,6 +8,10 @@
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
   - date: "2026-12-23"
+    scope: intl
+    title: "Verze 4.64 – mapa z vlastních výškových dat kdekoli na světě: nad mapou zvolte „Mám vlastní data“ a nahrajte terén a povrch; modře vyznačené státy (např. Švédsko, Irsko, Austrálie nebo Hongkong) mají rovnou odkaz na portál, kde si výšky stáhnete"
+    title_en: "Version 4.64 – maps from your own elevation data anywhere in the world: choose “I have my own data” above the map and upload terrain and surface; countries marked in blue (e.g. Sweden, Ireland, Australia or Hong Kong) come with a link to the portal where you can download the elevation"
+  - date: "2026-12-23"
     scope: cz
     title: "Verze 4.63 – mezi dalšími nástroji přibyly odkazy na Mapaře (úpravy mapy .omap přímo v terénu v prohlížeči) a O-hru (orientační běh ve 3D)"
     title_en: "Version 4.63 – the related tools now also link to OMapper (edit an .omap map in the field in the browser) and O-hra (orienteering in 3D)"
