@@ -1440,6 +1440,14 @@ def run_job_pipeline(
                 prepare_mtk(work_dir, tuple(bbox), log=log)
             except Exception as exc:
                 log_issue(log, f"Maastotietokanta: přeskočeno ({exc})")
+        # Díry ve výškách zdroje (pruhy, konec mračna) mimo vodu: až tady, OSM voda je známá. Česko beze změny.
+        if raster_elevation and not cz_sources:
+            try:
+                from app.pipeline.elevation_gaps import report_gaps
+
+                report_gaps(work_dir, expected_share=(options.get("area_probe") or {}).get("elevation_share"), log=log)
+            except Exception as exc:
+                log(f"Kontrola úplnosti výšek: přeskočeno ({exc})")
         # Přílivová zóna u moře z DTM (Česko moře nemá).
         if not cz_sources:
             try:

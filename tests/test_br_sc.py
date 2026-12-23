@@ -44,7 +44,9 @@ def test_provider_tiles_and_nodata(tmp_path, monkeypatch):
     """Okno přes 2 km jde po dlaždicích, nuly se zapíšou jako NoData a dlaždice nesou svůj levý horní roh."""
     monkeypatch.setattr(er, "_bounds_in", lambda *a: (743000.0, 6945000.0, 746000.0, 6946000.0))
     written, commands = {}, []
-    monkeypatch.setattr(er, "_download_retry", lambda url, dest, log=None: (dest.write_bytes(b"x"), dest)[1])
+    urls = []
+    monkeypatch.setattr(er, "_download_retry", lambda url, dest, log=None: (urls.append(url), dest.write_bytes(b"x"), dest)[2])
+    monkeypatch.setattr(br, "fill_from_coarse", lambda fine, coarse, nodata: (fine, 0.0))
     monkeypatch.setattr(er, "_read", lambda p: np.array([[0.0, 12.5]], dtype="float32"))
     monkeypatch.setattr(er, "_write_tif", lambda dest, grid, left, top, crs: written.update({dest.name: (grid.tolist(), left, top, crs)}))
     monkeypatch.setattr(er, "_gdal_tool", lambda name: name)
@@ -54,4 +56,25 @@ def test_provider_tiles_and_nodata(tmp_path, monkeypatch):
     assert sorted(written) == ["br_sc_dsm_0.tif", "br_sc_dsm_1.tif", "br_sc_dtm_0.tif", "br_sc_dtm_1.tif"]
     assert written["br_sc_dtm_0.tif"] == ([[er.NODATA, 12.5]], 742980.0, 6946020.0, br.SC_CRS)
     assert [len([a for a in c if a.endswith(".tif")]) for c in commands] == [2, 2]
-    assert not list(tmp_path.glob("*_raw.tif"))
+    assert not list(tmp_path.glob("*_raw.tif")) and not list(tmp_path.glob("*_coarse.tif"))
+    # díra → totéž okno ještě z úrovně 2 m (jednou, ne opakování 1 m, které vrací tutéž díru)
+    assert len(urls) == 8 and sum("WIDTH=760&" in u for u in urls) == 4
+
+
+@pytest.mark.parametrize("shift", [(0, 0), (1, -2)])
+def test_gap_filled_from_coarse_level_with_shift(shift):
+    """Pruh bez dat se doplní z hrubší úrovně i s jejím posunem; platné buňky se nemění, moře zůstane bez dat."""
+    r, c = np.mgrid[-10:310, -10:310]
+    terrain = (200 + 30 * np.sin(r / 25) + 20 * np.cos(c / 18)).astype("float32")
+    truth = terrain[10:310, 10:310]
+    moved = terrain[10 - shift[0]:310 - shift[0], 10 - shift[1]:310 - shift[1]]
+    coarse = moved.reshape(150, 2, 150, 2).mean(axis=(1, 3)).astype("float32")
+    fine = truth.copy()
+    fine[100:145] = er.NODATA
+    fine[:, 280:] = er.NODATA
+    coarse[:, 139:] = er.NODATA
+    out, share = br.fill_from_coarse(fine, coarse, er.NODATA)
+    valid = fine != er.NODATA
+    assert (out[valid] == fine[valid]).all()
+    assert np.abs(out[100:145, :270] - truth[100:145, :270]).max() < 0.5
+    assert (out[:, 285:] == er.NODATA).all() and share == pytest.approx(45 * 278 / 90000, abs=0.01)
