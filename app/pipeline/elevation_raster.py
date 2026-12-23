@@ -125,6 +125,33 @@ def user_upload_provider(bounds, out_dir: Path, log=None) -> SourceRasters:
 PROVIDERS[USER_UPLOAD] = user_upload_provider
 
 
+@dataclass
+class MixedRasters(SourceRasters):
+    """Terén od zadavatele a povrch ze zdroje země, nebo naopak; ``vertical_offset`` platí jen pro kus země.
+
+    Podtřída, ne pole v ``SourceRasters``: jiná pole by zablokovala rychlé opravy zdrojů (``app.source_overrides``)."""
+
+    user_kinds: tuple[str, ...] = ()
+
+
+def mixed_upload_provider(source: str) -> Provider:
+    """``user_upload+<zdroj země>``: zadavatel nahrál jen terén, nebo jen povrch, druhou polovinu dodá zdroj země."""
+    country_source = source.split("+", 1)[1]
+
+    def _fetch(bounds, out_dir: Path, log=None) -> SourceRasters:
+        from app.user_sources import job_sources_dir
+
+        base = job_sources_dir(Path(out_dir).parents[2])
+        own = {kind: _tiles_vrt(base / kind, out_dir / f"user_{kind}.vrt", log=log) for kind in ("dtm", "dsm")}
+        kinds = tuple(kind for kind, path in own.items() if path is not None)
+        if not kinds:
+            raise ElevationUnavailable("chybí nahraná vlastní data")
+        ours = resolve_provider(country_source, log=log)(bounds, out_dir, log)
+        return MixedRasters(own["dtm"] or ours.dtm, own["dsm"] or ours.dsm, ours.vertical_offset, kinds)
+
+    return _fetch
+
+
 # --------------------------------------------------------------------------- NL: AHN přes PDOK WCS
 
 AHN_WCS = NL_AHN_WCS
@@ -4969,6 +4996,8 @@ def coverage_pending(source: str, bbox_wgs84) -> list[str]:
 def resolve_provider(source: str, log=None) -> Provider:
     if source.startswith("local:"):
         return local_provider(source)
+    if source.startswith(f"{USER_UPLOAD}+"):
+        return mixed_upload_provider(source)
     if source in PROVIDERS and source != USER_UPLOAD:
         # Rychlá oprava na serveru bez image (``app.source_overrides``): vypnutí / ladění / kód z masteru.
         import sys
@@ -5118,6 +5147,61 @@ def chm_from_rasters(dem_raw: Path, dem_filled: Path, dsm: Path, dest: Path) -> 
     return _write_like(dem_filled, chm, dest)
 
 
+# Srovnání vlastního terénu s naším povrchem (a naopak): posun se měří na holé rovné zemi a odečte od povrchu.
+SHIFT_FLAT_M = 0.15  # holá zem: rozdíl povrch − terén se v okně 5 × 5 buněk mění nejvýš o tolik
+SHIFT_WATER_FLAT_M = 0.005  # dokonale rovný terén = urovnaná hladina; v povrchu z jiného náletu bývá jinak vysoko
+SHIFT_MIN_CELLS = 400
+SHIFT_BIN_M = 0.1
+SHIFT_PEAK_SHARE = 0.3  # nejnižší vrchol rozdělení s aspoň tímto podílem nejvyššího (ploché střechy jsou výš)
+SHIFT_IGNORE_M = 0.2  # šum a maximum v buňce povrchu
+SHIFT_WARN_M = 1.0
+
+
+def surface_shift(dem: np.ndarray, dsm: np.ndarray) -> float | None:
+    """O kolik metrů leží povrch na holé zemi nad terénem; None = ve výřezu není dost holé rovné země."""
+    from scipy import ndimage
+
+    valid = (dem > NODATA / 2) & (dsm > NODATA / 2)
+    if not valid.any():
+        return None
+    diff = np.where(valid, dsm - dem, 0.0)
+    spread = ndimage.maximum_filter(diff, size=5) - ndimage.minimum_filter(diff, size=5)
+    water = ndimage.maximum_filter(dem, size=5) - ndimage.minimum_filter(dem, size=5) <= SHIFT_WATER_FLAT_M
+    flat = diff[ndimage.minimum_filter(valid, size=5) & (spread <= SHIFT_FLAT_M) & ~water]
+    if flat.size < SHIFT_MIN_CELLS:
+        return None
+    first = np.floor(flat.min() / SHIFT_BIN_M) - 1
+    counts = np.bincount((np.floor(flat / SHIFT_BIN_M) - first).astype(int), minlength=3)
+    smooth = np.convolve(counts, np.ones(3), mode="same")
+    k = int(np.argmax(smooth >= SHIFT_PEAK_SHARE * smooth.max()))
+    while k + 1 < smooth.size and smooth[k + 1] > smooth[k]:
+        k += 1
+    center = (k + first + 0.5) * SHIFT_BIN_M
+    return float(np.median(flat[np.abs(flat - center) <= 1.5 * SHIFT_BIN_M]))
+
+
+def _align_surface(dem_raw: Path, dsm_raw: Path, *, log=None) -> None:
+    """Povrch z jiného zdroje než terén: posun výšek (jiný výškový systém) změří a odečte, jinak by vyšel falešný porost."""
+    surf = _read(dsm_raw)
+    shift = surface_shift(_read(dem_raw), surf)
+    if shift is None:
+        log_issue(log, "Vlastní data: soulad výšek terénu a povrchu nejde ověřit (ve výřezu není dost holé rovné země) – "
+                       "zkontrolujte v mapě porost")
+        return
+    if abs(shift) < SHIFT_IGNORE_M:
+        if log:
+            log(f"Vlastní data: terén a povrch výškově sedí (rozdíl na holé zemi {shift:.2f} m)")
+        return
+    tmp = dsm_raw.with_name(dsm_raw.stem + "_shift.tif")
+    _write_like(dsm_raw, np.where(surf > NODATA / 2, surf - shift, NODATA).astype("float32"), tmp)
+    tmp.replace(dsm_raw)
+    text = f"Vlastní data: povrch ležel na holé zemi {shift:.2f} m od terénu, pro výšku porostu srovnáno"
+    if abs(shift) >= SHIFT_WARN_M:
+        log_issue(log, f"{text}; terén a povrch mají nejspíš jiný výškový systém, zkontrolujte nadmořské výšky")
+    elif log:
+        log(text)
+
+
 # Značka v ``work/dem``: zdroj pro výřez neměl model povrchu, vegetace se kreslí z OSM (ne z CHM).
 NO_SURFACE_MARK = "no_surface.txt"
 
@@ -5143,21 +5227,26 @@ def prepare_raster_surfaces(
     dem_dir = dem_work_dir(Path(work_dir))
     src_dir = dem_dir / "src"
     src_dir.mkdir(parents=True, exist_ok=True)
-    label = SOURCE_LABELS.get(source, source)
+    label = " + ".join(SOURCE_LABELS.get(part, part) for part in source.split("+"))
     log_step(log, f"Stahuji výšková data ({label}): terén a povrch jako rastr")
     src = provider(tuple(bounds), src_dir, log)
     dtm_src, dsm_src = src.dtm, src.dsm
+    user_kinds = src.user_kinds if isinstance(src, MixedRasters) else ()
     surface_mark = dem_dir / NO_SURFACE_MARK
     surface_mark.unlink(missing_ok=True)
     if dsm_src is None:
         # Bez modelu povrchu (Ålandy: latvusmalli Metsäkeskus je jen pro pevninu) job nepadá: terén z DTM,
         # vegetace z přírodního krytu OSM (``vegetation_chm.generate_vegetation_from_osm``), s varováním.
-        log_issue(log, f"Výškové modely: zdroj {label} pro výřez nemá model povrchu – vegetace se kreslí z OSM "
-                       "(les bílý, louky, vřesoviště a křoviny podle OSM), bez výšky porostu")
+        text = (f"Výškové modely: zdroj {label} pro výřez nemá model povrchu – vegetace se kreslí z OSM "
+                "(les bílý, louky, vřesoviště a křoviny podle OSM), bez výšky porostu")
+        if source != USER_UPLOAD:
+            log_issue(log, text)
+        elif log:  # zadavatel nahrál jen terén: ví o tom už z formuláře
+            log(text)
         surface_mark.write_text("no_surface\n", encoding="utf-8")
 
     dem_raw = _warp_to_grid(dtm_src, dem_dir / "dem_raw.tif", bounds, resolution_m, resampling="bilinear", log=log)
-    if src.vertical_offset is not None:
+    if src.vertical_offset is not None and "dtm" not in user_kinds:
         lo, hi = _subtract_vertical_offset(dem_raw, bounds, src.vertical_offset)
         if log:
             log(f"Výšky převedeny z elipsoidických na národní systém (kvazigeoid {lo:.2f}–{hi:.2f} m).")
@@ -5174,8 +5263,10 @@ def prepare_raster_surfaces(
     if dsm_src is not None:
         # Povrch: maximum v buňce (koruny, ne průměr s mezerami).
         dsm_raw = _warp_to_grid(dsm_src, dem_dir / "dsm_raw.tif", bounds, resolution_m, resampling="max", log=log)
-        if src.vertical_offset is not None:
+        if src.vertical_offset is not None and "dsm" not in user_kinds:
             _subtract_vertical_offset(dsm_raw, bounds, src.vertical_offset)
+        if user_kinds:
+            _align_surface(dem_raw, dsm_raw, log=log)
         dsm_filled = _fill(dsm_raw, dem_dir / "dsm_filled.tif", log=log)
         chm = chm_from_rasters(dem_raw, dem_filled, dsm_raw, dem_dir / "chm.tif")
 

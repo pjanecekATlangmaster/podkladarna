@@ -71,11 +71,11 @@ def job_lines(job: dict | None, lang: str = "cs") -> list[str]:
 
     Vlastní výšky zadavatele nejsou národní zdroj země → nic; Česko nic. Lesní důsledky jen u jobu, který
     není čistě sprint (``preset_id`` sprint)."""
-    from app.pipeline.country_profile import job_country
+    from app.pipeline.country_profile import country_elevation_used, job_country
 
     job = job or {}
     opts = job.get("options") if isinstance(job.get("options"), dict) else {}
-    if opts.get("user_sources"):
+    if opts.get("user_sources") and not country_elevation_used(opts):
         return []
     return text_lines(job_country(opts), lang, sprint=str(job.get("preset_id") or "").startswith("sprint"))
 

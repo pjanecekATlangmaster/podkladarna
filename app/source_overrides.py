@@ -90,7 +90,7 @@ def manifest_path() -> Path:
 
 def protected(source: str) -> bool:
     """Česko a vlastní data: ladění ani oprava se jich netýká (český build se nemění)."""
-    if not source or source.startswith(("cz_", "local:")) or source == "user_upload":
+    if not source or source.startswith(("cz_", "local:")) or source.split("+")[0] == "user_upload":
         return True
     try:
         from app import countries

@@ -28,7 +28,7 @@ from app.mail import (
     sender_name,
 )
 from app.pipeline import build_stats, dtm_summary
-from app.pipeline.country_profile import job_country_code
+from app.pipeline.country_profile import country_elevation_used, job_country_code
 from app.pipeline.issue_explain import failure_summary, source_outage_summary, user_summary
 from app.pipeline.zip_texts_en import zip_lang
 from app.pipeline.preview import resolve_preview_png
@@ -335,7 +335,7 @@ def _source_outage(job_id: str, job_dir: Path, technical: str):
     """Zdroj výšek, na jehož výpadku job selhal (``app.source_gate.failed_job_outage``), jinak None."""
     try:
         options = db.get_job(job_id).get("options") or {}
-        if options.get("user_sources"):  # výšky ze souborů zadavatele, ne ze zdroje země
+        if options.get("user_sources") and not country_elevation_used(options):  # výšky ze souborů zadavatele, ne ze zdroje země
             return None
         log_text = ""
         try:

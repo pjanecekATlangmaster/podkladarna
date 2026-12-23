@@ -111,3 +111,9 @@ def test_summaries_in_job_language():
     for msg in (text, failed, ie.failure_summary("KeyError", "en")):
         assert not re.search(r"[ěščřžůĚŠČŘŽŮ]", msg) and "Podkladárn" not in msg
     assert ie.failure_summary("KeyError").startswith("Mapu se nepodařilo vytvořit.")
+
+
+def test_own_data_shift_is_a_note_not_minor_trouble():
+    """Rozdíl výšek vlastních a našich dat: uživatel má mapu zkontrolovat, ne číst o potížích bez vlivu."""
+    text = ie.user_summary(["Vlastní data: povrch ležel na holé zemi -29.99 m od terénu, pro výšku porostu srovnáno; terén …"])
+    assert "výškový systém" in text and "bez vlivu" not in text and "chybí" not in text
