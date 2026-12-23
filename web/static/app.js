@@ -2638,7 +2638,10 @@ async function loadCoverage() {
   }
   if (!holes.length) return;
   const portals = Array.isArray(data.portals) ? data.portals : [];
-  for (const p of portals) holes.push(...geometryRings(p.geometry));
+  // I s dírami: Trentino leží v díře obrysu Itálie, jen s vnějšími prstenci by ho pravidlo evenodd zašedilo.
+  for (const p of portals) {
+    for (const poly of p.geometry.coordinates) holes.push(...poly.map((ring) => ring.map(([lng, lat]) => [lat, lng])));
+  }
   const world = [[-89, -179], [-89, 179], [89, 179], [89, -179]];
   L.polygon([world, ...holes], {
     stroke: true,
