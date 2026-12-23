@@ -605,6 +605,16 @@ def user_sources_form_html(request: Request, lang: str) -> str:
 """
 
 
+def _versioned_css(html: str) -> str:
+    """Styly s verzí v adrese (Cloudflare je cachuje) a před nimi společný vzhled rodiny projektů (``family.css``)."""
+    v = urllib.parse.quote(APP_VERSION, safe="")
+    return html.replace(
+        '<link rel="stylesheet" href="/static/style.css" />',
+        f'<link rel="stylesheet" href="/static/family.css?v={v}" />\n'
+        f'  <link rel="stylesheet" href="/static/style.css?v={v}" />',
+    )
+
+
 @app.get("/", response_class=HTMLResponse)
 def index(request: Request) -> HTMLResponse:
     try:
@@ -623,6 +633,7 @@ def index(request: Request) -> HTMLResponse:
             html = html.replace(f"{{{{h:{key}}}}}", f"{{{{h:{key}_intl}}}}")
     html = html.replace("<!-- PODKLADARNA_SOURCE_LINKS -->", source_links_html(lang, intl=intl))
     html = html.replace("<!-- PODKLADARNA_SAMPLES -->", samples_html(lang))
+    html = html.replace("<!-- PODKLADARNA_RELATED_HEADER -->", related_projects.header_html(lang, intl=intl))
     html = html.replace("<!-- PODKLADARNA_RELATED_TOOLS -->", related_projects.tools_html(lang, intl=intl))
     html = html.replace("<!-- PODKLADARNA_RELATED_AFTER_MAP -->", related_projects.after_map_html(lang, intl=intl))
     html = html.replace("<!-- PODKLADARNA_RELATED_FOOTER -->", related_projects.footer_html(lang, intl=intl))
@@ -640,7 +651,7 @@ def index(request: Request) -> HTMLResponse:
             )
     # Cloudflare cachuje /static/* až 4 h – query podle verze vynutí nový JS/CSS po deployi.
     v = urllib.parse.quote(APP_VERSION, safe="")
-    html = html.replace('href="/static/style.css"', f'href="/static/style.css?v={v}"')
+    html = _versioned_css(html)
     html = html.replace('src="/static/app.js"', f'src="/static/app.js?v={v}"')
     return _localized_html(request, apply_channel(html), web_catalog=True)
 
@@ -678,8 +689,7 @@ def licence_page(request: Request) -> HTMLResponse:
     if "<!-- PODKLADARNA_COUNTRY_SOURCES -->" in html:
         sources = country_sources_html(request, i18n.resolve_lang(request)[0])
         html = html.replace("<!-- PODKLADARNA_COUNTRY_SOURCES -->", sources)
-    v = urllib.parse.quote(APP_VERSION, safe="")
-    html = html.replace('href="/static/style.css"', f'href="/static/style.css?v={v}"')
+    html = _versioned_css(html)
     return _localized_html(request, html)
 
 
@@ -692,8 +702,7 @@ def own_data_page(request: Request) -> HTMLResponse:
     html = html.replace("{{APP_VERSION}}", APP_VERSION).replace("{{MAX_MB}}", str(int(user_sources.MAX_TOTAL_MB)))
     html = html.replace("{{MAX_FILES}}", str(user_sources.MAX_FILES_PER_KIND))
     html = html.replace("<!-- PODKLADARNA_DATA_PORTALS -->", data_portals.list_html(i18n.resolve_lang(request)[0]))
-    v = urllib.parse.quote(APP_VERSION, safe="")
-    html = html.replace('href="/static/style.css"', f'href="/static/style.css?v={v}"')
+    html = _versioned_css(html)
     return _localized_html(request, html)
 
 
@@ -715,8 +724,7 @@ def support_page(request: Request) -> HTMLResponse:
     else:
         html = _page_source("podpora.html", request)
     html = html.replace("{{APP_VERSION}}", APP_VERSION)
-    v = urllib.parse.quote(APP_VERSION, safe="")
-    html = html.replace('href="/static/style.css"', f'href="/static/style.css?v={v}"')
+    html = _versioned_css(html)
     return _localized_html(request, html)
 
 

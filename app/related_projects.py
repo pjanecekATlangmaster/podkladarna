@@ -1,6 +1,6 @@
 """Odkazy na související projekty (Stavitel, Omapic, později další; Petr 2026-12-22).
 
-Seznam je v ``configs/related_projects.yaml``: další projekt se přidá záznamem, bez zásahu do kódu. Jen obyčejné
+Seznam je v ``configs/related_projects.yaml`` a platí pro celou rodinu projektů (ostatní weby si ho kopírují): další projekt se přidá záznamem, bez zásahu do kódu. Jen obyčejné
 odkazy, žádný cizí skript, obrázek ani měření. Neúplný záznam (bez https adresy nebo názvu) se přeskočí a chybějící
 nebo vadný soubor znamená stránku bez odkazů, ne chybu.
 """
@@ -42,8 +42,8 @@ def _text(value: Any, lang: str) -> str:
 
 
 def projects(lang: str, *, intl: bool = False) -> list[dict[str, str]]:
-    """Zapnuté projekty pro českou (``cz``) nebo mezinárodní (``intl``) doménu v jazyce stránky."""
-    site = "intl" if intl else "cz"
+    """Zapnuté projekty, na které odkazuje česká Podkladárna nebo (``intl``) Omapic, v jazyce stránky."""
+    site = "omapic" if intl else "podkladarna"
     out = []
     for item in _entries():
         if item.get("enabled") is not True or site not in (item.get("sites") or ()):
@@ -56,6 +56,17 @@ def projects(lang: str, *, intl: bool = False) -> list[dict[str, str]]:
 
 def _link(project: dict[str, str]) -> str:
     return f'<a href="{escape(project["url"])}" target="_blank" rel="noopener">{escape(project["name"])}</a>'
+
+
+def header_html(lang: str, *, intl: bool = False) -> str:
+    """Pruh v hlavičce pod názvem webu, stejný na všech webech rodiny (``family.css``)."""
+    links = " · ".join(_link(p) for p in projects(lang, intl=intl))
+    if not links:
+        return ""
+    return (
+        '<nav class="product-switch" aria-label="{{t:web.related.nav}}">'
+        f"<span>{{{{t:web.footer.family}}}}</span> <span>{links}</span></nav>"
+    )
 
 
 def tools_html(lang: str, *, intl: bool = False) -> str:
