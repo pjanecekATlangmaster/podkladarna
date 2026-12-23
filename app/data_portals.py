@@ -6,13 +6,17 @@ veřejné stránky pro člověka u zdrojů, které Omapic sám nestahuje; přihl
 
 from __future__ import annotations
 
+import json
 from functools import lru_cache
 from html import escape
 from pathlib import Path
 
 import yaml
 
+from app import countries
+
 REGISTRY = Path(__file__).resolve().parent.parent / "configs" / "data_sources.yaml"
+AREAS_FILE = REGISTRY.parent / "countries" / "portals.geojson"
 
 
 @lru_cache(maxsize=1)
@@ -41,16 +45,32 @@ def _links_html(links: list[dict]) -> str:
     )
 
 
-def select_html(lang: str) -> str:
-    """Výběr státu a skryté odkazy na portály; stát ukáže ``app.js`` podle ``data-portal``."""
-    items = portals(lang)
-    options = "".join(f'<option value="{i}">{escape(p["country"])}</option>' for i, p in enumerate(items))
-    lists = "".join(f'<ul class="data-portal" data-portal="{i}" hidden>{_links_html(p["links"])}</ul>' for i, p in enumerate(items))
-    return (
-        '<label>{{h:web.page.user_sources.portal}}\n'
-        '            <select id="user-sources-portal"><option value="">{{h:web.page.user_sources.portal_none}}</option>'
-        f"{options}</select>\n          </label>\n          {lists}"
-    )
+@lru_cache(maxsize=1)
+def _areas() -> dict[str, dict]:
+    """Obrys území portálu podle id zdroje (``scripts/portal_areas.py``)."""
+    data = json.loads(AREAS_FILE.read_text(encoding="utf-8"))
+    return {f["properties"]["source"]: f["geometry"] for f in data["features"]}
+
+
+def map_areas() -> list[dict]:
+    """Obrysy pro mapu v GUI: tady si výšky stáhne zadavatel sám. Nabízené země se kreslí přes ně."""
+    return [{"geometry": g} for g in _areas().values()]
+
+
+def for_bbox(bbox, lang: str) -> dict | None:
+    """Portál pro výřez ``{country, url, note}`` podle největšího podílu výřezu, nebo ``None``, když žádný neznáme."""
+    box = tuple(float(v) for v in bbox)
+    best, best_share = None, 0.0
+    for e in _entries():
+        geometry = _areas().get(e["id"])
+        if geometry is None:
+            continue
+        share = countries.rings_share(box, tuple(tuple(map(tuple, poly[0])) for poly in geometry["coordinates"]))
+        if share > best_share:
+            best, best_share = e, share
+    if best is None:
+        return None
+    return {"country": _text(best["country"], lang), "url": best["url"], "note": _text(best["note"], lang)}
 
 
 def list_html(lang: str) -> str:

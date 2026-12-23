@@ -138,7 +138,7 @@
           <p class="hint" id="contour-hint">{{h:web.page.nabidka_zavisi_na_meritku}}</p>
         </div>
 
-        <div class="form-section" id="map-mode">
+        <!-- PODKLADARNA_ELEVATION_CHOICE --><div class="form-section" id="map-mode">
           <h3 class="form-section-title">{{h:web.page.vyrez}}</h3>
           <p class="hint">{{h:web.page.dva_protilehle_rohy_nebo_v_detailu}}</p>
           <div id="bbox-map" aria-label="{{h:web.page.mapa_vyrezu}}"></div>
@@ -160,6 +160,7 @@
           <input type="hidden" name="reuse_job_id" id="reuse-job-id" value="" />
           <input type="hidden" name="sm5_sheets" id="sm5-sheets-input" value="" />
           <button type="button" class="btn" id="bbox-clear">{{h:web.page.vymazat_vyber}}</button>
+          <!-- PODKLADARNA_USER_SOURCES -->
         </div>
 
         <div class="form-section references-section">
@@ -369,7 +370,6 @@
         </details>
         <div id="settings-summary" class="settings-summary" aria-live="polite"></div>
 
-        <!-- PODKLADARNA_USER_SOURCES -->
         <!-- PODKLADARNA_PAID -->
         <label class="checkbox-row">
           <input type="checkbox" name="private" id="private" value="1" />
