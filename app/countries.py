@@ -107,7 +107,8 @@ class Country:
     elevation_years: str = ""
     data_notes: tuple[str, ...] = ()
     # Terénní prvky z národní topografické databáze nad OSM (bažiny, skály, balvany, pole): ``fi_mtk``
-    # Maastotietokanta (``app.pipeline.mtk_fi``); prázdné = jen OSM.
+    # Maastotietokanta (``app.pipeline.mtk_fi``), ``at_invekos`` / ``sk_lpis`` vinice, sady a pole
+    # z registru zemědělské půdy (``app.pipeline.farm_cover``); prázdné = jen OSM.
     terrain_vectors: str = ""
     # Výchozí vyhlazení vrstevnic (volba jobu ``contour_smooth`` = auto): 1 adaptivní, 0 méně vyhlazení.
     # Sever místo méně vyhlazení pomocné vrstevnice (Petr 2026-11-20: vyhlazení nevzdávat, reálné mapy mají víc čar).

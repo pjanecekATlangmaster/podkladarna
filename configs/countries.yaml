@@ -12,7 +12,7 @@
 # green: zeleň v lese (points = hustota bodů z mračna, CZ výchozí | laser = zrnitost z laserového povrchu, jinde výchozí | photo = povrch ze snímků, zeleň z podílu nízkého patra (šum snímků není zrnitost); mapa v GUI šrafuje | leafoff = zimní laser bez listí, zrnitost jen ve stálezeleném porostu ze zimního snímku Sentinel-2, v lese z OSM bílý les | understory = horský les, zeleň z podílu nízkého patra místo zrnitosti (green_share = přísnější práh, NL; green_low_ratio = nízké patro jen pod tímto podílem okolních korun, PT) | plain = jen základní zeleň z výšky porostu bez zrnitosti, sever).
 # contour_smooth: výchozí vyhlazení vrstevnic, když job nechá volbu „podle země“ (1 adaptivní – výchozí, 0 méně vyhlazení).
 # contour_formlines: výchozí pomocné vrstevnice 103 při volbě „podle země“ (off – výchozí | sparse | more | all; sever more).
-# terrain_vectors: terénní prvky z národní topografické databáze nad OSM (fi_mtk = Maastotietokanta).
+# terrain_vectors: terénní prvky z národní topografické databáze nad OSM (fi_mtk = Maastotietokanta; at_invekos / sk_lpis = vinice, sady a pole z registru zemědělské půdy, kde OSM nemá kryt).
 # elevation_years: roky snímkování výšek (text do upozornění před buildem); data_notes: důsledky dat ukázané před buildem,
 #   v logu, README a poznámce .omap (old = data starší ~10 let, coarse = terén hrubší než 1 m; photo plyne z green) – app/data_notes.py.
 #   Uvádět jen tam, kde to opravdu mění kresbu; Česko žádné.
@@ -41,11 +41,13 @@ SK:
   view: [47.73, 16.83, 49.62, 22.57]
   elevation: sk_ugkk_local  # DMR 5.0 + DMP 1.0 1 m z ručně stažených ZIPů ÚGKK v DATA_ROOT/cache/static/sk_ugkk/{dtm,dsm} (Petr 2026-11-16)
   technical_map: sk_zbgis   # budovy a šířky silnic z INSPIRE ZBGIS (celostátní GPKG v běžné cache cache/sk_zbgis, obnova po 30 dnech)
+  terrain_vectors: sk_lpis  # vinice, sady a pole z LPIS (PPA) tam, kde OSM nemá kryt
   cz_sources: false
-  citation: "Base map: Omapic · ÚGKK SR · OSM, [year]"
+  citation: "Base map: Omapic · ÚGKK SR · PPA · OSM, [year]"
   attribution:
     - "DMR 5.0 a DMP 1.0 © ÚGKK SR – CC BY 4.0."
     - "Buildings and roads: INSPIRE ZBGIS © ÚGKK SR – CC BY 4.0."
+    - "Vineyards, orchards and fields missing in OSM: LPIS © Pôdohospodárska platobná agentúra (PPA) – CC BY 4.0."
     - "Templates: orthophoto GKÚ Bratislava, NLC (online only); ESKN cadastral map © ÚGKK SR and ZBGIS © GKÚ Bratislava – CC BY 4.0."
     - "OSM © OpenStreetMap contributors (ODbL)."
 NL:
@@ -108,13 +110,15 @@ AT:
   elevation: at_bev         # BEV ALS DTM + DSM 1 m, roční mozaika celého Rakouska (COG 50 km, EPSG:3035), výšky nad Jadranem
   technical_map: at_fmzk    # FMZK Stadt Wien z WFS data.wien.gv.at, jen ve Vídni
   technical_map_area: countries/at_wien.geojson  # mimo Vídeň kresba z OSM
+  terrain_vectors: at_invekos  # vinice, sady a pole z INVEKOS (AMA) tam, kde OSM nemá kryt
   cz_sources: false
   # Licence: BEV ALS CC BY 4.0, basemap.at CC BY 4.0 (citace s odkazem na www.basemap.at), Stadt Wien OGD CC BY 4.0.
-  citation: "Base map: Omapic · BEV · www.basemap.at · Stadt Wien – data.wien.gv.at · OSM, [year]"
+  citation: "Base map: Omapic · BEV · www.basemap.at · Stadt Wien – data.wien.gv.at · AMA · OSM, [year]"
   attribution:
     - "Elevation: ALS DTM and DSM, Datenquelle: BEV – Bundesamt für Eich- und Vermessungswesen (CC BY 4.0)."
     - "Orthophoto, map and hillshade: Datenquelle: basemap.at – www.basemap.at (CC BY 4.0)."
     - "FMZK and Vienna orthophoto (Luftbild): Datenquelle: Stadt Wien – data.wien.gv.at (CC BY 4.0)."
+    - "Vineyards, orchards and fields missing in OSM: INVEKOS, Datenquelle: Agrarmarkt Austria (AMA) (CC BY 4.0)."
     - "Cadastre (DKM parcels): Datenquelle: BEV – Bundesamt für Eich- und Vermessungswesen (CC BY 4.0)."
     - "OSM © OpenStreetMap contributors (ODbL)."
 DE:
