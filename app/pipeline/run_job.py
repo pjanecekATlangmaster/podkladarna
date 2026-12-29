@@ -1449,6 +1449,14 @@ def run_job_pipeline(
                 prepare_mtk(work_dir, tuple(bbox), log=log)
             except Exception as exc:
                 log_issue(log, f"Maastotietokanta: přeskočeno ({exc})")
+        # Vinice, sady a pole z národního registru zemědělské půdy tam, kde OSM nemá kryt (Rakousko, Slovensko).
+        elif veg_country is not None and veg_country.terrain_vectors in ("at_invekos", "sk_lpis"):
+            try:
+                from app.pipeline.farm_cover import prepare as prepare_farm_cover
+
+                prepare_farm_cover(work_dir, tuple(bbox), veg_country.terrain_vectors, log=log)
+            except Exception as exc:
+                log_issue(log, f"Registr zemědělské půdy: přeskočeno ({exc})")
         # Díry ve výškách zdroje (pruhy, konec mračna) mimo vodu: až tady, OSM voda je známá. Česko beze změny.
         if raster_elevation and not cz_sources:
             try:

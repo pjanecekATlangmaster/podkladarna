@@ -86,6 +86,7 @@ from app.pipeline.reference_es import (
 from app.pipeline.bdot10k_pl import probe_url as bdot10k_probe_url
 from app.pipeline.dsgk_leipzig import probe_url as leipzig_probe_url
 from app.pipeline.espoo_fi import probe_url as espoo_probe_url
+from app.pipeline.farm_cover import INVEKOS_PROBE, LPIS_URL
 from app.pipeline.mtk_fi import FI_MTK_PROBE
 from app.pipeline.reference_fi import FI_CHM_PROBE, FI_DTM_PROBE, FI_HEL_WFS_PROBE, FI_ORTHO_PROBE
 from app.pipeline.reference_ch import CH_AV_PROBE, CH_STAC_ALTI, CH_WMS_PROBE
@@ -305,6 +306,13 @@ PROBES: tuple[Probe, ...] = (
         "Šablona ortofota bude chybět.",
         countries=("AT",),
     ),
+    Probe(
+        "at_invekos",
+        "INVEKOS – zemědělské plochy (AMA)",
+        (INVEKOS_PROBE,),
+        "Vinice, sady a pole se nakreslí jen z OSM.",
+        countries=("AT",),
+    ),
     # Německo (Berlín): hlavička dlaždice DGM1, 1 objekt Straßenbefahrung, malý výřez ortofota.
     Probe(
         "de_berlin",
@@ -405,6 +413,14 @@ PROBES: tuple[Probe, ...] = (
         "Budovy a silnice se nakreslí jen z OSM.",
         method="HEAD",
         needs="dtm",
+        countries=("SK",),
+    ),
+    Probe(
+        "sk_lpis",
+        "LPIS – zemědělské plochy (PPA)",
+        (LPIS_URL,),
+        "Vinice, sady a pole se nakreslí jen z OSM.",
+        method="HEAD",
         countries=("SK",),
     ),
     # Itálie – Trentino: index dlaždic LiDARu a malý výřez ortofota (kresba z OSM).

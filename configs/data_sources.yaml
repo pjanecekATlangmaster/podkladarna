@@ -481,6 +481,28 @@ sources:
     - "Celostátní ZIP, výřez přes službu nejde: stahuje se do běžné cache (cache/sk_zbgis), novější vydání se ověřuje hlavičkou po 30 dnech, nepoužitá cache se maže po SK_ZBGIS_CACHE_MAX_AGE_DAYS."
     - "WFS / ATOM na inspirews.skgeodesy.sk je z cloudu nedostupný (reset), soubory na opendata.skgeodesy.sk dostupné."
 
+- id: sk_lpis
+  countries: [SK]
+  kinds: [vectors]
+  name: LPIS – diely pôdnych blokov (vinice, sady, orná půda), celostátní SHP
+  provider: Pôdohospodárska platobná agentúra (PPA)
+  url: https://data.slovensko.sk/download?id=cd339c0c-4fec-48a9-ba2d-9bbf3be7a476
+  info: https://data.slovensko.sk/
+  role: kresba
+  status: used
+  code: app/pipeline/farm_cover.py
+  probe: sk_lpis
+  license:
+    class: public
+    name: CC BY 4.0
+    url: https://creativecommons.org/licenses/by/4.0/
+    attribution: "LPIS © Pôdohospodárska platobná agentúra (PPA) – CC BY 4.0"
+  access: free
+  checked: "Claude 2026-12-29: licence CC BY 4.0 v katalogu data.slovensko.sk, ZIP 420 MB stažený z cloudu (vydání 2024, export 8/2026), 6 výřezů porovnaných s OSM."
+  issues:
+    - "Výřez přes službu nejde: ZIP se stáhne do cache/sk_lpis a převede na GeoPackage; hlavička se ověří po 30 dnech, nepoužitá cache se smaže po 90 dnech."
+    - "Každé roční vydání má v katalogu vlastní odkaz: po vydání dalšího ročníku změnit LPIS_URL ve farm_cover.py."
+
 - id: sk_ortho
   countries: [SK]
   kinds: [orthophoto]
@@ -858,6 +880,28 @@ sources:
   issues:
     - "Jen Vídeň (technical_map_area)."
     - "Server převádí do jiných EPSG bez posunu data MGI (~290 m vedle) → stahovat v nativním EPSG:31256 a převádět PROJ."
+
+- id: at_invekos
+  countries: [AT]
+  kinds: [vectors]
+  name: INVEKOS Feldstücke a Schläge – vinice, sady a pole
+  provider: Agrarmarkt Austria (AMA), služba LFRZ
+  url: https://gis.lfrz.gv.at/api/geodata/i009501/ogc/features/v1/
+  info: https://www.data.gv.at/
+  role: kresba
+  status: used
+  code: app/pipeline/farm_cover.py
+  probe: at_invekos
+  license:
+    class: public
+    name: CC BY 4.0
+    url: https://creativecommons.org/licenses/by/4.0/
+    attribution: "INVEKOS, Datenquelle: Agrarmarkt Austria (AMA) – CC BY 4.0"
+  access: free
+  checked: "Claude 2026-12-29: licence CC BY 4.0 v záznamech AMA na data.gv.at, OGC API čtené z cloudu bez účtu, 11 výřezů 2 × 2 km porovnaných s OSM."
+  issues:
+    - "Jen plochy s žádostí o podporu; louky se neberou. Doplňuje se jen to, co OSM nemá (jižní Štýrsko 37 % vinic bez krytu, jinde většinou nic)."
+    - "Server vrací nejvýš 100 prvků na stránku; vydání dvakrát ročně, kód bere nejnovější. Přesné předepsané znění citace nenalezeno."
 
 - id: at_bev_kataster
   countries: [AT]

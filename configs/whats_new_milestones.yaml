@@ -7,6 +7,10 @@
 # Nadpis začíná „Verze X.Y – “ (anglicky „Version X.Y – “). PR s viditelnou změnou pro uživatele přidá záznam
 #   (Petr 2026-11-23); test_whats_new.py hlídá, že nejnovější záznam není o víc než 8 minor verzí za APP_VERSION.
 milestones:
+  - date: "2026-12-29"
+    scope: intl
+    title: "Verze 4.68 – v Rakousku a na Slovensku se vinice, sady a pole, které v OpenStreetMap chybí, doplní z registru zemědělské půdy (INVEKOS, LPIS)"
+    title_en: "Version 4.68 – in Austria and Slovakia, vineyards, orchards and fields missing in OpenStreetMap are added from the national farmland registers (INVEKOS, LPIS)"
   - date: "2026-12-23"
     title: "Verze 4.66 – mezi dalšími nástroji přibyly odkazy na Mapaře (úpravy mapy .omap přímo v terénu v prohlížeči), O-Hru (orientační běh ve 3D) a Roznos (rozdělení kontrol mezi roznašeče)"
     title_en: "Version 4.66 – the related tools now also link to OMapper (edit an .omap map in the field in the browser), OGame (orienteering in 3D) and OHang (dividing controls among people)"
