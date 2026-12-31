@@ -1322,7 +1322,7 @@
   "web.js.catastro.text": "Catastro Španělsko ({n} objektů): příprava na pozadí {dur}.",
   "web.js.bg.es_catastro": "Data Catastro (DG Catastro)",
   "api.source.es_catastro.label": "Catastro (DG Catastro) – budovy ve Španělsku",
-  "api.source.es_catastro.impact": "Budovy se nakreslí jen z OSM.",
+  "api.source.es_catastro.impact": "Budovy, které v OSM chybí, doplní Overture Maps.",
   "web.js.step.overture": "budovy Overture Maps",
   "web.js.source.overture": "Overture Maps (budovy)",
   "web.js.overture.failed": "Budovy z Overture Maps se nepodařilo stáhnout, mapa se kreslila jen z OSM.",

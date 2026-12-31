@@ -1,5 +1,7 @@
 """Španělsko: budovy Catastro INSPIRE jako obdoba DTM (čtení GML, dlaždice dotazu, stav budovy, zapojení země)."""
 
+import io
+import urllib.error
 import urllib.parse
 
 import pytest
@@ -324,12 +326,78 @@ def test_fetch_atom_dedups_and_reprojects(cache):
     assert CRS_LABEL
 
 
-def test_prepare_falls_back_to_wfs(cache, tmp_path, monkeypatch):
-    def boom(*_a, **_k):
-        raise OSError("ATOM down")
+def _boom(*_a, **_k):
+    raise OSError("ATOM down")
 
-    monkeypatch.setattr(catastro_es, "fetch_buildings_atom", boom)
-    monkeypatch.setattr(catastro_es, "fetch_buildings", lambda box, log=None: ([], 0))
+
+def test_prepare_falls_back_to_wfs(cache, tmp_path, monkeypatch):
+    monkeypatch.setattr(catastro_es, "_reachable", lambda url: False)
+    monkeypatch.setattr(catastro_es, "_wfs_ready", lambda: True)
+    monkeypatch.setattr(catastro_es, "fetch_buildings_atom", _boom)
+    building = {"type": "Feature", "properties": {"condition": "functional"},
+                "geometry": {"type": "MultiPolygon", "coordinates": [[[[216900, 4142200], [216920, 4142200], [216920, 4142220], [216900, 4142200]]]]}}
+    monkeypatch.setattr(catastro_es, "fetch_buildings", lambda box, log=None: ([building], 10))
     logs = []
-    assert catastro_es.prepare(tmp_path / "job", BBOX, log=logs.append) is None
-    assert any("zkouším WFS" in line for line in logs) and any("Catastro (WFS): 0 budov" in line for line in logs)
+    assert catastro_es.prepare(tmp_path / "job", BBOX, log=logs.append) is not None
+    assert any("zkouším WFS" in line for line in logs) and any("Catastro (WFS): 1 budov" in line for line in logs)
+
+
+@pytest.mark.parametrize("wfs_up", [False, True])  # True = server odpovídá, ale výřez je pro WFS moc velký
+def test_outage_uses_overture(cache, tmp_path, monkeypatch, wfs_up):
+    from app.pipeline import country_profile, overture_buildings
+
+    monkeypatch.setattr(catastro_es, "_reachable", lambda url: False)
+    monkeypatch.setattr(catastro_es, "_wfs_ready", lambda: wfs_up)
+    monkeypatch.setattr(catastro_es, "_get", lambda url: pytest.fail("při výpadku se nestahuje"))
+    monkeypatch.setattr(catastro_es, "fetch_buildings", lambda box, log=None: ([], 0))
+    monkeypatch.setattr(overture_buildings, "prepare", lambda work, bbox, log=None: work / "candidates")
+    logs = []
+    assert catastro_es.prepare(tmp_path / "job", BBOX, log=logs.append) == tmp_path / "job" / "candidates"
+    assert any(line.startswith("Catastro nedostupné (") for line in logs)
+    options = {"country": "ES-AN", "bbox_wgs84": list(BBOX)}
+    backup = {**options, country_profile.OVERTURE_BACKUP_OPTION: True}
+    assert [any("Overture" in ln for ln in country_profile.attribution_lines(o)) for o in (options, backup)] == [False, True]
+
+
+def test_outage_uses_cached_zips(cache, monkeypatch):
+    """Server neodpovídá, ale feedy i ZIPy obcí jsou v cache: budovy z Catastra bez stahování."""
+    offline = {"fetch": catastro_es._offline, "head": catastro_es._offline, "download": catastro_es._offline}
+    monkeypatch.setattr(catastro_es, "_reachable", lambda url: False)
+    seen = {}
+    monkeypatch.setattr(catastro_es, "fetch_buildings_atom", lambda *a, log=None, **kw: seen.update(kw) or ([], 0, 1))
+    catastro_es._fetch_dg(*BBOX, (0, 0, 1, 1))
+    assert seen == offline
+    old = catastro_es.time.time() - 60 * 86400
+    catastro_es._cached_feed(MAIN, fetch=_feeds, now=old)
+    assert b"<feed" in catastro_es._cached_feed(MAIN, fetch=catastro_es._offline, now=old + 90 * 86400)
+
+
+@pytest.mark.parametrize("error, up", [(None, True), (urllib.error.HTTPError("u", 503, "x", {}, None), True),
+                                       (urllib.error.URLError("timed out"), False)])
+def test_reachable(monkeypatch, error, up):
+    def urlopen(req, timeout):
+        assert timeout == catastro_es.REACH_TIMEOUT_S
+        if error:
+            raise error
+        return io.BytesIO()
+
+    monkeypatch.setattr(catastro_es.urllib.request, "urlopen", urlopen)
+    assert catastro_es._reachable(MAIN) is up
+
+
+@pytest.mark.parametrize("page, ready", [(b"<wfs:WFS_Capabilities/>", True), (b"<html>No se puede procesar su petici\xf3n</html>", False)])
+def test_wfs_ready_rejects_error_page(monkeypatch, page, ready):
+    monkeypatch.setattr(catastro_es.urllib.request, "urlopen", lambda req, timeout: io.BytesIO(page))
+    assert catastro_es._wfs_ready() is ready
+
+
+def test_wfs_gives_up_when_nothing_works():
+    calls = []
+
+    def dead(url):
+        calls.append(url)
+        raise OSError("timed out")
+
+    with pytest.raises(RuntimeError):
+        catastro_es.fetch_buildings((0, 0, 2000, 2000), workers=1, fetch=dead)
+    assert len(calls) == catastro_es.MAX_FAILED_FIRST

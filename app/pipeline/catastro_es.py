@@ -30,12 +30,14 @@ budovy z jejích služeb po dlaždicích ``FORAL_TILE_M`` (budova přes hranici 
 
 from __future__ import annotations
 
+import http.client
 import json
 import math
 import os
 import re
 import time
 import urllib.parse
+import urllib.error
 import urllib.request
 import xml.etree.ElementTree as ET
 import zipfile
@@ -52,8 +54,10 @@ SOURCE_LABEL = "Catastro (DG Catastro)"
 TILE_M = 600.0  # 600 × 600 m za ~40 s, 1 km² služba nestihne (HTTP 500)
 MAX_AREA_KM2 = 6.0  # dlaždice ~30–40 s, po dvou ~10 min; limit z plochy, ne z počtu dlaždic (zaokrouhlení nahoru)
 WORKERS = 2
+MAX_FAILED_FIRST = 2  # tolik dlaždic WFS bez jediné úspěšné = služba mimo provoz
 HTTP_TIMEOUT_S = 120
 HTTP_RETRIES = 2
+REACH_TIMEOUT_S = 20  # ověření serveru před stahováním: jinak výpadek drží job desítky minut (120 s × pokusy × dlaždice)
 MAX_RESPONSE_BYTES = 200_000_000
 
 ATOM_FEED_URL = "https://www.catastro.hacienda.gob.es/INSPIRE/buildings/ES.SDGC.BU.atom.xml"
@@ -165,6 +169,39 @@ def _get(url: str) -> bytes:
                 time.sleep(2.0 * (attempt + 1))
     assert last is not None
     raise last
+
+
+def _reachable(url: str) -> bool:
+    """Odpovídá server vůbec (i chybou HTTP)? Dva krátké pokusy; při výpadku se dál nečeká na dlouhé limity stahování."""
+    from app.pipeline.fetch_openzu import USER_AGENT
+
+    for _attempt in range(2):
+        try:
+            req = urllib.request.Request(url, method="HEAD", headers={"User-Agent": USER_AGENT})
+            with urllib.request.urlopen(req, timeout=REACH_TIMEOUT_S):
+                return True
+        except urllib.error.HTTPError:
+            return True
+        except (OSError, http.client.HTTPException):
+            continue
+    return False
+
+
+def _wfs_ready() -> bool:
+    """Vrací WFS opravdu popis služby? Při výpadku server žije, ale odpovídá jen chybovou stránkou."""
+    from app.pipeline.fetch_openzu import USER_AGENT
+
+    try:
+        req = urllib.request.Request(f"{WFS_URL}?service=WFS&version=2.0.0&request=GetCapabilities", headers={"User-Agent": USER_AGENT})
+        with urllib.request.urlopen(req, timeout=REACH_TIMEOUT_S) as resp:
+            return b"WFS_Capabilities" in resp.read(MAX_FEED_BYTES)
+    except (OSError, http.client.HTTPException):
+        return False
+
+
+def _offline(url: str, *_args) -> bytes:
+    """Místo stahování při výpadku serveru: projde jen to, co je v cache."""
+    raise ConnectionError("server Catastra neodpovídá")
 
 
 def _local(tag: str) -> str:
@@ -524,11 +561,17 @@ def fetch_buildings(
     boxes = tiles(bounds)
 
     failed: list[str] = []
+    passed: list[int] = []
 
     def one(box):
+        if len(failed) >= MAX_FAILED_FIRST and not passed:  # služba nedodá nic: nečekat na limity všech dlaždic
+            failed.append("vynecháno")
+            return [], 0
         try:
             raw = fetch(wfs_url(box))
-            return parse_buildings(raw), len(raw)
+            feats = parse_buildings(raw)
+            passed.append(1)
+            return feats, len(raw)
         except Exception as exc:  # jedna dlaždice nesmí shodit celou technickou mapu
             failed.append(f"{type(exc).__name__}: {exc}"[:160])
             return [], 0
@@ -634,10 +677,14 @@ def _fetch_dg(west, south, east, north, bounds, *, log: LogFn | None = None, wfs
     from app.pipeline.fmzk_at import reproject_features
 
     try:
-        buildings, nbytes, n_muni = fetch_buildings_atom((west, south, east, north), bounds, log=log)
+        # Server mimo provoz: feedy a ZIPy obcí z cache, bez čekání na limity stahování.
+        offline = {} if _reachable(ATOM_FEED_URL) else {"fetch": _offline, "head": _offline, "download": _offline}
+        buildings, nbytes, n_muni = fetch_buildings_atom((west, south, east, north), bounds, log=log, **offline)
         how = f"ATOM, obce: {n_muni}"
     except Exception as exc:  # ATOM nedostupný: menší výřez ještě přes WFS
         if not wfs_fallback:
+            raise
+        if not _wfs_ready():
             raise
         if log:
             log(f"Catastro ATOM selhal ({type(exc).__name__}: {str(exc)[:160]}), zkouším WFS")
@@ -646,6 +693,15 @@ def _fetch_dg(west, south, east, north, bounds, *, log: LogFn | None = None, wfs
         buildings = reproject_features({"b": wfs}, SOURCE_CRS, CRS_LABEL)["b"]
         how = "WFS"
     return buildings, nbytes, how
+
+
+def _overture_fallback(work_dir: Path, bbox_wgs84, reason: str, *, log: LogFn | None) -> Path | None:
+    """Catastro mimo provoz: budovy, které OSM nemá, doplní Overture Maps (do mapy je pustí ``overture_buildings.finalize``)."""
+    from app.pipeline import overture_buildings
+
+    if log:
+        log(f"Catastro nedostupné ({reason}), budovy, které v OSM chybí, doplní Overture Maps")
+    return overture_buildings.prepare(work_dir, bbox_wgs84, log=log)
 
 
 def prepare(
@@ -658,6 +714,7 @@ def prepare(
     """Budovy Catastra pro výřez → soubory ``work_dir/dtm``; None, když ve výřezu nic není."""
     from pyproj import Transformer
 
+    from app.pipeline import overture_buildings
     from app.pipeline.bgt_nl import write_dtm_files
     from app.pipeline.crs_5514 import CRS_LABEL
     from app.pipeline.fetch_openzu import VECTOR_FETCH_BUFFER_M, crop_bounds_5514
@@ -666,6 +723,7 @@ def prepare(
     west, south, east, north = bbox_wgs84
     bounds = crop_bounds_5514(west, south, east, north, buffer_m=VECTOR_FETCH_BUFFER_M)
     t0 = time.monotonic()
+    overture_buildings.candidates_path(work_dir).unlink(missing_ok=True)  # záloha z dřívějšího běhu jobu
     build_stats.note_background("dtm", source="es_catastro")
     buildings: list[dict] = []
     nbytes = 0
@@ -688,7 +746,12 @@ def prepare(
             how += f" + DG Catastro ({how_dg})"
         nbytes += n_dg
     else:
-        buildings, nbytes, how = _fetch_dg(west, south, east, north, bounds, log=log)
+        try:
+            buildings, nbytes, how = _fetch_dg(west, south, east, north, bounds, log=log)
+        except Exception as exc:
+            return _overture_fallback(work_dir, bbox_wgs84, f"{type(exc).__name__}: {str(exc)[:120]}", log=log)
+        if how == "WFS" and not buildings:  # ATOM selhal a WFS nic nedal (velký výřez)
+            return _overture_fallback(work_dir, bbox_wgs84, "ATOM selhal, WFS bez budov", log=log)
     build_stats.note_bytes("es_catastro", nbytes, cached=nbytes == 0, key="catastro_es")
     count = len(buildings)
     build_stats.note_background("dtm", packages=1, regions=["ES"], source="es_catastro", objects=count)
