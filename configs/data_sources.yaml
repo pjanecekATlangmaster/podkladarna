@@ -2198,6 +2198,7 @@ sources:
     - "Celé Španělsko kromě Navarry a Baskicka (vlastní katastry); Baskicko bere budovy z forálních katastrů (es_pv_catastro_foral), Navarra zůstává none."
     - "ATOM je na stahování určený (WFS ne): ZIPy obcí protínajících výřez do cache/es_catastro, ověření ETagem po 30 dnech, nepoužité se smažou po 90 dnech."
     - "GML v ZIPu je v nativní zóně obce (Sanlúcar EPSG:25829), WFS v 25830; kód v URL je katastrální, ne INE (Sevilla 41900); neexistující soubor = 200 s HTML."
+    - "Od 23. 12. 2026 neodpovídá www.catastro.hacienda.gob.es (ATOM z Česka i cloudu, od 24. 12. i nezávislý španělský monitor), adresa beze změny; WFS 31. 12. z cloudu běží (500 m dlaždice 72 s). Od 4.68.1 při výpadku budovy z cache, pak WFS, jinak chybějící budovy z Overture Maps."
     - "WFS jako záloha: limit dotazu ~1 km², dlaždice do 600 m po 20–40 s, jen výřez do 6 km²."
     - "Bere se jen Building (stav functional, prázdný nebo „-“); silnice, chodníky a ploty kreslí OSM."
 

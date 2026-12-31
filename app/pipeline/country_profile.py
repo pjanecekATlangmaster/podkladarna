@@ -68,6 +68,7 @@ def surface_source(options: dict | None) -> str:
 
 TECHNICAL_MAP_CZ = "cz_dtm"
 TECHNICAL_MAP_NONE = "none"
+OVERTURE_BACKUP_OPTION = "_overture_backup"  # technická mapa země mimo provoz, budovy doplnila Overture (jen běžící job)
 TECHNICAL_MAP_OVERTURE = "overture"  # jen budovy, které v OSM chybí (``overture_buildings``)
 
 
@@ -190,7 +191,9 @@ def attribution_lines(options: dict | None = None) -> tuple[str, ...]:
             lines = (USER_ELEVATION_LINE.replace("Elevation:", part, 1), *lines)
         else:
             lines = (USER_ELEVATION_LINE, *(ln for ln in lines if not ln.startswith("Elevation:")))
-    if country.uses_overture and (options is None or technical_map_source(options) == TECHNICAL_MAP_OVERTURE):
+    if (country.uses_overture and (options is None or technical_map_source(options) == TECHNICAL_MAP_OVERTURE)) or (
+        options or {}
+    ).get(OVERTURE_BACKUP_OPTION):
         lines = (*lines, OVERTURE_LINE)
     return lines
 

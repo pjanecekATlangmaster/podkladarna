@@ -33,6 +33,7 @@ from app.pipeline.country_profile import (
     process_uses_cz_sources,
     set_process_country,
     surface_source,
+    OVERTURE_BACKUP_OPTION,
     TECHNICAL_MAP_OVERTURE,
     technical_map_source,
     user_source_kinds,
@@ -1764,7 +1765,12 @@ def _package_output(
                         else f"Čekám na {dtm_step} z pozadí…"
                     )
                 dtm_out = dtm_prefetch.result()  # chyby řeší vlákno samo (job pokračuje bez DTM)
-                if dtm_out is not None and technical_map_source(options) == TECHNICAL_MAP_OVERTURE:
+                overture_backup = (  # Catastro mimo provoz: přípravu převzala Overture (``catastro_es``)
+                    technical_map_source(options) == "es_catastro" and overture_buildings.candidates_path(kp_cwd).is_file()
+                )
+                if overture_backup:
+                    options = {**options, OVERTURE_BACKUP_OPTION: True}  # citace zdroje v ZIPu
+                if dtm_out is not None and (overture_backup or technical_map_source(options) == TECHNICAL_MAP_OVERTURE):
                     # Budovy Overture se srovnají a vyberou až podle hotového OSM a výšek.
                     try:
                         overture_buildings.finalize(kp_cwd, elevation=surface_source(options), log=log)

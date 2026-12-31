@@ -447,6 +447,8 @@ RULES: tuple[tuple[str, str], ...] = (
      "Catastro {ec}: check for a new export failed ({ex}), cache used"),
     ("Catastro: {efn} z {eft} dlaždic nedostupných ({efe|p}), jejich část z OSM",
      "Catastro: {efn} of {eft} tiles unavailable ({efe}), their part from OSM"),
+    ("Catastro nedostupné ({ee|p}), budovy, které v OSM chybí, doplní Overture Maps",
+     "Catastro unavailable ({ee}), buildings missing in OSM are added from Overture Maps"),
     ("Catastro: ve výřezu nic, kresba z OSM.", "Catastro: nothing in the area, drawn from OSM."),
     ("Catastro: výřez {etn} km² (víc než {etm} km²), budovy jen z OSM",
      "Catastro: area {etn} km² (more than {etm} km²), buildings from OSM only"),
