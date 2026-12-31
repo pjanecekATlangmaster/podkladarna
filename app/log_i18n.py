@@ -155,6 +155,12 @@ TERMS: dict[str, str] = {
 
 # Ordered substring replacements for free text inside a line (source descriptions, notes).
 PHRASES: tuple[tuple[str, str], ...] = (
+    # důvody výpadku Catastra (``catastro_es``)
+    ("server Catastra neodpovídá", "the Catastro server is not responding"),
+    ("ATOM selhal, WFS bez budov", "ATOM failed, WFS without buildings"),
+    ("žádná dlaždice neprošla", "no tile succeeded"),
+    ("feed není ATOM", "the feed is not ATOM"),
+    ("neznámá zóna v ZIPu", "unknown zone in ZIP"),
     ("mračna PNOA-LiDAR", "PNOA-LiDAR point clouds"),
     ("klasifikovaného mračna LiDAR", "classified LiDAR point cloud"),
     ("mračna LiDAR", "LiDAR point clouds"),

@@ -113,6 +113,18 @@ def test_sample_log_has_no_czech_left():
         # Příkazy a neznámé řádky zůstávají (nic se neztratí).
         ("  > gdal_contour -a elev -i 5.0 dem.tif contours.shp", "  > gdal_contour -a elev -i 5.0 dem.tif contours.shp"),
         ("  Úplně nová hláška bez pravidla", "  Úplně nová hláška bez pravidla"),
+        (
+            "Catastro nedostupné (ConnectionError: server Catastra neodpovídá), budovy, které v OSM chybí, doplní Overture Maps",
+            "Catastro unavailable (ConnectionError: the Catastro server is not responding), buildings missing in OSM are added from Overture Maps",
+        ),
+        (
+            "Catastro nedostupné (ATOM selhal, WFS bez budov), budovy, které v OSM chybí, doplní Overture Maps",
+            "Catastro unavailable (ATOM failed, WFS without buildings), buildings missing in OSM are added from Overture Maps",
+        ),
+        (
+            "Catastro ATOM selhal (ConnectionError: server Catastra neodpovídá), zkouším WFS",
+            "Catastro ATOM failed (ConnectionError: the Catastro server is not responding), trying WFS",
+        ),
     ],
 )
 def test_translate_line(line, expected):
